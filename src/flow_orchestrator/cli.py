@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from .diagnosis import first_failure
+from .ingest import ingest
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="flow-orch")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("diagnose", help="find where a finished run first goes wrong")
+    d.add_argument("--flow-dir", type=Path, default=Path("flow"))
+    d.add_argument("--platform", required=True)
+    d.add_argument("--design", required=True)
+    d.add_argument("--tag", default="base")
+    a = ap.parse_args(argv)
+
+    logs = a.flow_dir / "logs" / a.platform / a.design / a.tag
+    reports = a.flow_dir / "reports" / a.platform / a.design / a.tag
+    if not logs.is_dir():
+        print(f"no logs at {logs}", file=sys.stderr)
+        return 2
+    run = ingest(a.platform, a.design, a.tag, logs, reports)
+    dx = first_failure(run)
+    print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, {len(run.findings)} findings")
+    if dx.first_failure is None:
+        print(f"OK: {dx.reason}")
+        return 0
+    print(f"FIRST FAILURE: {dx.first_failure} — {dx.reason}")
+    for f in dx.evidence[:5]:
+        print(f"  [{f.severity.name} {f.code}] {f.message}  ({f.source.name}:{f.line})")
+    return 1

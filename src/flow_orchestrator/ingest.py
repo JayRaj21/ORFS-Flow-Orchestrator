@@ -1,0 +1,75 @@
+"""Turn an ORFS result directory into a Run, in one pass.
+
+Stages are discovered from the log file names (ORFS's own numbering), so the
+tool follows whatever stages this ORFS version actually ran. Findings come from
+the tool message ids in the logs; numbers come from the per-stage metrics JSON
+that ORFS already writes, not from scraping report text.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from .model import PHASES, Finding, Measurement, Run, Severity, Stage
+
+_STAGE_RE = re.compile(r"^(\d+)(?:_(\d+))?_(.+)$")
+_MSG_RE = re.compile(r"^\[(ERROR|WARNING)\s+([A-Z]+-\d+)\]\s*(.*)$")
+
+
+def discover_stages(logs_dir: Path) -> list[Stage]:
+    stages: dict[str, Stage] = {}
+    for p in logs_dir.iterdir():
+        if p.suffix not in (".log", ".json"):
+            continue
+        m = _STAGE_RE.match(p.stem)
+        if not m:
+            continue
+        major, minor = int(m.group(1)), int(m.group(2) or 0)
+        sid = p.stem
+        old = stages.get(sid)
+        log = p if p.suffix == ".log" else (old.log if old else None)
+        js = p if p.suffix == ".json" else (old.metrics_json if old else None)
+        stages[sid] = Stage(
+            sid, (major, minor, sid), PHASES.get(major, f"phase{major}"), log, js
+        )
+    return sorted(stages.values(), key=lambda s: s.order)
+
+
+def _log_findings(stage: Stage) -> list[Finding]:
+    out = []
+    if not stage.log:
+        return out
+    with open(stage.log, errors="replace") as f:
+        for n, line in enumerate(f, 1):
+            m = _MSG_RE.match(line)
+            if m:
+                out.append(
+                    Finding(stage.id, Severity[m.group(1)], m.group(2),
+                            m.group(3).strip(), stage.log, n)
+                )
+    return out
+
+
+def _json_measurements(stage: Stage) -> list[Measurement]:
+    if not stage.metrics_json:
+        return []
+    try:
+        data = json.loads(stage.metrics_json.read_text())
+    except (OSError, json.JSONDecodeError):
+        return []
+    return [
+        Measurement(stage.id, k, float(v))
+        for k, v in data.items()
+        if isinstance(v, (int, float)) and not isinstance(v, bool)
+    ]
+
+
+def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Path) -> Run:
+    run = Run(platform, design, tag, Path(logs_dir), Path(reports_dir))
+    run.stages = discover_stages(run.logs_dir)
+    for st in run.stages:
+        run.findings += _log_findings(st)
+        run.measurements += _json_measurements(st)
+    return run

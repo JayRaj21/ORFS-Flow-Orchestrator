@@ -1,0 +1,66 @@
+"""The single data model every part of the tool shares.
+
+A Run is one ORFS result directory pair (logs + reports). Ingest fills it with
+Stages (in flow order), Findings (things the flow said about itself) and
+Measurements (numbers the flow recorded). Diagnosis reads a Run; fixes are
+chosen by Finding.code and judged by re-ingesting the Run and comparing.
+"""
+
+from __future__ import annotations
+
+import enum
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# ORFS numbers its stages by phase: 1_* synth, 2_* floorplan, ... 
+PHASES = {1: "synth", 2: "floorplan", 3: "place", 4: "cts", 5: "route", 6: "finish"}
+
+
+class Severity(enum.IntEnum):
+    INFO = 0
+    WARNING = 1
+    ERROR = 2
+
+
+@dataclass(frozen=True)
+class Stage:
+    id: str  # e.g. "3_3_place_gp"
+    order: tuple  # sortable flow position
+    phase: str  # "place", "cts", ...
+    log: Path | None = None
+    metrics_json: Path | None = None
+
+
+@dataclass(frozen=True)
+class Finding:
+    stage: str  # Stage.id
+    severity: Severity
+    code: str  # tool message id, e.g. "FLW-0024" (stable key for the fix registry)
+    message: str
+    source: Path
+    line: int
+
+
+@dataclass(frozen=True)
+class Measurement:
+    stage: str
+    name: str  # ORFS key, e.g. "cts__timing__setup__ws"
+    value: float
+
+
+@dataclass
+class Run:
+    platform: str
+    design: str
+    tag: str
+    logs_dir: Path
+    reports_dir: Path
+    stages: list[Stage] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+    measurements: list[Measurement] = field(default_factory=list)
+
+    def metric(self, stage_id: str, suffix: str) -> float | None:
+        for m in self.measurements:
+            if m.stage == stage_id and m.name.endswith(suffix):
+                return m.value
+        return None
