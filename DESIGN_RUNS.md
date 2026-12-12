@@ -1,4 +1,4 @@
-# Flow Orchestrator — design log
+# ORFS Flow Orchestrator — design log
 
 Canonical record of decisions, runs and next steps. Newest entry last.
 
@@ -61,3 +61,8 @@ policy (e.g. only count slack that gets worse or is still negative at the final 
 
 **Environment note.** On this machine the ROS pytest plugins break plain `pytest`; run
 `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/pytest`.
+
+## 2026-12-12 — Renamed
+
+Project renamed to "ORFS Flow Orchestrator" (directory `orfs-flow-orchestrator`, distribution name
+`orfs-flow-orchestrator`). The Python package `flow_orchestrator` and the `flow-orch` command are unchanged.

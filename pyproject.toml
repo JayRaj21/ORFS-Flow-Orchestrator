@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "flow-orchestrator"
+name = "orfs-flow-orchestrator"
 version = "0.0.1"
 description = "Diagnose where an OpenROAD-flow-scripts RTL-to-GDS run first goes wrong, and recommend fixes."
 requires-python = ">=3.10"
