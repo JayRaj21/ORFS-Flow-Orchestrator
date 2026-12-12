@@ -1,0 +1,15 @@
+{
+  "design": "ibex",
+  "file_count": 48,
+  "make_exit_status": 0,
+  "make_vars": {},
+  "mode": "docker",
+  "orfs_image": "openroad/orfs:latest",
+  "orfs_image_id": "sha256:6431578e08ab2e80da445a16236f4301f9977d611153697be3432d923e12e85b",
+  "platform": "nangate45",
+  "scenario": "base",
+  "schema": 1,
+  "tag": "base",
+  "total_bytes": 751017,
+  "wall_clock_seconds": 256
+}

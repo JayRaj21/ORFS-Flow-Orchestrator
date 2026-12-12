@@ -1,0 +1,6 @@
+{
+  "first_failure": "4_1_cts",
+  "reason_contains": "error message",
+  "evidence_codes": ["DPL-0038"],
+  "note": "CORE_UTILIZATION=75 gets through placement with positive setup slack, but clock tree synthesis cannot legalize (DPL-0038, utilization above 100%) and make exits with status 2. Nothing after 4_1_cts exists. The error is the failure, not the earlier positive slack."
+}

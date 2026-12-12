@@ -1,0 +1,16 @@
+{
+	"cts__utilizatin__before__dpl": 85.871,
+	"cts__design__instance__displacement__total": 34.545,
+	"cts__design__instance__displacement__mean": 0.056,
+	"cts__design__instance__displacement__max": 3.6475,
+	"cts__route__wirelength__estimated": 2951.32,
+	"cts__dpl__hpwl__delta": 162336,
+	"cts__dpl__hpwl__delta__percent": 3,
+	"cts__design__instance__count__setup_buffer": 37,
+	"cts__design__instance__count__hold_buffer": 0,
+	"cts__utilizatin__before__dpl": 103.161,
+	"cts__flow__warnings__count": 1,
+	"cts__flow__errors__count": 1,
+	"cts__flow__warnings__count:RSZ-0062": 1,
+	"cts__flow__warnings__type_count": 1
+}

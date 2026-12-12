@@ -1,0 +1,5 @@
+{
+  "first_failure": null,
+  "reason_contains": "final measured stage 6_report is 0.005",
+  "note": "A timing-clean run: no errors, and final setup slack is +0.0047. Setup slack was negative at floorplan (-0.0115), at CTS (-0.0072) and after global route (-0.0153) but recovered by the final report. The old rule would have reported 2_1_floorplan; the end-of-flow rule correctly reports nothing."
+}

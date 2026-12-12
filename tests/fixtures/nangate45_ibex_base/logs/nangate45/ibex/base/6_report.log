@@ -1,0 +1,68 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/ibex/base/6_1_fill.odb
+read_sdc /work/results/nangate45/ibex/base/6_1_fill.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+write_db /work/results/nangate45/ibex/base/6_final.odb
+Deleted 0 routing obstructions
+[INFO RCX-0431] Defined process_corner X with ext_model_index 0
+[INFO RCX-0029] Defined extraction corner X
+[INFO RCX-0435] Reading extraction model file /OpenROAD-flow-scripts/flow//platforms/nangate45/rcx_patterns.rules ...
+[INFO RCX-0436] RC segment generation ibex_core (max_merge_res 50.0) ...
+[INFO RCX-0040] Final 71191 rc segments
+[INFO RCX-0439] Coupling Cap extraction ibex_core ...
+[INFO RCX-0440] Coupling threshhold is 0.1000 fF, coupling capacitance less than 0.1000 fF will be grounded.
+[INFO RCX-0442] 47% of 118532 wires extracted
+[INFO RCX-0442] 100% of 118532 wires extracted
+[INFO RCX-0045] Extract 17562 nets, 86887 rsegs, 86887 caps, 190825 ccs
+[INFO RCX-0443] 17562 nets finished
+[INFO PSM-0040] All shapes on net VDD are connected.
+########## IR report #################
+Net              : VDD
+Corner           : default
+Total power      : 3.17e-02 W
+Supply voltage   : 1.10e+00 V
+Worstcase voltage: 1.09e+00 V
+Average voltage  : 1.10e+00 V
+Average IR drop  : 3.15e-03 V
+Worstcase IR drop: 1.12e-02 V
+Percentage drop  : 1.02 %
+######################################
+[INFO PSM-0040] All shapes on net VSS are connected.
+########## IR report #################
+Net              : VSS
+Corner           : default
+Total power      : 3.17e-02 W
+Supply voltage   : 0.00e+00 V
+Worstcase voltage: 1.41e-02 V
+Average voltage  : 3.04e-03 V
+Average IR drop  : 3.04e-03 V
+Worstcase IR drop: 1.41e-02 V
+Percentage drop  : 1.28 %
+######################################
+Cell type report:                       Count       Area
+  Fill cell                             16999   27357.04
+  Tap cell                                426     113.32
+  Clock buffer                            418     497.69
+  Timing Repair Buffer                   1141    1264.03
+  Inverter                                571     307.76
+  Clock inverter                          115      87.78
+  Sequential cell                        1938   10098.69
+  Multi-Input combinational cell        10945   17024.80
+  Total                                 32553   56751.10
+Report metrics stage 6, finish...
+
+==========================================================================
+finish report_design_area
+--------------------------------------------------------------------------
+Design area 29394 um^2 52% utilization.
+[WARNING GUI-0076] QStandardPaths: XDG_RUNTIME_DIR not set, defaulting to '/tmp/runtime-'
+[WARNING GUI-0066] Heat map "IR Drop" has not been populated with data.
+[WARNING GUI-0066] Heat map "Routing Congestion" has not been populated with data.
+Elapsed time: 0:12.54[h:]min:sec. CPU time: user 26.96 sys 2.58 (235%). Peak memory: 540352KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+6_report                                 12            527                  N/A

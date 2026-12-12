@@ -1,0 +1,177 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+source /OpenROAD-flow-scripts/flow//platforms/asap7/liberty_suppressions.tcl
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_AO_RVT_FF_nldm_211120.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_INVBUF_RVT_FF_nldm_220122.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_OA_RVT_FF_nldm_211120.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_SIMPLE_RVT_FF_nldm_211120.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_SEQ_RVT_FF_nldm_220123.lib
+read_db /work/results/asap7/gcd/base/3_place.odb
+read_sdc /work/results/asap7/gcd/base/3_place.sdc
+source /OpenROAD-flow-scripts/flow//platforms/asap7/setRC.tcl
+clock_tree_synthesis -sink_clustering_enable -repair_clock_nets
+[INFO CTS-0050] Root buffer is BUFx2_ASAP7_75t_R.
+[INFO CTS-0051] Sink buffer is BUFx4_ASAP7_75t_R.
+[INFO CTS-0052] The following clock buffers will be used for CTS:
+                    BUFx2_ASAP7_75t_R
+                    BUFx4_ASAP7_75t_R
+[INFO CTS-0049] Characterization buffer is BUFx4_ASAP7_75t_R.
+[INFO CTS-0007] Net "clk" found for clock "core_clock".
+[INFO CTS-0010]  Clock net "clk" has 35 sinks.
+[INFO CTS-0008] TritonCTS found 1 clock nets.
+[INFO CTS-0097] Characterization used 2 buffer(s) types.
+[INFO CTS-0201] 0 blockages from hard placement blockages and placed macros will be used.
+[INFO CTS-0027] Generating H-Tree topology for net clk.
+[INFO CTS-0028]  Total number of sinks: 35.
+[INFO CTS-0090]  Sinks will be clustered based on buffer max cap.
+[INFO CTS-0030]  Number of static layers: 0.
+[INFO CTS-0020]  Wire segment unit: 1350  dbu (1 um).
+[INFO CTS-0023]  Original sink region: [(745, 675), (7333, 7965)].
+[INFO CTS-0024]  Normalized sink region: [(0.551852, 0.5), (5.43185, 5.9)].
+[INFO CTS-0025]     Width:  4.8800.
+[INFO CTS-0026]     Height: 5.4000.
+ Level 1
+    Direction: Vertical
+    Sinks per sub-region: 18
+    Sub-region size: 4.8800 X 2.7000
+[INFO CTS-0034]     Segment length (rounded): 1.
+ Level 2
+    Direction: Horizontal
+    Sinks per sub-region: 9
+    Sub-region size: 2.4400 X 2.7000
+[INFO CTS-0034]     Segment length (rounded): 1.
+[INFO CTS-0032]  Stop criterion found. Max number of sinks is 15.
+[INFO CTS-0035]  Number of sinks covered: 35.
+[INFO CTS-0018]     Created 5 clock buffers.
+[INFO CTS-0012]     Minimum number of buffers in the clock path: 2.
+[INFO CTS-0013]     Maximum number of buffers in the clock path: 2.
+[INFO CTS-0015]     Created 5 clock nets.
+[INFO CTS-0016]     Fanout distribution for the current clock = 6:1, 8:1, 10:1, 11:1..
+[INFO CTS-0017]     Max level of the clock tree: 2.
+[INFO CTS-0098] Clock net "clk"
+[INFO CTS-0099]  Sinks 38
+[INFO CTS-0100]  Leaf buffers 0
+[INFO CTS-0101]  Average sink wire length 12.29 um
+[INFO CTS-0102]  Path depth 2 - 2
+[INFO CTS-0207]  Dummy loads inserted 3
+estimate_parasitics -placement
+detailed_placement
+[INFO DPL-0006] Core area: 61.73 um^2, Instances area: 54.51 um^2, Utilization: 88.3%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1101] Legalizing using diamond search.
+Movements Summary
+---------------------------------------
+Total cells:                     481
+Diamond Move Success:            481 (100.00%)
+Diamond Move Failure:              0
+Rip-up and replace Success:        0 (  0.00% of diamond failures)
+Rip-up and replace Failure:        0
+Total Placement Failures:          0
+---------------------------------------
+Placement Analysis
+---------------------------------
+total displacement         23.4 u
+average displacement        0.0 u
+max displacement            1.9 u
+original HPWL             790.8 u
+legalized HPWL            836.6 u
+delta HPWL                    6 %
+
+estimate_parasitics -placement
+repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -skip_last_gasp -verbose
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove BufferMove CloneMove SplitLoadMove 
+[INFO RSZ-0094] Found 24 endpoints with setup violations.
+[INFO RSZ-0099] Repairing 24 out of 24 (100.00%) violating endpoints...
+   Iter   | Removed | Resized | Inserted | Cloned |  Pin  |   Area   |    WNS   |   StTNS    |   EnTNS    |  Viol  |  Worst  
+          | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            |            | Endpts | St/EnPt 
+------------------------------------------------------------------------------------------------------------------------------
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% |  -75.456 |    -1255.1 |    -1342.8 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      10* |       0 |       0 |        2 |      0 |     7 |    +0.3% |  -72.836 |    -1160.9 |    -1317.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      15* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      20* |       0 |       2 |        2 |      0 |     6 |    +0.4% |  -71.610 |    -1211.7 |    -1262.7 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      23* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      30* |       0 |       3 |        3 |      1 |     5 |    +0.8% |  -71.558 |    -1210.2 |    -1313.2 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      30* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      37* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      40* |       0 |       1 |        1 |      1 |     5 |    +0.3% |  -72.045 |    -1215.6 |    -1254.4 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      44* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      50* |       0 |       2 |        3 |      1 |     5 |    +0.8% |  -71.558 |    -1210.2 |    -1320.2 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      51* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      58* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      60* |       0 |       1 |        1 |      0 |     5 |    +0.2% |  -71.727 |    -1206.4 |    -1272.3 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      64* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      70* |       0 |       2 |        2 |      0 |     7 |    +0.4% |  -71.610 |    -1211.7 |    -1262.9 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      70* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      80* |       0 |       6 |        2 |      1 |     6 |    +0.7% |  -72.477 |    -1236.8 |    -1225.3 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      80* |       0 |       0 |        1 |      0 |     5 |    +0.2% |  -71.167 |    -1190.1 |    -1267.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      88* |       0 |       3 |        4 |      0 |     5 |    +0.9% |  -70.662 |    -1184.2 |    -1262.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      90* |       0 |       4 |        4 |      0 |     5 |    +0.9% |  -70.662 |    -1184.2 |    -1262.1 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      92* |       0 |       5 |        4 |      0 |     5 |    +1.0% |  -70.662 |    -1184.2 |    -1262.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      93* |       0 |       5 |        4 |      0 |     5 |    +1.0% |  -70.662 |    -1184.2 |    -1262.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     100* |       1 |       5 |        4 |      0 |    10 |    +0.8% |  -70.662 |    -1184.2 |    -1256.1 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     104* |       2 |       6 |        5 |      0 |    10 |    +0.8% |  -70.662 |    -1184.2 |    -1248.7 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     110* |       2 |      10 |        5 |      1 |    10 |    +1.1% |  -72.430 |    -1235.5 |    -1217.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     113* |       2 |       6 |        5 |      0 |    10 |    +0.8% |  -70.662 |    -1184.2 |    -1248.7 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     118* |       2 |       7 |        6 |      0 |    11 |    +1.0% |  -70.662 |    -1184.2 |    -1258.7 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     120* |       2 |       8 |        6 |      0 |    11 |    +1.0% |  -71.538 |    -1209.6 |    -1223.1 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     127* |       2 |       7 |        6 |      0 |    11 |    +1.0% |  -70.662 |    -1184.2 |    -1258.7 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     130* |       2 |       8 |        6 |      1 |    11 |    +1.2% |  -71.538 |    -1209.6 |    -1245.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     137* |       2 |       7 |        6 |      0 |    11 |    +1.0% |  -70.662 |    -1184.2 |    -1258.7 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     140* |       2 |       7 |        7 |      0 |    12 |    +1.2% |  -70.662 |    -1172.0 |    -1258.3 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     145* |       2 |       8 |        9 |      0 |    14 |    +1.5% |  -70.661 |    -1169.8 |    -1251.4 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     150* |       2 |       8 |       11 |      0 |    16 |    +1.8% |  -70.661 |    -1165.9 |    -1246.1 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     156* |       2 |       9 |       11 |      0 |    17 |    +2.0% |  -70.661 |    -1184.5 |    -1245.0 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     159* |       2 |       9 |       11 |      0 |    17 |    +2.0% |  -70.661 |    -1184.5 |    -1245.0 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     160* |       2 |       9 |       11 |      0 |    17 |    +2.0% |  -70.661 |    -1184.5 |    -1245.0 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     164* |       2 |       9 |       12 |      0 |    18 |    +2.1% |  -70.449 |    -1184.1 |    -1236.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     170* |       2 |      11 |       12 |      0 |    21 |    +2.2% |  -70.449 |    -1187.1 |    -1237.0 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     174* |       2 |      10 |       12 |      0 |    20 |    +2.1% |  -70.449 |    -1187.1 |    -1235.6 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     180* |       2 |      11 |       15 |      0 |    21 |    +2.8% |  -70.364 |    -1187.3 |    -1227.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     190* |       3 |      11 |       19 |      0 |    26 |    +3.3% |  -70.471 |    -1183.0 |    -1240.8 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     193* |       2 |      11 |       15 |      0 |    21 |    +2.8% |  -70.364 |    -1187.3 |    -1227.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     193* |       2 |      11 |       15 |      0 |    21 |    +2.8% |  -70.364 |    -1187.3 |    -1227.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+    final |       2 |      11 |       15 |      0 |    21 |    +2.8% |  -70.364 |    -1187.3 |    -1227.5 |     24 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+------------------------------------------------------------------------------------------------------------------------------
+[INFO RSZ-0059] Removed 2 buffers.
+[INFO RSZ-0040] Inserted 15 buffers.
+[INFO RSZ-0051] Resized 11 instances: 11 up, 0 up match, 0 down, 0 VT
+[INFO RSZ-0043] Swapped pins on 21 instances.
+[WARNING RSZ-0062] Unable to repair all setup violations.
+[INFO RSZ-0033] No hold violations found.
+Repair timing output passed lec test
+detailed_placement
+[INFO DPL-0006] Core area: 61.73 um^2, Instances area: 56.03 um^2, Utilization: 90.8%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1101] Legalizing using diamond search.
+Movements Summary
+---------------------------------------
+Total cells:                     494
+Diamond Move Success:            494 (100.00%)
+Diamond Move Failure:              0
+Rip-up and replace Success:        0 (  0.00% of diamond failures)
+Rip-up and replace Failure:        0
+Total Placement Failures:          0
+---------------------------------------
+Placement Analysis
+---------------------------------
+total displacement         56.6 u
+average displacement        0.1 u
+max displacement            3.2 u
+original HPWL             843.2 u
+legalized HPWL            902.0 u
+delta HPWL                    7 %
+
+Report metrics stage 4, cts final...
+
+==========================================================================
+cts final report_design_area
+--------------------------------------------------------------------------
+Design area 56 um^2 91% utilization.
+write_db /work/results/asap7/gcd/base/4_1_cts.odb
+write_sdc -no_timestamp /work/results/asap7/gcd/base/4_cts.sdc
+Elapsed time: 0:03.87[h:]min:sec. CPU time: user 4.27 sys 0.44 (121%). Peak memory: 239308KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+4_1_cts                   .odb            3            233 bd75cdde9f8e1ff5a549

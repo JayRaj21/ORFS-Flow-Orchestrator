@@ -1,0 +1,6 @@
+{
+  "first_failure": "4_1_cts",
+  "reason_contains": "through the final measured stage 6_report",
+  "evidence_codes": ["RSZ-0062"],
+  "note": "Setup slack is positive through detailed placement (+0.011), turns negative at CTS (-0.030) and stays negative through global route (-0.043) to the final report (-0.033). The flow ran without errors and exit status 0, but timing was not closed; the repair step logged RSZ-0062 at CTS."
+}

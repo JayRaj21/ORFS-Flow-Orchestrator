@@ -1,0 +1,133 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+source /OpenROAD-flow-scripts/flow//platforms/asap7/liberty_suppressions.tcl
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_AO_RVT_FF_nldm_211120.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_INVBUF_RVT_FF_nldm_220122.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_OA_RVT_FF_nldm_211120.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_SIMPLE_RVT_FF_nldm_211120.lib.gz
+read_liberty /OpenROAD-flow-scripts/flow//platforms/asap7/lib/NLDM/asap7sc7p5t_SEQ_RVT_FF_nldm_220123.lib
+read_db /work/results/asap7/gcd/base/1_synth.odb
+read_sdc /work/results/asap7/gcd/base/1_synth.sdc
+source /OpenROAD-flow-scripts/flow//platforms/asap7/setRC.tcl
+
+==========================================================================
+Floorplan check_setup
+--------------------------------------------------------------------------
+number instances in verilog is 349
+[INFO IFP-0107] Defining die area using utilization: 65.00% and aspect ratio: 1.
+[WARNING IFP-0028] Core area lower left (0.500, 0.500) snapped to (0.540, 0.540).
+[INFO IFP-0001] Added 29 rows of 146 site asap7sc7p5t.
+[INFO IFP-0100] Die BBox:  (  0.000  0.000 ) (  8.977  8.977 ) um
+[INFO IFP-0101] Core BBox: (  0.540  0.540 ) (  8.424  8.370 ) um
+[INFO IFP-0102] Core area:                           61.732 um^2
+[INFO IFP-0103] Total instances area:                41.363 um^2
+[INFO IFP-0104] Effective utilization:                0.670
+[INFO IFP-0105] Number of instances:                    349
+source /OpenROAD-flow-scripts/flow//platforms/asap7/openRoad/make_tracks.tcl
+source /OpenROAD-flow-scripts/flow//platforms/asap7/fastroute.tcl
+Repair tie lo fanout...
+Repair tie hi fanout...
+repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -skip_last_gasp -setup -skip_last_gasp -sequence unbuffer,sizeup,swap,vt_swap -verbose
+[WARNING EST-0027] no estimated parasitics. Using wire load models.
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove 
+[INFO RSZ-0094] Found 26 endpoints with setup violations.
+[INFO RSZ-0099] Repairing 26 out of 26 (100.00%) violating endpoints...
+   Iter   | Removed | Resized | Inserted | Cloned |  Pin  |   Area   |    WNS   |   StTNS    |   EnTNS    |  Viol  |  Worst  
+          | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            |            | Endpts | St/EnPt 
+------------------------------------------------------------------------------------------------------------------------------
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% | -141.886 |    -3004.1 |    -2170.7 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      10* |       0 |       1 |        0 |      0 |     8 |    +0.0% | -136.063 |    -2955.7 |    -2073.8 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      16* |       0 |       2 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2801.3 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      20* |       0 |       5 |        0 |      0 |    10 |    +0.3% | -132.091 |    -2821.4 |    -1957.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      25* |       0 |       2 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2801.3 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      30* |       0 |       6 |        0 |      0 |    10 |    +0.5% | -132.144 |    -2822.8 |    -1948.9 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      34* |       0 |       2 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2801.3 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      40* |       0 |       5 |        0 |      0 |    12 |    +0.3% | -132.033 |    -2806.0 |    -1953.9 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      40* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      48* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      50* |       0 |       4 |        0 |      0 |    10 |    +0.2% | -132.091 |    -2808.7 |    -1954.3 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      56* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      60* |       0 |       6 |        0 |      0 |    10 |    +0.4% | -132.086 |    -2808.5 |    -1952.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      60* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      65* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      70* |       0 |       5 |        0 |      0 |    12 |    +0.3% | -132.091 |    -2808.7 |    -1935.4 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      72* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      78* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      80* |       0 |       4 |        0 |      0 |    10 |    +0.2% | -132.091 |    -2808.7 |    -1954.3 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      83* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      88* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      90* |       0 |       4 |        0 |      0 |    10 |    +0.2% | -132.091 |    -2808.7 |    -1954.3 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      93* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+      98* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     100* |       0 |       4 |        0 |      0 |    10 |    +0.2% | -132.091 |    -2808.7 |    -1954.3 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     103* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     108* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     110* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.535 |    -2795.2 |    -2013.8 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     111* |       0 |       3 |        0 |      0 |    10 |    +0.2% | -131.470 |    -2793.8 |    -2012.0 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     116* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     117* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     118* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     119* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     120* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     120* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     121* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     122* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     123* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     124* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+     124* |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+    final |       0 |       3 |        0 |      0 |    11 |    +0.2% | -131.470 |    -2793.8 |    -2010.5 |     18 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+------------------------------------------------------------------------------------------------------------------------------
+[INFO RSZ-0051] Resized 3 instances: 3 up, 0 up match, 0 down, 0 VT
+[INFO RSZ-0043] Swapped pins on 11 instances.
+[WARNING RSZ-0062] Unable to repair all setup violations.
+Default units for flow
+ time 1ps
+ capacitance 1fF
+ resistance 1kohm
+ voltage 1v
+ current 1mA
+ power 1pW
+ distance 1um
+   Layer   | Unit Resistance | Unit Capacitance 
+           |       (kohm/um) |          (fF/um)
+------------------------------------------------
+        M1 |        7.04e-02 |         1.00e-10
+        M2 |        2.97e-02 |         1.85e-01
+        M3 |        3.13e-02 |         1.54e-01
+        M4 |        1.80e-02 |         1.89e-01
+        M5 |        1.90e-02 |         1.72e-01
+        M6 |        1.19e-02 |         1.76e-01
+        M7 |        1.25e-02 |         1.47e-01
+        M8 |        0.00e+00 |         0.00e+00
+        M9 |        0.00e+00 |         0.00e+00
+       Pad |        0.00e+00 |         0.00e+00
+------------------------------------------------
+
+   Layer   | Via Resistance 
+           |         (kohm) 
+----------------------------
+        V1 |       1.72e-02 
+        V2 |       1.72e-02 
+        V3 |       1.72e-02 
+        V4 |       1.18e-02 
+        V5 |       1.18e-02 
+        V6 |       8.20e-03 
+        V7 |       8.20e-03 
+        V8 |       6.30e-03 
+        V9 |       0.00e+00 
+----------------------------
+Report metrics stage 2, floorplan final...
+
+==========================================================================
+floorplan final report_design_area
+--------------------------------------------------------------------------
+Design area 41 um^2 67% utilization.
+write_db /work/results/asap7/gcd/base/2_1_floorplan.odb
+write_sdc -no_timestamp /work/results/asap7/gcd/base/2_1_floorplan.sdc
+Elapsed time: 0:01.32[h:]min:sec. CPU time: user 1.56 sys 0.31 (141%). Peak memory: 217108KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+2_1_floorplan             .odb            1            212 17c97fcb3ac27e0018eb
+2_1_floorplan             .sdc                             ac4835a8eab22082275e

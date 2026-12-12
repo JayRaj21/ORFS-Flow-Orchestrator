@@ -1,0 +1,6 @@
+{
+  "first_failure": "3_1_place_gp_skip_io",
+  "reason_contains": "error message",
+  "evidence_codes": ["FLW-0024"],
+  "note": "CORE_UTILIZATION=95 pushes the placement density above 1.0, so the flow stops at the first global placement with FLW-0024 and make exits with status 2. Nothing after 3_1_place_gp_skip_io exists. Errors take precedence over timing."
+}

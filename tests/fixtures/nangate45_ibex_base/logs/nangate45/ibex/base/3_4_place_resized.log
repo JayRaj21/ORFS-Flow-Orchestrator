@@ -1,0 +1,47 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/ibex/base/3_3_place_gp.odb
+read_sdc /work/results/nangate45/ibex/base/2_floorplan.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+estimate_parasitics -placement
+Perform buffer insertion and gate resizing...
+repair_design -verbose
+Iteration |   Area    | Resized | Buffers | Nets repaired | Remaining
+---------------------------------------------------------------------
+        0 |     +0.0% |       0 |       0 |             0 |     17214
+     1000 |     +0.0% |       0 |       0 |             0 |     16214
+     2000 |     +0.0% |       0 |       0 |             0 |     15214
+     3000 |     +0.0% |       0 |       0 |             0 |     14214
+     4000 |     +0.0% |       0 |       0 |             0 |     13214
+     5000 |     +0.0% |       0 |       0 |             0 |     12214
+     6000 |     +0.0% |       0 |       0 |             0 |     11214
+     7000 |     +0.0% |       0 |       0 |             0 |     10214
+     8000 |     +0.0% |       0 |       0 |             0 |      9214
+     9000 |     +0.0% |       0 |       0 |             0 |      8214
+    10000 |     +0.0% |       0 |       0 |             0 |      7214
+    11000 |     +0.0% |       0 |       0 |             0 |      6214
+    12000 |     +0.0% |       0 |       0 |             0 |      5214
+    13000 |     +0.0% |       0 |       0 |             0 |      4214
+    14000 |     +0.0% |       0 |       0 |             0 |      3214
+    15000 |     +0.0% |       0 |       0 |             0 |      2214
+    16000 |     +0.0% |       0 |       0 |             0 |      1214
+    17000 |     +0.0% |       0 |       0 |             0 |       214
+    final |     +0.0% |       0 |       0 |             0 |         0
+---------------------------------------------------------------------
+Floating nets: 
+Report metrics stage 3, resizer...
+
+==========================================================================
+resizer report_design_area
+--------------------------------------------------------------------------
+Design area 28608 um^2 50% utilization.
+Instance count before 14978, after 14978
+Pin count before 56707, after 56707
+write_db /work/results/nangate45/ibex/base/3_4_place_resized.odb
+Elapsed time: 0:05.42[h:]min:sec. CPU time: user 9.56 sys 1.84 (210%). Peak memory: 199684KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+3_4_place_resized         .odb            5            195 40d5ccc74406067c0ad6

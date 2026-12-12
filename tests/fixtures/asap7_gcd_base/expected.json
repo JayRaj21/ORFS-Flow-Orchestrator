@@ -1,0 +1,6 @@
+{
+  "first_failure": "2_1_floorplan",
+  "reason_contains": "through the final measured stage 6_report",
+  "evidence_codes": ["RSZ-0062"],
+  "note": "The flow ran to the end with exit status 0 but setup slack (in ps) is negative at every measured stage: -131.5 at floorplan, -73.0 global place, -73.0 resizer, -77.3 detailed place, -70.4 CTS, -94.1 global route, -81.2 final report. It never recovers, so the onset is the first measured stage, where RSZ-0062 is already logged."
+}
