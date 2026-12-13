@@ -1,0 +1,6 @@
+{
+  "first_failure": "2_1_floorplan",
+  "reason_contains": "error",
+  "evidence_codes": ["ODB-0137"],
+  "note": "MAX_ROUTING_LAYER=metal4 is below the platform's minimum clock routing layer, so the floorplan stage stops with [ERROR ODB-0137] 'min routing layer is greater than max routing layer' and make exits with status 2. The Tcl line repeating this error carries the same id and is not counted twice. Nothing after floorplan exists. A layer limit that is merely low enough to cause congestion would be a routing fault; this one is rejected before placement."
+}
