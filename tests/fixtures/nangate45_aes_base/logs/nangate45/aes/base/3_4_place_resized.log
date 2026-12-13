@@ -1,0 +1,78 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db -hier /work/results/nangate45/aes/base/3_3_place_gp.odb
+[WARNING ORD-0012] Hierarchical flow (-hier) is currently in development and may cause multiple issues. Do not use in production environments.
+read_sdc /work/results/nangate45/aes/base/2_floorplan.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+estimate_parasitics -placement
+replace_arith_modules -path_count 1000 -target setup -slack_threshold 0.0
+[INFO RSZ-0151] Starting arithmetic module replacement to optimize 'setup' target
+[INFO RSZ-0152] Analyzing 1000 critical paths with slack < 0.00
+[INFO RSZ-0153] Identified 1 violating endpoints
+[INFO RSZ-0154] Identified 0 critical arithmetic instances
+[INFO GPL-0083] Execute incremental mode global placement.
+[INFO GPL-0001] ---- Initialize GPL Main Data Structures
+[INFO GPL-0002] DBU: 2000
+[INFO GPL-0003] SiteSize: (  0.190  1.400 ) um
+[INFO GPL-0004] CoreBBox: ( 10.070 11.200 ) ( 239.970 240.800 ) um
+[INFO GPL-0036] Movable instances area:      18450.824 um^2
+[INFO GPL-0037] Total instances area:        18560.150 um^2
+[INFO GPL-0035] Pin density area adjust:      2973.153 um^2
+[INFO GPL-0032] ---- Initialize Region: Top-level
+[INFO GPL-0006] Number of instances:             14568
+[INFO GPL-0007] Movable instances:               14157
+[INFO GPL-0008] Fixed instances:                   411
+[INFO GPL-0009] Dummy instances:                     0
+[INFO GPL-0010] Number of nets:                  14982
+[INFO GPL-0011] Number of pins:                  51215
+[INFO GPL-0012] Die BBox:  (  0.000  0.000 ) ( 249.850 250.600 ) um
+[INFO GPL-0013] Core BBox: ( 10.070 11.200 ) ( 239.970 240.800 ) um
+[INFO GPL-0016] Core area:                   52785.040 um^2
+[INFO GPL-0014] Region name: top-level.
+[INFO GPL-0015] Region area:                 52785.040 um^2
+[INFO GPL-0017] Fixed instances area:          109.326 um^2
+[INFO GPL-0018] Movable instances area:      21423.977 um^2
+[INFO GPL-0019] Utilization:                    40.671 %
+[INFO GPL-0020] Standard cells area:         21423.977 um^2
+[INFO GPL-0021] Large instances area:            0.000 um^2
+[INFO GPL-0154] Identified 14157 placed instances
+[INFO GPL-0155] Identified 0 not placed instances
+[INFO GPL-0156] Identified all instances as placed. Skipping incremental mode
+Perform buffer insertion and gate resizing...
+repair_design -verbose
+Iteration |   Area    | Resized | Buffers | Nets repaired | Remaining
+---------------------------------------------------------------------
+        0 |     +0.0% |       0 |       0 |             0 |     14982
+     1000 |     +0.0% |       0 |       0 |             0 |     13982
+     2000 |     +0.0% |       0 |       0 |             0 |     12982
+     3000 |     +0.0% |       0 |       0 |             0 |     11982
+     4000 |     +0.0% |       0 |       0 |             0 |     10982
+     5000 |     +0.0% |       0 |       0 |             0 |      9982
+     6000 |     +0.0% |       0 |       0 |             0 |      8982
+     7000 |     +0.0% |       0 |       0 |             0 |      7982
+     8000 |     +0.0% |       0 |       0 |             0 |      6982
+     9000 |     +0.0% |       0 |       0 |             0 |      5982
+    10000 |     +0.0% |       0 |       0 |             0 |      4982
+    11000 |     +0.0% |       0 |       0 |             0 |      3982
+    12000 |     +0.0% |       0 |       0 |             0 |      2982
+    13000 |     +0.0% |       0 |       0 |             0 |      1982
+    14000 |     +0.0% |       0 |       0 |             0 |       982
+    final |     +0.0% |       0 |       0 |             0 |         0
+---------------------------------------------------------------------
+Floating nets: 
+Report metrics stage 3, resizer...
+
+==========================================================================
+resizer report_design_area
+--------------------------------------------------------------------------
+Design area 18560 um^2 35% utilization.
+Instance count before 14568, after 14568
+Pin count before 50827, after 50827
+write_db /work/results/nangate45/aes/base/3_4_place_resized.odb
+Elapsed time: 0:03.90[h:]min:sec. CPU time: user 6.16 sys 0.93 (181%). Peak memory: 278256KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+3_4_place_resized         .odb            3            271 c0e6da2659734973f0e3

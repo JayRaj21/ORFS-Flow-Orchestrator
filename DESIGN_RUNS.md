@@ -221,3 +221,30 @@ locally and had only been checked by reading the code, is now confirmed by an ac
 
 The same workflow will also run on the open README pull request (pull request 1) once it is brought up to date with
 master, because that branch does not contain the workflow yet.
+
+## 2026-12-12 — An aes fixture: slack that recovers, then fails after routing
+
+Added `tests/fixtures/nangate45_aes_base`: nangate45 aes with default settings, generated in Docker with
+`scripts/make_fixture.py`. It has 49 files and 325,719 bytes (about 472 KB on disk). The flow ran RTL to GDS in 212
+seconds with make exit status 0.
+
+Raw setup worst slack in flow order: floorplan -0.384, global place -0.002, resizer -0.002, detailed place +0.0017,
+CTS +0.0012, global route -0.023, final report -0.021.
+
+I worked out the expected result by hand from those values before running the tool. Slack dips negative early and
+recovers by detailed placement and CTS, so those dips are ignored by the end-of-flow rule. It goes negative again
+after global route and stays negative to the final report, so the first failure should be `5_1_grt`, with reason
+text containing "through the final measured stage 6_report". Global route is where wire parasitics first become
+real, which is why slack worsens there.
+
+This differs from the other fixtures:
+
+- gcd on nangate45 first fails at CTS and never recovers.
+- asap7 gcd is negative at every stage.
+- ibex dips and closes.
+- aes is positive after placement, so it is the case where the failure begins after global route.
+
+It is also the only fixture that includes a `4_rsz_lec_check` stage log. Its logs contain Yosys "Warning:" lines but
+no error lines, so it doubles as clean-log coverage for any future change to how error lines are recognised.
+
+It passes today without any code change.
