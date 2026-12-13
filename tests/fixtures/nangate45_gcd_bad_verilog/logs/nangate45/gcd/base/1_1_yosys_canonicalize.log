@@ -1,0 +1,9 @@
+Yosys 0.64+post (git sha1 UNKNOWN-dirty, g++ 11.4.0-1ubuntu1~22.04.3 -fPIC -O3)
+Using ABC area script.
+Extracting clock period from SDC file: /work/results/nangate45/gcd/base/clock_period.txt
+Setting clock period to 0.46
+1. Executing Liberty frontend: /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+2. Executing Liberty frontend: /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+3. Executing Verilog-2005 frontend: /OpenROAD-flow-scripts/flow/designs/nangate45/gcd/config.mk
+/OpenROAD-flow-scripts/flow/designs/nangate45/gcd/config.mk:1: ERROR: syntax error, unexpected TOK_ID
+Elapsed time: 0:00.06[h:]min:sec. CPU time: user 0.04 sys 0.02 (99%). Peak memory: 37540KB.

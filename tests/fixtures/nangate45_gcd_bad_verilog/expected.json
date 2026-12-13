@@ -1,0 +1,5 @@
+{
+  "first_failure": "1_1_yosys_canonicalize",
+  "reason_contains": "error",
+  "note": "VERILOG_FILES points at a file that exists but is not Verilog. Yosys stops in 1_1_yosys_canonicalize with 'ERROR: syntax error, unexpected TOK_ID' (no bracketed message id) and make exits with status 2. Nothing after that stage exists. Diagnosis reports the first error at 1_1_yosys_canonicalize."
+}
