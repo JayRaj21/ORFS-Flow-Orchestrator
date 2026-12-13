@@ -212,7 +212,12 @@ a check to report is what fixes that.
 
 The 3.10 leg could not be run locally, because only 3.14 is installed here. In its place I read `src/` and `scripts/`
 for features newer than 3.10 (`tomllib`, `typing.Self`, `datetime.UTC`, `ExceptionGroup`, `except*`, `StrEnum`,
-`TaskGroup` and similar) and found none, and every file compiles under 3.14. That is a reading, not a run.
+`TaskGroup` and similar) and found none, and every file compiles under 3.14. That was a reading, not a run,
+until GitHub ran it (see below).
 
-How the workflow behaves on GitHub can only be fully confirmed when it first runs there. The first run's result,
-especially the 3.10 leg, should be checked.
+The workflow ran on GitHub for the first time on the pull request that added it (pull request 2), and both legs
+passed: Python 3.10 in 21 seconds and Python 3.14 in 13 seconds. So the Python 3.10 leg, which could not be run
+locally and had only been checked by reading the code, is now confirmed by an actual run.
+
+The same workflow will also run on the open README pull request (pull request 1) once it is brought up to date with
+master, because that branch does not contain the workflow yet.
