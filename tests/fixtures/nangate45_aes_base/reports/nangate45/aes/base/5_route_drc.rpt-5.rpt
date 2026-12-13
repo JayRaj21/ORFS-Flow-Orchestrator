@@ -1,0 +1,21 @@
+violation type: Short
+	srcs: net:_05525_ net:net5376
+	bbox = (61.4300, 39.6200) - (61.5000, 39.8300) on Layer metal2
+violation type: Short
+	srcs: net:_03339_ net:_03346_
+	bbox = (83.4700, 99.6795) - (83.5400, 99.6805) on Layer metal2
+violation type: Short
+	srcs: net:net6495 net:net6435
+	bbox = (119.9500, 125.3700) - (120.0200, 125.5100) on Layer metal2
+violation type: Short
+	srcs: net:net6495 net:net6435
+	bbox = (119.9500, 125.4050) - (120.0200, 125.4750) on Layer metal2
+violation type: Short
+	srcs: net:net6495 net:net6435
+	bbox = (119.9750, 125.3700) - (120.0200, 125.5100) on Layer metal2
+violation type: Short
+	srcs: net:net6495 net:net6435
+	bbox = (119.9750, 125.4050) - (120.0200, 125.4750) on Layer metal2
+violation type: Metal Spacing
+	srcs: net:_05525_ net:net6606
+	bbox = (61.6200, 39.8300) - (61.6900, 39.8650) on Layer metal2
