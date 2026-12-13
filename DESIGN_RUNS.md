@@ -199,3 +199,20 @@ is capped at 15 minutes.
 5. Start the message-id catalog. FLW-0024, DPL-0038 and RSZ-0062 already show up in fixtures and are the first
    entries.
 6. Then the LLM explanation layer.
+
+## 2026-12-12 — Tests run in CI
+
+A GitHub Actions workflow (`.github/workflows/ci.yml`) now runs the test suite on every pull request and on every
+push to master. It runs on Python 3.10, the minimum declared in `pyproject.toml`, and on Python 3.14, which is what
+the suite has been run with locally. The workflow has read-only permissions and installs the package with its `dev`
+extra before running `pytest -q`.
+
+The repo previously had no checks at all, so the gate's CI step waited forever for a result that never came. Having
+a check to report is what fixes that.
+
+The 3.10 leg could not be run locally, because only 3.14 is installed here. In its place I read `src/` and `scripts/`
+for features newer than 3.10 (`tomllib`, `typing.Self`, `datetime.UTC`, `ExceptionGroup`, `except*`, `StrEnum`,
+`TaskGroup` and similar) and found none, and every file compiles under 3.14. That is a reading, not a run.
+
+How the workflow behaves on GitHub can only be fully confirmed when it first runs there. The first run's result,
+especially the 3.10 leg, should be checked.
