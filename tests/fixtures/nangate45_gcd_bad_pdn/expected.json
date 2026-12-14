@@ -1,0 +1,6 @@
+{
+  "first_failure": "2_4_floorplan_pdn",
+  "reason_contains": "error",
+  "evidence_codes": ["TCL-ERROR"],
+  "note": "PDN_TCL points at a file that exists but is not a power-grid script. Synthesis and the first three floorplan stages finish normally, then the power-grid step stops with the Tcl line 'Error: pdn.tcl, 6 invalid command name \"export\"', which has no bracketed message id, and make exits with status 2. This is the floorplan-stage case: the fault is in the power grid, after the floorplan itself succeeded."
+}

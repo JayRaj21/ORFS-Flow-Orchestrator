@@ -1,0 +1,260 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/ibex/base/1_synth.odb
+read_sdc /work/results/nangate45/ibex/base/1_synth.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+
+==========================================================================
+Floorplan check_setup
+--------------------------------------------------------------------------
+number instances in verilog is 14871
+[INFO IFP-0107] Defining die area using utilization: 50.00% and aspect ratio: 1.
+[WARNING IFP-0028] Core area lower left (1.000, 1.000) snapped to (1.140, 1.400).
+[INFO IFP-0001] Added 170 rows of 1255 site FreePDK45_38x28_10R_NP_162NW_34O.
+[INFO IFP-0100] Die BBox:  (  0.000  0.000 ) ( 240.685 240.685 ) um
+[INFO IFP-0101] Core BBox: (  1.140  1.400 ) ( 239.590 239.400 ) um
+[INFO IFP-0102] Core area:                        56751.100 um^2
+[INFO IFP-0103] Total instances area:             28485.674 um^2
+[INFO IFP-0104] Effective utilization:                0.502
+[INFO IFP-0105] Number of instances:                  14871
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/make_tracks.tcl
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/fastroute.tcl
+Repair tie lo fanout...
+[INFO RSZ-0042] Inserted 7 tie LOGIC0_X1 instances.
+Repair tie hi fanout...
+repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -setup -skip_last_gasp -sequence unbuffer,sizeup,swap,vt_swap -verbose
+[WARNING EST-0027] no estimated parasitics. Using wire load models.
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove 
+[INFO RSZ-0094] Found 1879 endpoints with setup violations.
+[INFO RSZ-0099] Repairing 1879 out of 1879 (100.00%) violating endpoints...
+   Iter   | Removed | Resized | Inserted | Cloned |  Pin  |   Area   |    WNS   |   StTNS    |   EnTNS    |  Viol  |  Worst  
+          | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            |            | Endpts | St/EnPt 
+------------------------------------------------------------------------------------------------------------------------------
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% |   -1.186 |     -842.1 |    -1460.7 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[124\]$_DFFE_PN0P_/D
+      10* |       0 |       9 |        0 |      0 |     0 |    +0.0% |   -1.078 |     -814.4 |    -1400.7 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[124\]$_DFFE_PN0P_/D
+      20* |       0 |      19 |        0 |      0 |     0 |    +0.0% |   -1.062 |     -812.4 |    -1394.0 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[124\]$_DFFE_PN0P_/D
+      30* |       0 |      29 |        0 |      0 |     0 |    +0.0% |   -1.048 |     -806.9 |    -1382.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[124\]$_DFFE_PN0P_/D
+      40* |       0 |      39 |        0 |      0 |     0 |    +0.1% |   -1.031 |     -805.0 |    -1370.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[124\]$_DFFE_PN0P_/D
+      50* |       0 |      49 |        0 |      0 |     0 |    +0.1% |   -1.020 |     -811.0 |    -1360.8 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[284\]$_DFFE_PN0P_/D
+      60* |       0 |      59 |        0 |      0 |     0 |    +0.1% |   -0.967 |     -774.7 |    -1343.7 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+      70* |       0 |      69 |        0 |      0 |     0 |    +0.1% |   -0.959 |     -774.6 |    -1339.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+      80* |       0 |      79 |        0 |      0 |     0 |    +0.1% |   -0.954 |     -773.9 |    -1336.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+      90* |       0 |      89 |        0 |      0 |     0 |    +0.2% |   -0.940 |     -769.9 |    -1330.9 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     100* |       0 |      98 |        0 |      0 |     1 |    +0.2% |   -0.917 |     -759.0 |    -1324.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     110* |       0 |     108 |        0 |      0 |     1 |    +0.2% |   -0.912 |     -757.8 |    -1316.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     120* |       0 |     117 |        0 |      0 |     2 |    +0.2% |   -0.902 |     -755.3 |    -1311.8 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     130* |       0 |     127 |        0 |      0 |     2 |    +0.2% |   -0.884 |     -747.0 |    -1308.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     140* |       0 |     137 |        0 |      0 |     2 |    +0.3% |   -0.874 |     -745.2 |    -1311.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     150* |       0 |     147 |        0 |      0 |     2 |    +0.3% |   -0.862 |     -734.2 |    -1307.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     160* |       0 |     157 |        0 |      0 |     2 |    +0.3% |   -0.851 |     -727.4 |    -1286.8 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     170* |       0 |     165 |        0 |      0 |     4 |    +0.3% |   -0.833 |     -717.6 |    -1278.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     180* |       0 |     173 |        0 |      0 |     6 |    +0.3% |   -0.834 |     -720.5 |    -1278.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     190* |       0 |     182 |        0 |      0 |     7 |    +0.4% |   -0.835 |     -721.9 |    -1278.2 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     200* |       0 |     191 |        0 |      0 |     8 |    +0.4% |   -0.828 |     -720.2 |    -1276.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     210* |       0 |     196 |        0 |      0 |    13 |    +0.4% |   -0.844 |     -730.4 |    -1278.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     220* |       0 |     203 |        0 |      0 |    16 |    +0.5% |   -0.852 |     -730.4 |    -1279.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     227* |       0 |     172 |        0 |      0 |     4 |    +0.3% |   -0.828 |     -716.6 |    -1278.0 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     230* |       0 |     174 |        0 |      0 |     4 |    +0.4% |   -0.830 |     -716.6 |    -1278.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     240* |       0 |     184 |        0 |      0 |     4 |    +0.4% |   -0.826 |     -715.7 |    -1277.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     250* |       0 |     193 |        0 |      0 |     5 |    +0.4% |   -0.827 |     -713.3 |    -1276.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[764\]$_DFFE_PN0P_/D
+     260* |       0 |     202 |        0 |      0 |     6 |    +0.5% |   -0.820 |     -713.2 |    -1275.7 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     270* |       0 |     211 |        0 |      0 |     7 |    +0.5% |   -0.820 |     -710.0 |    -1275.0 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     280* |       0 |     220 |        0 |      0 |     8 |    +0.5% |   -0.822 |     -710.3 |    -1274.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     290* |       0 |     227 |        0 |      0 |    11 |    +0.5% |   -0.821 |     -709.0 |    -1274.2 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     300* |       0 |     236 |        0 |      0 |    12 |    +0.6% |   -0.821 |     -709.0 |    -1274.0 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     309* |       0 |     201 |        0 |      0 |     6 |    +0.5% |   -0.819 |     -713.2 |    -1275.8 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     310* |       0 |     201 |        0 |      0 |     6 |    +0.5% |   -0.819 |     -713.2 |    -1275.8 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     320* |       0 |     211 |        0 |      0 |     6 |    +0.5% |   -0.821 |     -709.5 |    -1275.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     330* |       0 |     216 |        0 |      0 |    11 |    +0.5% |   -0.823 |     -710.5 |    -1275.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     340* |       0 |     225 |        0 |      0 |    12 |    +0.6% |   -0.821 |     -708.2 |    -1274.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     350* |       0 |     235 |        0 |      0 |    12 |    +0.6% |   -0.823 |     -708.4 |    -1273.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     360* |       0 |     245 |        0 |      0 |    12 |    +0.7% |   -0.823 |     -707.7 |    -1273.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     360* |       0 |     201 |        0 |      0 |     6 |    +0.5% |   -0.819 |     -713.2 |    -1275.8 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     370* |       0 |     210 |        0 |      0 |     6 |    +0.5% |   -0.820 |     -710.0 |    -1275.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     380* |       0 |     220 |        0 |      0 |     6 |    +0.6% |   -0.821 |     -709.6 |    -1274.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     390* |       0 |     230 |        0 |      0 |     6 |    +0.6% |   -0.823 |     -708.3 |    -1274.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     400* |       0 |     240 |        0 |      0 |     6 |    +0.6% |   -0.823 |     -708.9 |    -1274.2 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     410* |       0 |     250 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.5 |    -1272.7 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     420* |       0 |     260 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     430* |       0 |     269 |        0 |      0 |     7 |    +0.8% |   -0.814 |     -706.3 |    -1272.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     440* |       0 |     276 |        0 |      0 |    10 |    +0.9% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     443* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     450* |       0 |     264 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     460* |       0 |     274 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     468* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     470* |       0 |     259 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     480* |       0 |     269 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     490* |       0 |     278 |        0 |      0 |     7 |    +1.0% |   -0.814 |     -706.4 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     491* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     500* |       0 |     266 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     510* |       0 |     276 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     514* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     520* |       0 |     263 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     530* |       0 |     273 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     537* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     540* |       0 |     260 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     550* |       0 |     270 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     560* |       0 |     279 |        0 |      0 |     7 |    +1.0% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     560* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     570* |       0 |     267 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     580* |       0 |     277 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.4 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     583* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     590* |       0 |     264 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     600* |       0 |     274 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     606* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     610* |       0 |     261 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     620* |       0 |     271 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     629* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     630* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     640* |       0 |     268 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     650* |       0 |     278 |        0 |      0 |     6 |    +1.0% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     652* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     660* |       0 |     265 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     670* |       0 |     275 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     675* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     680* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     690* |       0 |     272 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     698* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     700* |       0 |     259 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     710* |       0 |     269 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     720* |       0 |     278 |        0 |      0 |     7 |    +1.0% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     721* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     730* |       0 |     266 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     740* |       0 |     276 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     744* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     750* |       0 |     263 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     760* |       0 |     273 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     767* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     770* |       0 |     260 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     780* |       0 |     270 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     790* |       0 |     279 |        0 |      0 |     7 |    +1.0% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     790* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     800* |       0 |     267 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     810* |       0 |     277 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.4 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     813* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     820* |       0 |     264 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     830* |       0 |     274 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     836* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     840* |       0 |     261 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     850* |       0 |     271 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     859* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     860* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     870* |       0 |     268 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     880* |       0 |     278 |        0 |      0 |     6 |    +1.0% |   -0.814 |     -706.4 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     882* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     890* |       0 |     265 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     900* |       0 |     275 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     905* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     910* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     920* |       0 |     272 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     928* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     930* |       0 |     259 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     940* |       0 |     269 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     950* |       0 |     278 |        0 |      0 |     7 |    +1.0% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     951* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     960* |       0 |     266 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     970* |       0 |     276 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.4 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     974* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     980* |       0 |     263 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     990* |       0 |     273 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -706.5 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+     997* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1000* |       0 |     260 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1010* |       0 |     270 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1020* |       0 |     279 |        0 |      0 |     7 |    +1.0% |   -0.814 |     -706.5 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1020* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1030* |       0 |     267 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.4 |    -1272.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1040* |       0 |     277 |        0 |      0 |     6 |    +1.0% |   -0.814 |     -706.4 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1043* |       0 |     258 |        0 |      0 |     6 |    +0.7% |   -0.814 |     -706.6 |    -1272.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1050* |       0 |     264 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -706.3 |    -1272.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1060* |       0 |     272 |        0 |      0 |     8 |    +0.8% |   -0.814 |     -704.2 |    -1229.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1070* |       0 |     280 |        0 |      0 |    10 |    +0.8% |   -0.814 |     -704.0 |    -1229.4 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1080* |       0 |     289 |        0 |      0 |    11 |    +0.9% |   -0.814 |     -704.0 |    -1229.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1088* |       0 |     261 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -707.2 |    -1272.3 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1090* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1100* |       0 |     272 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.2 |    -1229.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1110* |       0 |     282 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -704.0 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1120* |       0 |     292 |        0 |      0 |     6 |    +1.0% |   -0.814 |     -704.0 |    -1229.9 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1123* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1130* |       0 |     268 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.3 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1140* |       0 |     278 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.0 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1150* |       0 |     288 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -704.0 |    -1229.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1157* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1160* |       0 |     264 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.1 |    -1229.8 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1170* |       0 |     274 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.6 |    -1229.7 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1180* |       0 |     284 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -704.0 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1190* |       0 |     294 |        0 |      0 |     6 |    +1.0% |   -0.814 |     -704.1 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1191* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1200* |       0 |     270 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.3 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1200* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1210* |       0 |     271 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.2 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1220* |       0 |     281 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.0 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1230* |       0 |     291 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -704.0 |    -1229.9 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1234* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1240* |       0 |     267 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.3 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1250* |       0 |     277 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.1 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1260* |       0 |     287 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -704.0 |    -1229.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1268* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1270* |       0 |     263 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.1 |    -1229.9 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1280* |       0 |     273 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -704.2 |    -1229.6 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1290* |       0 |     283 |        0 |      0 |     6 |    +0.9% |   -0.814 |     -704.0 |    -1229.5 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1300* |       0 |     293 |        0 |      0 |     6 |    +1.0% |   -0.814 |     -704.0 |    -1230.0 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1300* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    1300* |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1879 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+    final |       0 |     262 |        0 |      0 |     6 |    +0.8% |   -0.814 |     -705.8 |    -1230.1 |   1872 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D
+------------------------------------------------------------------------------------------------------------------------------
+[INFO RSZ-0051] Resized 262 instances: 262 up, 0 up match, 0 down, 0 VT
+[INFO RSZ-0043] Swapped pins on 6 instances.
+[WARNING RSZ-0062] Unable to repair all setup violations.
+Took 15 seconds: repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -setup -skip_last_gasp -sequence unbuffer,sizeup,swap,vt_swap -verbose
+Default units for flow
+ time 1ns
+ capacitance 1fF
+ resistance 1kohm
+ voltage 1v
+ current 1mA
+ power 1nW
+ distance 1um
+   Layer   | Unit Resistance | Unit Capacitance 
+           |       (kohm/um) |          (fF/um)
+------------------------------------------------
+    metal1 |        5.43e-03 |         7.42e-02
+    metal2 |        3.57e-03 |         8.34e-02
+    metal3 |        3.57e-03 |         1.04e-01
+    metal4 |        1.50e-03 |         1.19e-01
+    metal5 |        1.50e-03 |         1.09e-01
+    metal6 |        1.50e-03 |         1.14e-01
+    metal7 |        1.88e-04 |         1.17e-01
+    metal8 |        1.88e-04 |         9.45e-02
+    metal9 |        3.75e-05 |         1.06e-01
+   metal10 |        3.75e-05 |         7.37e-01
+------------------------------------------------
+
+   Layer   | Via Resistance 
+           |         (kohm) 
+----------------------------
+      via1 |       5.00e-03 
+      via2 |       5.00e-03 
+      via3 |       5.00e-03 
+      via4 |       3.00e-03 
+      via5 |       3.00e-03 
+      via6 |       3.00e-03 
+      via7 |       1.00e-03 
+      via8 |       1.00e-03 
+      via9 |       5.00e-04 
+----------------------------
+Report metrics stage 2, floorplan final...
+
+==========================================================================
+floorplan final report_design_area
+--------------------------------------------------------------------------
+Design area 28703 um^2 51% utilization.
+write_db /work/results/nangate45/ibex/base/2_1_floorplan.odb
+write_sdc -no_timestamp /work/results/nangate45/ibex/base/2_1_floorplan.sdc
+Elapsed time: 0:16.82[h:]min:sec. CPU time: user 52.67 sys 17.56 (417%). Peak memory: 192084KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+2_1_floorplan             .odb           16            187 3f85c03278b31443c8c5
+2_1_floorplan             .sdc                             f794f5fa6e3351eb866b

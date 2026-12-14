@@ -1,0 +1,5 @@
+{
+  "first_failure": "1_synth",
+  "reason_contains": "error",
+  "note": "SDC_FILE points at a file that exists but is not an SDC. Synthesis writes its logs, then stops with a Tcl line 'Error: 1_2_yosys.sdc, 1 invalid command name \"export\"' (no bracketed message id) in 1_synth.log, and make exits with status 2. flow__errors__count in the metrics file is still 0. Diagnosis reports the first error at 1_synth."
+}

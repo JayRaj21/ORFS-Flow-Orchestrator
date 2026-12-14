@@ -16,6 +16,9 @@ from .model import PHASES, Finding, Measurement, Run, Severity, Stage
 
 _STAGE_RE = re.compile(r"^(\d+)(?:_(\d+))?_(.+)$")
 _MSG_RE = re.compile(r"^\[(ERROR|WARNING)\s+([A-Z]+-\d+)\]\s*(.*)$")
+_YOSYS_RE = re.compile(r"^(?:(?P<loc>\S+?:\d[\d.\-]*):\s+)?ERROR:\s*(?P<text>\S.*?)\s*$")
+_TCL_RE = re.compile(r"^Error: (?P<text>[^\s,]+, \d+ \S.*?)\s*$")
+_ID_RE = re.compile(r"\b[A-Z]+-\d+\b")
 
 
 def discover_stages(logs_dir: Path) -> list[Stage]:
@@ -39,6 +42,7 @@ def discover_stages(logs_dir: Path) -> list[Stage]:
 
 def _log_findings(stage: Stage) -> list[Finding]:
     out = []
+    tcl = []
     if not stage.log:
         return out
     with open(stage.log, errors="replace") as f:
@@ -49,7 +53,24 @@ def _log_findings(stage: Stage) -> list[Finding]:
                     Finding(stage.id, Severity[m.group(1)], m.group(2),
                             m.group(3).strip(), stage.log, n)
                 )
-    return out
+                continue
+            m = _YOSYS_RE.match(line)
+            if m:
+                msg = f"{m['loc']}: {m['text']}" if m["loc"] else m["text"]
+                out.append(
+                    Finding(stage.id, Severity.ERROR, "YOSYS-ERROR", msg, stage.log, n)
+                )
+                continue
+            m = _TCL_RE.match(line)
+            if m:
+                tcl.append((n, m["text"]))
+    errs = {f.code for f in out if f.severity == Severity.ERROR}
+    for n, text in tcl:
+        if not set(_ID_RE.findall(text)) & errs:
+            out.append(
+                Finding(stage.id, Severity.ERROR, "TCL-ERROR", text, stage.log, n)
+            )
+    return sorted(out, key=lambda f: f.line)
 
 
 def _json_measurements(stage: Stage) -> list[Measurement]:

@@ -1,0 +1,6 @@
+{
+  "first_failure": "5_2_route",
+  "reason_contains": "error",
+  "evidence_codes": ["DRT-0155"],
+  "note": "MIN_ROUTING_LAYER=metal6 forbids routing on metal5 and below, but global route still produces guides on lower layers. Placement, CTS and global route finish, then detailed routing stops with [ERROR DRT-0155] 'Guide in net ... uses layer metal5 that is outside the allowed routing range' and make exits with status 2. This is the routing-stage case. It is a configuration conflict caught by the router, not routing congestion; a congestion or DRC-violation fixture is still missing."
+}

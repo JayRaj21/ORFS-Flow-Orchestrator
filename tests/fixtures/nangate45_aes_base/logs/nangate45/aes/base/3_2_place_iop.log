@@ -1,0 +1,9 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+exec cp /work/results/nangate45/aes/base/3_1_place_gp_skip_io.odb /work/results/nangate45/aes/base/3_2_place_iop.odb
+Elapsed time: 0:00.09[h:]min:sec. CPU time: user 0.06 sys 0.03 (100%). Peak memory: 91680KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+3_2_place_iop             .odb            0             89 2b9bb40ccd6bb2859acc

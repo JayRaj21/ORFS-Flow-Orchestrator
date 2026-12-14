@@ -1,0 +1,13 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/ibex/base/5_route.odb
+read_sdc /work/results/nangate45/ibex/base/5_route.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+exec cp /work/results/nangate45/ibex/base/5_route.odb /work/results/nangate45/ibex/base/6_1_fill.odb
+Elapsed time: 0:00.34[h:]min:sec. CPU time: user 0.26 sys 0.07 (100%). Peak memory: 156380KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+6_1_fill                  .odb            0            152 5a439a57431f8848534d

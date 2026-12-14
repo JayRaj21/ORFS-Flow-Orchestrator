@@ -1,0 +1,5 @@
+{
+  "first_failure": "2_1_floorplan",
+  "reason_contains": "through the final measured stage 6_report",
+  "note": "The ibex clock period was cut from 2.2 ns to 1.2 ns by pointing SDC_FILE at a modified copy of the constraint file; the flow itself completes with make exit status 0. Setup slack is negative at every measured stage, from -0.81 at floorplan to -0.89 at the final report, so there is no early dip that recovers and the onset is the first stage that has a measurement. The default ibex fixture, which closes timing at 2.2 ns, is the control. No error line is logged."
+}

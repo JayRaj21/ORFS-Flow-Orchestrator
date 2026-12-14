@@ -1,0 +1,15 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/gcd/base/2_1_floorplan.odb
+read_sdc /work/results/nangate45/gcd/base/2_1_floorplan.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+No macros found: Skipping macro_placement
+Design area 663 um^2 57% utilization.
+write_db /work/results/nangate45/gcd/base/2_2_floorplan_macro.odb
+Elapsed time: 0:00.20[h:]min:sec. CPU time: user 0.17 sys 0.04 (100%). Peak memory: 110560KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+2_2_floorplan_macro       .odb            0            107 07cd651e2f947ad21bb7

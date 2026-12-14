@@ -1,0 +1,5 @@
+{
+  "first_failure": "5_1_grt",
+  "reason_contains": "through the final measured stage 6_report",
+  "note": "Setup slack is negative at floorplan (-0.384) and global place (-0.002), recovers to positive at detailed placement (+0.0017) and CTS (+0.0012), then goes negative again after global route (-0.023) and stays negative to the final report (-0.021). The early dips recover, so they are ignored; the onset is global route, where parasitics become real."
+}
