@@ -1,0 +1,112 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/gcd/base/3_4_place_resized.odb
+read_sdc /work/results/nangate45/gcd/base/2_floorplan.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+detailed_placement
+[INFO DPL-0006] Core area: 1161.89 um^2, Instances area: 702.24 um^2, Utilization: 60.4%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1101] Legalizing using diamond search.
+Movements Summary
+---------------------------------------
+Total cells:                     569
+Diamond Move Success:            569 (100.00%)
+Diamond Move Failure:              0
+Rip-up and replace Success:        0 (  0.00% of diamond failures)
+Rip-up and replace Failure:        0
+Total Placement Failures:          0
+---------------------------------------
+Placement Analysis
+---------------------------------
+total displacement        588.6 u
+average displacement        1.0 u
+max displacement            3.2 u
+original HPWL            3047.0 u
+legalized HPWL           3578.9 u
+delta HPWL                   17 %
+
+improve_placement -max_displacement "5 1"
+Detailed placement improvement.
+[INFO DPL-0401] Setting random seed to 1.
+[INFO DPL-0402] Setting maximum displacement 5 1 to 14000 2800 units.
+[INFO DPL-0320] Collected 102 fixed cells.
+[INFO DPL-0318] Collected 569 single height cells.
+[INFO DPL-0321] Collected 0 wide cells.
+[INFO DPL-0322] Image (2280, 2800) - (71440, 70000)
+[INFO DPL-0310] Assigned 569 cells into segments.  Movement in X-direction is 0.000000, movement in Y-direction is 0.000000.
+[INFO DPL-0313] Found 0 cells in wrong regions.
+[INFO DPL-0315] Found 0 row alignment problems.
+[INFO DPL-0314] Found 0 site alignment problems.
+[INFO DPL-0311] Found 0 overlaps between adjacent cells.
+[INFO DPL-0312] Found 0 edge spacing violations and 0 padding violations.
+[INFO DPL-0303] Running algorithm for independent set matching.
+[INFO DPL-0300] Set matching objective is wirelength.
+[INFO DPL-0301] Pass   1 of matching; objective is 7.144155e+06.
+[INFO DPL-0302] End of matching; objective is 7.109920e+06, improvement is 0.48 percent.
+[INFO DPL-0303] Running algorithm for global swaps.
+[INFO DPL-0306] Pass   1 of global swaps; hpwl is 6.902215e+06.
+[INFO DPL-0306] Pass   2 of global swaps; hpwl is 6.827400e+06.
+[INFO DPL-0306] Pass   3 of global swaps; hpwl is 6.801235e+06.
+[INFO DPL-0307] End of global swaps; objective is 6.801235e+06, improvement is 4.34 percent.
+[INFO DPL-0303] Running algorithm for vertical swaps.
+[INFO DPL-0308] Pass   1 of vertical swaps; hpwl is 6.775715e+06.
+[INFO DPL-0309] End of vertical swaps; objective is 6.775715e+06, improvement is 0.38 percent.
+[INFO DPL-0303] Running algorithm for reordering.
+[INFO DPL-0304] Pass   1 of reordering; objective is 6.727775e+06.
+[INFO DPL-0305] End of reordering; objective is 6.727775e+06, improvement is 0.71 percent.
+[INFO DPL-0303] Running algorithm for random improvement.
+[INFO DPL-0324] Random improver is using random generator.
+[INFO DPL-0325] Random improver is using hpwl objective.
+[INFO DPL-0326] Random improver cost string is (a).
+[INFO DPL-0332] End of pass, Generator random called 11380 times.
+[INFO DPL-0335] Generator random, Cumulative attempts 11380, swaps 2237, moves  3325 since last reset.
+[INFO DPL-0333] End of pass, Objective hpwl, Initial cost 6.727775e+06, Scratch cost 6.556960e+06, Incremental cost 6.556960e+06, Mismatch? N
+[INFO DPL-0338] End of pass, Total cost is 6.556960e+06.
+[INFO DPL-0327] Pass   1 of random improver; improvement in cost is 2.54 percent.
+[INFO DPL-0332] End of pass, Generator random called 11380 times.
+[INFO DPL-0335] Generator random, Cumulative attempts 22760, swaps 4497, moves  6575 since last reset.
+[INFO DPL-0333] End of pass, Objective hpwl, Initial cost 6.556960e+06, Scratch cost 6.488415e+06, Incremental cost 6.488415e+06, Mismatch? N
+[INFO DPL-0338] End of pass, Total cost is 6.488415e+06.
+[INFO DPL-0327] Pass   2 of random improver; improvement in cost is 1.05 percent.
+[INFO DPL-0332] End of pass, Generator random called 11380 times.
+[INFO DPL-0335] Generator random, Cumulative attempts 34140, swaps 6645, moves  9962 since last reset.
+[INFO DPL-0333] End of pass, Objective hpwl, Initial cost 6.488415e+06, Scratch cost 6.448550e+06, Incremental cost 6.448550e+06, Mismatch? N
+[INFO DPL-0338] End of pass, Total cost is 6.448550e+06.
+[INFO DPL-0327] Pass   3 of random improver; improvement in cost is 0.61 percent.
+[INFO DPL-0328] End of random improver; improvement is 4.150332 percent.
+[INFO DPL-0380] Cell flipping.
+[INFO DPL-0382] Changed 0 cell orientations for row compatibility.
+[INFO DPL-0383] Performed 193 cell flips.
+[INFO DPL-0384] End of flipping; objective is 6.323000e+06, improvement is 1.95 percent.
+[INFO DPL-0313] Found 0 cells in wrong regions.
+[INFO DPL-0315] Found 0 row alignment problems.
+[INFO DPL-0314] Found 0 site alignment problems.
+[INFO DPL-0311] Found 0 overlaps between adjacent cells.
+[INFO DPL-0312] Found 0 edge spacing violations and 0 padding violations.
+Detailed Improvement Results
+------------------------------------------
+Original HPWL             3578.9 u (    1911.3,     1667.6)
+Final HPWL                3169.3 u (    1702.0,     1467.3)
+Delta HPWL                 -11.4 % (     -11.0,      -12.0)
+
+optimize_mirroring
+[INFO DPL-0020] Mirrored 30 instances
+[INFO DPL-0021] HPWL before            3169.3 u
+[INFO DPL-0022] HPWL after             3168.9 u
+[INFO DPL-0023] HPWL delta               -0.0 %
+[INFO FLW-0012] Placement violations .
+estimate_parasitics -placement
+Report metrics stage 3, detailed place...
+
+==========================================================================
+detailed place report_design_area
+--------------------------------------------------------------------------
+Design area 702 um^2 60% utilization.
+write_db /work/results/nangate45/gcd/base/3_5_place_dp.odb
+Elapsed time: 0:00.45[h:]min:sec. CPU time: user 0.41 sys 0.07 (106%). Peak memory: 116820KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+3_5_place_dp              .odb            0            114 ca4c288a1b62f8e76226
