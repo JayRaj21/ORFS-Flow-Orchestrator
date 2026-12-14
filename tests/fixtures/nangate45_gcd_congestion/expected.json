@@ -1,0 +1,6 @@
+{
+  "first_failure": "5_1_grt",
+  "reason_contains": "error",
+  "evidence_codes": ["GRT-0116"],
+  "note": "The platform's global-routing capacity script is replaced by a copy, mounted into the container, that removes 95% of the routing capacity on every layer. Placement and CTS finish, then global route runs its extra congestion iterations, reports the final congestion and stops with [ERROR GRT-0116] 'Global routing finished with congestion', and make exits with status 2. The Tcl line repeating the error carries the same id and is not counted twice. This is the routing-congestion case; the earlier MIN_ROUTING_LAYER fixture is a configuration conflict caught later, in detailed routing. ROUTING_LAYER_ADJUSTMENT has no effect on this platform because it ships its own routing-capacity script, which is why the script itself is replaced."
+}
