@@ -300,9 +300,35 @@ stays.
 **Next steps.**
 
 1. Decide how diagnosis treats a crashed flow. Done for lines that are logged, see above.
-2. Add a tight-clock fixture.
+2. Add a tight-clock fixture. Done, see the 2026-12-13 entry.
 3. Add a routing congestion / DRC fixture.
 4. Fix the stage ordering in `ingest`.
 5. Start the message-id catalog, including the synthetic codes `YOSYS-ERROR` and `TCL-ERROR` alongside FLW-0024,
    DPL-0038 and RSZ-0062.
 6. Then the LLM explanation layer.
+
+## 2026-12-13 — Last two stage-coverage fixtures
+
+Two more real nangate45 runs, added as test data only. Expectations were written by hand from the logs.
+
+- `nangate45_gcd_min_layer_6`: gcd with `MIN_ROUTING_LAYER=metal6`. Placement, CTS and global route finish, then
+  detailed routing stops at `5_2_route` with a bracketed `[ERROR DRT-0155]` (a guide uses a layer below the
+  allowed range). The repeated Tcl line is not double counted. Make exit status 2, 38 files. Expected first
+  failure is `5_2_route` with evidence code `DRT-0155`. This is a configuration conflict caught by the router,
+  not routing congestion, so the routing congestion / DRC-violation fixture is still missing. It was chosen over
+  `MIN_ROUTING_LAYER=metal5`, which fails identically.
+- `nangate45_ibex_tight_clock`: ibex with the clock period cut from 2.2 ns to 1.2 ns, using a copy of the
+  constraint file mounted into the container. The default ibex fixture is the control. It was packaged from a
+  finished work directory, so its manifest records the container-side SDC path and the ORFS image id. Make exit
+  status 0, no errors logged, 48 files. Setup slack is negative at every measured stage, from -0.81 at floorplan
+  to -0.89 at the final report. Expected first failure is `2_1_floorplan`.
+
+**Candidates tried and dropped.** `ROUTING_LAYER_ADJUSTMENT=0.9` on aes and on ibex had no effect (results
+identical to the base runs). `MAX_ROUTING_LAYER=metal6` and `metal7` on gcd, and `ROUTING_LAYER_ADJUSTMENT=0.95`
+on gcd, completed and only failed setup timing at CTS like the base run.
+
+**Next steps.**
+
+1. Add a tight-clock fixture. Done, see above.
+2. Add a routing congestion / DRC fixture. Still open.
+3. Handle a crash that writes no error line at all. Still open.
