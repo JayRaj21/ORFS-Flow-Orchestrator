@@ -4,6 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import catalog
 from .diagnosis import first_failure
 from .ingest import ingest
 
@@ -16,7 +17,13 @@ def main(argv=None) -> int:
     d.add_argument("--platform", required=True)
     d.add_argument("--design", required=True)
     d.add_argument("--tag", default="base")
+    c = sub.add_parser("catalog", help="list known message ids with categories and likely fixes")
+    c.add_argument("--markdown", action="store_true")
     a = ap.parse_args(argv)
+
+    if a.cmd == "catalog":
+        sys.stdout.write(catalog.to_markdown() if a.markdown else catalog.to_text())
+        return 0
 
     logs = a.flow_dir / "logs" / a.platform / a.design / a.tag
     reports = a.flow_dir / "reports" / a.platform / a.design / a.tag
@@ -30,6 +37,12 @@ def main(argv=None) -> int:
         print(f"OK: {dx.reason}")
         return 0
     print(f"FIRST FAILURE: {dx.first_failure} — {dx.reason}")
+    seen = set()
     for f in dx.evidence[:5]:
         print(f"  [{f.severity.name} {f.code}] {f.message}  ({f.source.name}:{f.line})")
+        e = catalog.lookup(f.code, f.severity)
+        if e is not None and f.code not in seen:
+            seen.add(f.code)
+            for line in catalog.hint_lines(e):
+                print(f"      {line}")
     return 1
