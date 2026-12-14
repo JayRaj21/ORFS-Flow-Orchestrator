@@ -330,5 +330,40 @@ on gcd, completed and only failed setup timing at CTS like the base run.
 **Next steps.**
 
 1. Add a tight-clock fixture. Done, see above.
-2. Add a routing congestion / DRC fixture. Still open.
+2. Add a routing congestion / DRC fixture. Congestion is done, see the 2026-12-13 routing congestion entry.
+3. Handle a crash that writes no error line at all. Still open.
+
+## 2026-12-13 — A routing congestion fixture
+
+One more real nangate45 run, added as test data only: `nangate45_gcd_congestion`. It was packaged from a finished
+work directory, so its manifest records the container-side script path and the ORFS image id. Make exit status 2,
+12 seconds, 41 files, 449,059 bytes. The setting recorded in the manifest is `FASTROUTE_TCL=/sdc/fastroute.tcl`.
+
+**How it was made.** The platform's global-routing capacity script (`fastroute.tcl`) was replaced by a copy,
+mounted read-only into the container at `/sdc`. The copy calls `set_global_routing_layer_adjustment` on metal2 up
+to the maximum routing layer with 0.95, which removes 95% of the capacity, and keeps the same clock and signal
+layer ranges as the platform script. A copy of that script is stored in the fixture folder next to
+`MANIFEST.json`, so the run can be reproduced. The tight-clock fixture's modified constraint file is not stored.
+
+**Result.** Placement and CTS finish. Global route runs extra congestion iterations, prints the final congestion
+report, and stops at `5_1_grt` with `[ERROR GRT-0116] Global routing finished with congestion`. The Tcl line
+`Error: global_route.tcl, 125 GRT-0116` repeats it and is not double counted. The expected first failure is
+`5_1_grt` with evidence code `GRT-0116`, written by hand before relying on the tool.
+
+**Why the script had to be replaced.** Earlier attempts with `ROUTING_LAYER_ADJUSTMENT=0.9` (aes, ibex) and 0.95
+(gcd) had no effect. nangate45 ships its own `fastroute.tcl`, which the flow sources instead of applying
+`ROUTING_LAYER_ADJUSTMENT`. This corrects the "Candidates tried and dropped" note in the previous entry, which
+listed those runs only as having no effect without a cause.
+
+This is a different routing case from `nangate45_gcd_min_layer_6`, which is a configuration conflict caught in
+detailed routing (`DRT-0155`), not congestion.
+
+**Verification.** With the congestion fixture the suite is 124 tests. Deleting its two error lines from a temp
+copy makes diagnosis fall back to timing and name CTS instead, which shows the error evidence is what places the
+failure at global route.
+
+**Next steps.**
+
+1. Add a DRC-violation fixture (detailed routing finishing with violations). Still open.
+2. Add a hold-violation fixture. Still open.
 3. Handle a crash that writes no error line at all. Still open.

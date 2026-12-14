@@ -1,0 +1,94 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/gcd/base/3_3_place_gp.odb
+read_sdc /work/results/nangate45/gcd/base/2_floorplan.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+estimate_parasitics -placement
+Perform buffer insertion and gate resizing...
+repair_design -verbose
+Iteration |   Area    | Resized | Buffers | Nets repaired | Remaining
+---------------------------------------------------------------------
+        0 |     +0.0% |       0 |       0 |             0 |       642
+       10 |     +0.0% |       0 |       0 |             0 |       632
+       20 |     +0.0% |       0 |       0 |             0 |       622
+       30 |     +0.0% |       0 |       0 |             0 |       612
+       40 |     +0.0% |       0 |       0 |             0 |       602
+       50 |     +0.0% |       0 |       0 |             0 |       592
+       60 |     +0.0% |       0 |       0 |             0 |       582
+       70 |     +0.0% |       0 |       0 |             0 |       572
+       80 |     +0.0% |       0 |       0 |             0 |       562
+       90 |     +0.0% |       0 |       0 |             0 |       552
+      100 |     +0.0% |       0 |       0 |             0 |       542
+      110 |     +0.0% |       0 |       0 |             0 |       532
+      120 |     +0.0% |       0 |       0 |             0 |       522
+      130 |     +0.0% |       0 |       0 |             0 |       512
+      140 |     +0.0% |       0 |       0 |             0 |       502
+      150 |     +0.0% |       0 |       0 |             0 |       492
+      160 |     +0.0% |       0 |       0 |             0 |       482
+      170 |     +0.0% |       0 |       0 |             0 |       472
+      180 |     +0.0% |       0 |       0 |             0 |       462
+      190 |     +0.0% |       0 |       0 |             0 |       452
+      200 |     +0.0% |       0 |       0 |             0 |       442
+      210 |     +0.0% |       0 |       0 |             0 |       432
+      220 |     +0.0% |       0 |       0 |             0 |       422
+      230 |     +0.0% |       0 |       0 |             0 |       412
+      240 |     +0.0% |       0 |       0 |             0 |       402
+      250 |     +0.0% |       0 |       0 |             0 |       392
+      260 |     +0.0% |       0 |       0 |             0 |       382
+      270 |     +0.0% |       0 |       0 |             0 |       372
+      280 |     +0.0% |       0 |       0 |             0 |       362
+      290 |     +0.0% |       0 |       0 |             0 |       352
+      300 |     +0.0% |       0 |       0 |             0 |       342
+      310 |     +0.0% |       0 |       0 |             0 |       332
+      320 |     +0.0% |       0 |       0 |             0 |       322
+      330 |     +0.0% |       0 |       0 |             0 |       312
+      340 |     +0.0% |       0 |       0 |             0 |       302
+      350 |     +0.0% |       0 |       0 |             0 |       292
+      360 |     +0.0% |       0 |       0 |             0 |       282
+      370 |     +0.0% |       0 |       0 |             0 |       272
+      380 |     +0.0% |       0 |       0 |             0 |       262
+      390 |     +0.0% |       0 |       0 |             0 |       252
+      400 |     +0.0% |       0 |       0 |             0 |       242
+      410 |     +0.0% |       0 |       0 |             0 |       232
+      420 |     +0.0% |       0 |       0 |             0 |       222
+      430 |     +0.0% |       0 |       0 |             0 |       212
+      440 |     +0.0% |       0 |       0 |             0 |       202
+      450 |     +0.0% |       0 |       0 |             0 |       192
+      460 |     +0.0% |       0 |       0 |             0 |       182
+      470 |     +0.0% |       0 |       0 |             0 |       172
+      480 |     +0.0% |       0 |       0 |             0 |       162
+      490 |     +0.0% |       0 |       0 |             0 |       152
+      500 |     +0.0% |       0 |       0 |             0 |       142
+      510 |     +0.0% |       0 |       0 |             0 |       132
+      520 |     +0.0% |       0 |       0 |             0 |       122
+      530 |     +0.0% |       0 |       0 |             0 |       112
+      540 |     +0.0% |       0 |       0 |             0 |       102
+      550 |     +0.0% |       0 |       0 |             0 |        92
+      560 |     +0.0% |       0 |       0 |             0 |        82
+      570 |     +0.0% |       0 |       0 |             0 |        72
+      580 |     +0.0% |       0 |       0 |             0 |        62
+      590 |     +0.0% |       0 |       0 |             0 |        52
+      600 |     +0.0% |       0 |       0 |             0 |        42
+      610 |     +0.0% |       0 |       0 |             0 |        32
+      620 |     +0.0% |       0 |       0 |             0 |        22
+      630 |     +0.0% |       0 |       0 |             0 |        12
+      640 |     +0.0% |       0 |       0 |             0 |         2
+    final |     +0.0% |       0 |       0 |             0 |         0
+---------------------------------------------------------------------
+Floating nets: 
+Report metrics stage 3, resizer...
+
+==========================================================================
+resizer report_design_area
+--------------------------------------------------------------------------
+Design area 704 um^2 61% utilization.
+Instance count before 619, after 619
+Pin count before 1744, after 1744
+write_db /work/results/nangate45/gcd/base/3_4_place_resized.odb
+Elapsed time: 0:00.35[h:]min:sec. CPU time: user 0.31 sys 0.09 (112%). Peak memory: 131336KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+3_4_place_resized         .odb            0            128 da0b9873eddc17b0fdcf

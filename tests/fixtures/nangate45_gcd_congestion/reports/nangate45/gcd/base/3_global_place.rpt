@@ -1,0 +1,205 @@
+
+==========================================================================
+global place report_tns
+--------------------------------------------------------------------------
+tns max 0.00
+
+==========================================================================
+global place report_wns
+--------------------------------------------------------------------------
+wns max 0.00
+
+==========================================================================
+global place report_worst_slack
+--------------------------------------------------------------------------
+worst slack max 0.01
+
+==========================================================================
+global place report_clock_min_period
+--------------------------------------------------------------------------
+core_clock period_min = 0.45 fmax = 2242.78
+
+==========================================================================
+global place report_checks -path_delay min
+--------------------------------------------------------------------------
+Startpoint: dpath.b_reg.out[8]$_DFFE_PP_
+            (rising edge-triggered flip-flop clocked by core_clock)
+Endpoint: dpath.b_reg.out[8]$_DFFE_PP_
+          (rising edge-triggered flip-flop clocked by core_clock)
+Path Group: core_clock
+Path Type: min
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock core_clock (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                  0.00    0.00    0.00 ^ dpath.b_reg.out[8]$_DFFE_PP_/CK (DFF_X1)
+     3    4.78    0.01    0.08    0.08 v dpath.b_reg.out[8]$_DFFE_PP_/Q (DFF_X1)
+                                         dpath.a_lt_b$in1[8] (net)
+                  0.01    0.00    0.08 v _807_/A (INV_X1)
+     1    3.20    0.01    0.02    0.10 ^ _807_/ZN (INV_X1)
+                                         _332_ (net)
+                  0.01    0.00    0.10 ^ _808_/B1 (OAI21_X2)
+     1    1.13    0.00    0.01    0.11 v _808_/ZN (OAI21_X2)
+                                         _025_ (net)
+                  0.00    0.00    0.11 v dpath.b_reg.out[8]$_DFFE_PP_/D (DFF_X1)
+                                  0.11   data arrival time
+
+                  0.00    0.00    0.00   clock core_clock (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                          0.00    0.00   clock reconvergence pessimism
+                                  0.00 ^ dpath.b_reg.out[8]$_DFFE_PP_/CK (DFF_X1)
+                          0.00    0.00   library hold time
+                                  0.00   data required time
+-----------------------------------------------------------------------------
+                                  0.00   data required time
+                                 -0.11   data arrival time
+-----------------------------------------------------------------------------
+                                  0.11   slack (MET)
+
+
+
+==========================================================================
+global place report_checks -path_delay max
+--------------------------------------------------------------------------
+Startpoint: dpath.a_reg.out[4]$_DFFE_PP_
+            (rising edge-triggered flip-flop clocked by core_clock)
+Endpoint: resp_msg[14] (output port clocked by core_clock)
+Path Group: core_clock
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock core_clock (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                  0.00    0.00    0.00 ^ dpath.a_reg.out[4]$_DFFE_PP_/CK (DFF_X1)
+     3    6.18    0.01    0.09    0.09 v dpath.a_reg.out[4]$_DFFE_PP_/Q (DFF_X1)
+                                         dpath.a_lt_b$in0[4] (net)
+                  0.01    0.00    0.09 v _507_/A (INV_X2)
+     4    6.76    0.01    0.02    0.10 ^ _507_/ZN (INV_X2)
+                                         _054_ (net)
+                  0.01    0.00    0.10 ^ _511_/A1 (NAND2_X1)
+     1    1.64    0.01    0.01    0.12 v _511_/ZN (NAND2_X1)
+                                         _058_ (net)
+                  0.01    0.00    0.12 v _513_/A1 (NAND2_X1)
+     3    8.08    0.02    0.03    0.15 ^ _513_/ZN (NAND2_X1)
+                                         _060_ (net)
+                  0.02    0.00    0.15 ^ _622_/A1 (NAND2_X2)
+     3    8.97    0.01    0.02    0.17 v _622_/ZN (NAND2_X2)
+                                         _163_ (net)
+                  0.01    0.00    0.17 v _625_/A2 (NOR2_X1)
+     2    3.41    0.02    0.04    0.21 ^ _625_/ZN (NOR2_X1)
+                                         _166_ (net)
+                  0.02    0.00    0.21 ^ _626_/A1 (NAND2_X1)
+     1    1.63    0.01    0.02    0.22 v _626_/ZN (NAND2_X1)
+                                         _167_ (net)
+                  0.01    0.00    0.22 v _627_/A2 (NAND2_X1)
+     2    6.31    0.02    0.03    0.25 ^ _627_/ZN (NAND2_X1)
+                                         _168_ (net)
+                  0.02    0.00    0.25 ^ _639_/A1 (NAND2_X1)
+     1    1.74    0.01    0.02    0.27 v _639_/ZN (NAND2_X1)
+                                         _180_ (net)
+                  0.01    0.00    0.27 v _640_/A2 (NAND2_X1)
+     1    3.38    0.01    0.02    0.29 ^ _640_/ZN (NAND2_X1)
+                                         _181_ (net)
+                  0.01    0.00    0.29 ^ _646_/A (XNOR2_X1)
+     2    3.08    0.02    0.04    0.33 ^ _646_/ZN (XNOR2_X1)
+                                         net42 (net)
+                  0.02    0.00    0.33 ^ output42/A (BUF_X1)
+     1    0.37    0.00    0.02    0.35 ^ output42/Z (BUF_X1)
+                                         resp_msg[14] (net)
+                  0.00    0.00    0.35 ^ resp_msg[14] (out)
+                                  0.35   data arrival time
+
+                  0.00    0.46    0.46   clock core_clock (rise edge)
+                          0.00    0.46   clock network delay (ideal)
+                          0.00    0.46   clock reconvergence pessimism
+                         -0.09    0.37   output external delay
+                                  0.37   data required time
+-----------------------------------------------------------------------------
+                                  0.37   data required time
+                                 -0.35   data arrival time
+-----------------------------------------------------------------------------
+                                  0.01   slack (MET)
+
+
+
+==========================================================================
+global place report_checks -unconstrained
+--------------------------------------------------------------------------
+Startpoint: dpath.a_reg.out[4]$_DFFE_PP_
+            (rising edge-triggered flip-flop clocked by core_clock)
+Endpoint: resp_msg[14] (output port clocked by core_clock)
+Path Group: core_clock
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+                  0.00    0.00    0.00   clock core_clock (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                  0.00    0.00    0.00 ^ dpath.a_reg.out[4]$_DFFE_PP_/CK (DFF_X1)
+     3    6.18    0.01    0.09    0.09 v dpath.a_reg.out[4]$_DFFE_PP_/Q (DFF_X1)
+                                         dpath.a_lt_b$in0[4] (net)
+                  0.01    0.00    0.09 v _507_/A (INV_X2)
+     4    6.76    0.01    0.02    0.10 ^ _507_/ZN (INV_X2)
+                                         _054_ (net)
+                  0.01    0.00    0.10 ^ _511_/A1 (NAND2_X1)
+     1    1.64    0.01    0.01    0.12 v _511_/ZN (NAND2_X1)
+                                         _058_ (net)
+                  0.01    0.00    0.12 v _513_/A1 (NAND2_X1)
+     3    8.08    0.02    0.03    0.15 ^ _513_/ZN (NAND2_X1)
+                                         _060_ (net)
+                  0.02    0.00    0.15 ^ _622_/A1 (NAND2_X2)
+     3    8.97    0.01    0.02    0.17 v _622_/ZN (NAND2_X2)
+                                         _163_ (net)
+                  0.01    0.00    0.17 v _625_/A2 (NOR2_X1)
+     2    3.41    0.02    0.04    0.21 ^ _625_/ZN (NOR2_X1)
+                                         _166_ (net)
+                  0.02    0.00    0.21 ^ _626_/A1 (NAND2_X1)
+     1    1.63    0.01    0.02    0.22 v _626_/ZN (NAND2_X1)
+                                         _167_ (net)
+                  0.01    0.00    0.22 v _627_/A2 (NAND2_X1)
+     2    6.31    0.02    0.03    0.25 ^ _627_/ZN (NAND2_X1)
+                                         _168_ (net)
+                  0.02    0.00    0.25 ^ _639_/A1 (NAND2_X1)
+     1    1.74    0.01    0.02    0.27 v _639_/ZN (NAND2_X1)
+                                         _180_ (net)
+                  0.01    0.00    0.27 v _640_/A2 (NAND2_X1)
+     1    3.38    0.01    0.02    0.29 ^ _640_/ZN (NAND2_X1)
+                                         _181_ (net)
+                  0.01    0.00    0.29 ^ _646_/A (XNOR2_X1)
+     2    3.08    0.02    0.04    0.33 ^ _646_/ZN (XNOR2_X1)
+                                         net42 (net)
+                  0.02    0.00    0.33 ^ output42/A (BUF_X1)
+     1    0.37    0.00    0.02    0.35 ^ output42/Z (BUF_X1)
+                                         resp_msg[14] (net)
+                  0.00    0.00    0.35 ^ resp_msg[14] (out)
+                                  0.35   data arrival time
+
+                  0.00    0.46    0.46   clock core_clock (rise edge)
+                          0.00    0.46   clock network delay (ideal)
+                          0.00    0.46   clock reconvergence pessimism
+                         -0.09    0.37   output external delay
+                                  0.37   data required time
+-----------------------------------------------------------------------------
+                                  0.37   data required time
+                                 -0.35   data arrival time
+-----------------------------------------------------------------------------
+                                  0.01   slack (MET)
+
+
+
+==========================================================================
+global place report_power
+--------------------------------------------------------------------------
+Group                  Internal  Switching    Leakage      Total
+                          Power      Power      Power      Power (Watts)
+----------------------------------------------------------------
+Sequential             4.95e-04   1.38e-04   2.76e-06   6.36e-04  27.3%
+Combinational          7.82e-04   8.94e-04   1.39e-05   1.69e-03  72.7%
+Clock                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Macro                  0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+Pad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%
+----------------------------------------------------------------
+Total                  1.28e-03   1.03e-03   1.67e-05   2.33e-03 100.0%
+                          54.9%      44.4%       0.7%

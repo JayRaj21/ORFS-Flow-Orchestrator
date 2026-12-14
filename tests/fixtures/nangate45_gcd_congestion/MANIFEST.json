@@ -1,0 +1,17 @@
+{
+  "design": "gcd",
+  "file_count": 41,
+  "make_exit_status": 2,
+  "make_vars": {
+    "FASTROUTE_TCL": "/sdc/fastroute.tcl"
+  },
+  "mode": "from-workdir",
+  "orfs_image": null,
+  "orfs_image_id": "sha256:6431578e08ab2e80da445a16236f4301f9977d611153697be3432d923e12e85b",
+  "platform": "nangate45",
+  "scenario": "congestion",
+  "schema": 1,
+  "tag": "base",
+  "total_bytes": 449059,
+  "wall_clock_seconds": 12
+}
