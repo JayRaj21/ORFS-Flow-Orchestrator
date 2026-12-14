@@ -1,0 +1,655 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+read_db /work/results/nangate45/ibex/base/3_place.odb
+read_sdc /work/results/nangate45/ibex/base/3_place.sdc
+source /OpenROAD-flow-scripts/flow//platforms/nangate45/setRC.tcl
+clock_tree_synthesis -sink_clustering_enable -repair_clock_nets
+[INFO CTS-0050] Root buffer is CLKBUF_X3.
+[INFO CTS-0051] Sink buffer is CLKBUF_X3.
+[INFO CTS-0052] The following clock buffers will be used for CTS:
+                    CLKBUF_X3
+[INFO CTS-0049] Characterization buffer is CLKBUF_X3.
+[INFO CTS-0007] Net "clk_i" found for clock "core_clock".
+[INFO CTS-0011]  Clock net "clk_i" for macros has 1 sinks.
+[INFO CTS-0011]  Clock net "clk_i_regs" for registers has 995 sinks.
+[INFO CTS-0010]  Clock net "clk" has 943 sinks.
+[INFO CTS-0008] TritonCTS found 3 clock nets.
+[INFO CTS-0097] Characterization used 1 buffer(s) types.
+[INFO CTS-0201] 0 blockages from hard placement blockages and placed macros will be used.
+[INFO CTS-0027] Generating H-Tree topology for net clk_i.
+[INFO CTS-0028]  Total number of sinks: 1.
+[INFO CTS-0060]  Macro  sinks will be clustered in groups of up to 4 and based on buffer max cap.
+[INFO CTS-0030]  Number of static layers: 0.
+[INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+[INFO CTS-0023]  Original sink region: [(293082, 242025), (293082, 242025)].
+[INFO CTS-0024]  Normalized sink region: [(20.9344, 17.2875), (20.9344, 17.2875)].
+[INFO CTS-0025]     Width:  0.0000.
+[INFO CTS-0026]     Height: 0.0000.
+ Level 1
+    Direction: Vertical
+    Sinks per sub-region: 1
+    Sub-region size: 0.0000 X 0.0000
+[INFO CTS-0034]     Segment length (rounded): 1.
+[INFO CTS-0032]  Stop criterion found. Max number of sinks is 15.
+[INFO CTS-0035]  Number of sinks covered: 1.
+[INFO CTS-0201] 0 blockages from hard placement blockages and placed macros will be used.
+[INFO CTS-0027] Generating H-Tree topology for net clk_i_regs.
+[INFO CTS-0028]  Total number of sinks: 995.
+[INFO CTS-0090]  Sinks will be clustered based on buffer max cap.
+[INFO CTS-0030]  Number of static layers: 0.
+[INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+[INFO CTS-0206] Best clustering solution was found from max clustering size of 10 and max clustering diameter of 35.
+[INFO CTS-0019]  Total number of sinks after clustering: 127.
+[INFO CTS-0024]  Normalized sink region: [(0.427421, 2.30429), (14.3891, 32.9044)].
+[INFO CTS-0025]     Width:  13.9617.
+[INFO CTS-0026]     Height: 30.6001.
+ Level 1
+    Direction: Vertical
+    Sinks per sub-region: 64
+    Sub-region size: 13.9617 X 15.3000
+[INFO CTS-0034]     Segment length (rounded): 8.
+ Level 2
+    Direction: Horizontal
+    Sinks per sub-region: 32
+    Sub-region size: 6.9809 X 15.3000
+[INFO CTS-0034]     Segment length (rounded): 4.
+ Level 3
+    Direction: Vertical
+    Sinks per sub-region: 16
+    Sub-region size: 6.9809 X 7.6500
+[INFO CTS-0034]     Segment length (rounded): 4.
+ Level 4
+    Direction: Horizontal
+    Sinks per sub-region: 8
+    Sub-region size: 3.4904 X 7.6500
+[INFO CTS-0034]     Segment length (rounded): 1.
+[INFO CTS-0032]  Stop criterion found. Max number of sinks is 15.
+[INFO CTS-0035]  Number of sinks covered: 127.
+[INFO CTS-0201] 0 blockages from hard placement blockages and placed macros will be used.
+[INFO CTS-0027] Generating H-Tree topology for net clk.
+[INFO CTS-0028]  Total number of sinks: 943.
+[INFO CTS-0090]  Sinks will be clustered based on buffer max cap.
+[INFO CTS-0030]  Number of static layers: 0.
+[INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+[INFO CTS-0206] Best clustering solution was found from max clustering size of 9 and max clustering diameter of 46.
+[INFO CTS-0019]  Total number of sinks after clustering: 139.
+[INFO CTS-0024]  Normalized sink region: [(10.355, 0.806071), (33.5793, 33.6)].
+[INFO CTS-0025]     Width:  23.2243.
+[INFO CTS-0026]     Height: 32.7939.
+ Level 1
+    Direction: Vertical
+    Sinks per sub-region: 70
+    Sub-region size: 23.2243 X 16.3970
+[INFO CTS-0034]     Segment length (rounded): 8.
+ Level 2
+    Direction: Horizontal
+    Sinks per sub-region: 35
+    Sub-region size: 11.6121 X 16.3970
+[INFO CTS-0034]     Segment length (rounded): 6.
+ Level 3
+    Direction: Vertical
+    Sinks per sub-region: 18
+    Sub-region size: 11.6121 X 8.1985
+[INFO CTS-0034]     Segment length (rounded): 4.
+ Level 4
+    Direction: Horizontal
+    Sinks per sub-region: 9
+    Sub-region size: 5.8061 X 8.1985
+[INFO CTS-0034]     Segment length (rounded): 2.
+[INFO CTS-0032]  Stop criterion found. Max number of sinks is 15.
+[INFO CTS-0035]  Number of sinks covered: 139.
+[INFO CTS-0018]     Created 2 clock buffers.
+[INFO CTS-0012]     Minimum number of buffers in the clock path: 2.
+[INFO CTS-0013]     Maximum number of buffers in the clock path: 2.
+[INFO CTS-0015]     Created 2 clock nets.
+[INFO CTS-0016]     Fanout distribution for the current clock = 1:1..
+[INFO CTS-0017]     Max level of the clock tree: 1.
+[INFO CTS-0018]     Created 144 clock buffers.
+[INFO CTS-0012]     Minimum number of buffers in the clock path: 3.
+[INFO CTS-0013]     Maximum number of buffers in the clock path: 3.
+[INFO CTS-0015]     Created 144 clock nets.
+[INFO CTS-0016]     Fanout distribution for the current clock = 4:1, 5:1, 6:10, 7:34, 8:64, 9:28, 10:4, 11:1..
+[INFO CTS-0017]     Max level of the clock tree: 4.
+[INFO CTS-0018]     Created 156 clock buffers.
+[INFO CTS-0012]     Minimum number of buffers in the clock path: 3.
+[INFO CTS-0013]     Maximum number of buffers in the clock path: 3.
+[INFO CTS-0015]     Created 156 clock nets.
+[INFO CTS-0016]     Fanout distribution for the current clock = 3:1, 4:3, 5:9, 6:40, 7:62, 8:27, 9:8, 10:1, 11:1, 12:1, 13:1, 14:1..
+[INFO CTS-0017]     Max level of the clock tree: 4.
+[INFO CTS-0124] Clock net "clk_i"
+[INFO CTS-0125]  Sinks 1
+[INFO CTS-0098] Clock net "clk_i_regs"
+[INFO CTS-0099]  Sinks 1095
+[INFO CTS-0100]  Leaf buffers 127
+[INFO CTS-0101]  Average sink wire length 104.71 um
+[INFO CTS-0102]  Path depth 2 - 3
+[INFO CTS-0207]  Dummy loads inserted 100
+[INFO CTS-0098] Clock net "clk"
+[INFO CTS-0099]  Sinks 1077
+[INFO CTS-0100]  Leaf buffers 139
+[INFO CTS-0101]  Average sink wire length 140.12 um
+[INFO CTS-0102]  Path depth 2 - 3
+[INFO CTS-0207]  Dummy loads inserted 134
+[INFO CTS-0033] Balancing latency for clock core_clock
+[INFO CTS-0036]  inserted 2 delay buffers
+[INFO CTS-0037] Total number of delay buffers: 2
+estimate_parasitics -placement
+detailed_placement
+[INFO DPL-0006] Core area: 56751.10 um^2, Instances area: 32077.74 um^2, Utilization: 56.5%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1101] Legalizing using diamond search.
+Movements Summary
+---------------------------------------
+Total cells:                   17822
+Diamond Move Success:          17822 (100.00%)
+Diamond Move Failure:              0
+Rip-up and replace Success:        0 (  0.00% of diamond failures)
+Rip-up and replace Failure:        0
+Total Placement Failures:          0
+---------------------------------------
+Placement Analysis
+---------------------------------
+total displacement        913.7 u
+average displacement        0.1 u
+max displacement            4.1 u
+original HPWL          233654.6 u
+legalized HPWL         237400.1 u
+delta HPWL                    2 %
+
+estimate_parasitics -placement
+repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -verbose
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove BufferMove CloneMove SplitLoadMove 
+[INFO RSZ-0094] Found 1888 endpoints with setup violations.
+[INFO RSZ-0099] Repairing 1888 out of 1888 (100.00%) violating endpoints...
+   Iter   | Removed | Resized | Inserted | Cloned |  Pin  |   Area   |    WNS   |   StTNS    |   EnTNS    |  Viol  |  Worst  
+          | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            |            | Endpts | St/EnPt 
+------------------------------------------------------------------------------------------------------------------------------
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% |   -0.974 |     -824.5 |    -1420.7 |   1888 | instr_addr_o[31]
+      10* |       0 |       7 |        2 |      0 |     0 |    +0.0% |   -0.915 |     -814.0 |    -1374.2 |   1888 | instr_addr_o[31]
+      20* |       0 |      16 |        2 |      0 |     1 |    +0.1% |   -0.894 |     -801.4 |    -1346.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[606\]$_DFFE_PN0P_/D
+      30* |       0 |      25 |        2 |      0 |     2 |    +0.1% |   -0.892 |     -800.2 |    -1343.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[919\]$_DFFE_PN0P_/D
+      40* |       0 |      32 |        3 |      0 |     4 |    +0.1% |   -0.883 |     -788.5 |    -1341.5 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[694\]$_DFFE_PN0P_/D
+      50* |       0 |      41 |        3 |      0 |     5 |    +0.1% |   -0.878 |     -786.3 |    -1340.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+      60* |       0 |      48 |        6 |      0 |     7 |    +0.2% |   -0.888 |     -787.8 |    -1342.2 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[533\]$_DFFE_PN0P_/D
+      70* |       0 |      55 |        6 |      0 |    10 |    +0.2% |   -0.878 |     -787.2 |    -1339.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[919\]$_DFFE_PN0P_/D
+      80* |       1 |      61 |        6 |      1 |    12 |    +0.2% |   -0.874 |     -784.9 |    -1337.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+      90* |       1 |      68 |       10 |      1 |    12 |    +0.2% |   -0.872 |     -782.8 |    -1335.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     100* |       1 |      72 |       11 |      1 |    17 |    +0.3% |   -0.871 |     -783.0 |    -1335.2 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[606\]$_DFFE_PN0P_/D
+     110* |       1 |      81 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -779.1 |    -1333.5 |   1888 | instr_addr_o[31]
+     120* |       2 |      87 |       11 |      3 |    19 |    +0.3% |   -0.876 |     -783.2 |    -1333.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[156\]$_DFFE_PN0P_/D
+     130* |       2 |      94 |       11 |      3 |    22 |    +0.3% |   -0.875 |     -781.4 |    -1334.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[156\]$_DFFE_PN0P_/D
+     140* |       2 |     100 |       13 |      3 |    24 |    +0.3% |   -0.880 |     -782.6 |    -1347.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[731\]$_DFFE_PN0P_/D
+     150* |       2 |     106 |       15 |      3 |    26 |    +0.4% |   -0.876 |     -781.7 |    -1347.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[786\]$_DFFE_PN0P_/D
+     160* |       2 |     112 |       19 |      3 |    28 |    +0.4% |   -0.872 |     -781.9 |    -1345.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     160* |       1 |      81 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -779.1 |    -1333.5 |   1888 | instr_addr_o[31]
+     170* |       1 |      90 |       11 |      1 |    18 |    +0.3% |   -0.867 |     -777.0 |    -1335.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     180* |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.867 |     -776.8 |    -1338.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     190* |       1 |     105 |       13 |      1 |    21 |    +0.4% |   -0.875 |     -775.1 |    -1336.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     200* |       1 |     114 |       13 |      1 |    22 |    +0.4% |   -0.875 |     -774.4 |    -1335.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     210* |       1 |     121 |       14 |      1 |    24 |    +0.4% |   -0.877 |     -774.4 |    -1334.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     214* |       1 |      84 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1333.4 |   1888 | instr_addr_o[31]
+     220* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.868 |     -778.1 |    -1330.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     230* |       1 |      97 |       12 |      1 |    19 |    +0.3% |   -0.873 |     -777.9 |    -1322.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     240* |       1 |     106 |       13 |      1 |    19 |    +0.4% |   -0.868 |     -777.1 |    -1326.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     250* |       1 |     113 |       14 |      1 |    21 |    +0.4% |   -0.868 |     -777.3 |    -1337.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     260* |       1 |     115 |       17 |      1 |    26 |    +0.4% |   -0.868 |     -777.2 |    -1354.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     269* |       1 |      88 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.4 |   1888 | instr_addr_o[31]
+     270* |       1 |      88 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.4 |   1888 | instr_addr_o[31]
+     280* |       1 |      96 |       12 |      2 |    18 |    +0.3% |   -0.872 |     -780.4 |    -1339.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[156\]$_DFFE_PN0P_/D
+     290* |       1 |     103 |       13 |      2 |    20 |    +0.3% |   -0.871 |     -780.5 |    -1339.8 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[156\]$_DFFE_PN0P_/D
+     300* |       1 |     110 |       13 |      2 |    23 |    +0.4% |   -0.872 |     -781.0 |    -1339.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[156\]$_DFFE_PN0P_/D
+     310* |       1 |     112 |       16 |      2 |    28 |    +0.4% |   -0.874 |     -781.1 |    -1342.0 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[156\]$_DFFE_PN0P_/D
+     320* |       1 |     117 |       16 |      2 |    33 |    +0.4% |   -0.871 |     -781.5 |    -1339.8 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[156\]$_DFFE_PN0P_/D
+     320* |       1 |      88 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.4 |   1888 | instr_addr_o[31]
+     330* |       1 |      97 |       11 |      1 |    18 |    +0.3% |   -0.868 |     -777.2 |    -1320.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     340* |       1 |     106 |       12 |      1 |    18 |    +0.4% |   -0.868 |     -777.0 |    -1334.0 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     350* |       1 |     115 |       13 |      1 |    18 |    +0.4% |   -0.868 |     -776.5 |    -1325.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     360* |       1 |     121 |       14 |      1 |    21 |    +0.4% |   -0.868 |     -776.6 |    -1326.5 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     370* |       1 |     129 |       15 |      1 |    22 |    +0.4% |   -0.868 |     -776.7 |    -1321.0 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     372* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     380* |       1 |      96 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.6 |    -1339.4 |   1888 | instr_addr_o[31]
+     390* |       1 |     104 |       11 |      1 |    20 |    +0.4% |   -0.873 |     -780.5 |    -1339.8 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+     400* |       1 |     108 |       13 |      3 |    22 |    +0.4% |   -0.885 |     -783.7 |    -1346.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     410* |       1 |     114 |       14 |      3 |    25 |    +0.4% |   -0.887 |     -784.7 |    -1347.8 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     420* |       1 |     123 |       15 |      3 |    25 |    +0.4% |   -0.891 |     -790.4 |    -1369.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     423* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     430* |       1 |      93 |       12 |      1 |    19 |    +0.3% |   -0.870 |     -778.5 |    -1338.8 |   1888 | instr_addr_o[31]
+     440* |       1 |     103 |       12 |      1 |    19 |    +0.3% |   -0.871 |     -780.0 |    -1339.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[606\]$_DFFE_PN0P_/D
+     450* |       1 |     110 |       12 |      3 |    20 |    +0.4% |   -0.871 |     -780.2 |    -1339.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[606\]$_DFFE_PN0P_/D
+     460* |       1 |     120 |       12 |      3 |    20 |    +0.4% |   -0.881 |     -786.6 |    -1345.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     470* |       1 |     129 |       12 |      3 |    21 |    +0.5% |   -0.879 |     -786.4 |    -1341.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     474* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     480* |       1 |      94 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.5 |    -1339.0 |   1888 | instr_addr_o[31]
+     490* |       1 |     104 |       11 |      1 |    18 |    +0.4% |   -0.870 |     -778.9 |    -1339.2 |   1888 | instr_addr_o[31]
+     500* |       1 |     111 |       12 |      3 |    18 |    +0.4% |   -0.872 |     -780.5 |    -1340.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     510* |       1 |     121 |       12 |      3 |    18 |    +0.4% |   -0.881 |     -783.4 |    -1343.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     520* |       1 |     131 |       12 |      3 |    18 |    +0.5% |   -0.877 |     -784.2 |    -1341.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     525* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     530* |       1 |      93 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.7 |    -1339.0 |   1888 | instr_addr_o[31]
+     540* |       1 |     103 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.7 |    -1339.1 |   1888 | instr_addr_o[31]
+     550* |       1 |     110 |       12 |      3 |    18 |    +0.4% |   -0.872 |     -780.5 |    -1340.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     560* |       1 |     120 |       12 |      3 |    18 |    +0.4% |   -0.876 |     -781.5 |    -1343.0 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[786\]$_DFFE_PN0P_/D
+     570* |       1 |     130 |       12 |      3 |    18 |    +0.5% |   -0.877 |     -784.3 |    -1341.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     576* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     580* |       1 |      92 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.7 |    -1339.2 |   1888 | instr_addr_o[31]
+     590* |       1 |     102 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.7 |    -1339.2 |   1888 | instr_addr_o[31]
+     600* |       1 |     109 |       12 |      3 |    18 |    +0.4% |   -0.872 |     -780.5 |    -1340.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     610* |       1 |     119 |       12 |      3 |    18 |    +0.4% |   -0.876 |     -781.5 |    -1342.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[786\]$_DFFE_PN0P_/D
+     620* |       1 |     129 |       12 |      3 |    18 |    +0.5% |   -0.877 |     -784.3 |    -1341.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     627* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     630* |       1 |      91 |       11 |      1 |    18 |    +0.3% |   -0.869 |     -778.7 |    -1330.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     640* |       1 |     101 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.9 |    -1339.5 |   1888 | instr_addr_o[31]
+     650* |       1 |     108 |       12 |      3 |    18 |    +0.4% |   -0.872 |     -780.6 |    -1340.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     660* |       1 |     118 |       12 |      3 |    18 |    +0.4% |   -0.876 |     -781.5 |    -1343.0 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[786\]$_DFFE_PN0P_/D
+     670* |       1 |     128 |       12 |      3 |    18 |    +0.5% |   -0.877 |     -784.5 |    -1342.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     678* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     680* |       1 |      90 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.4 |    -1329.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[919\]$_DFFE_PN0P_/D
+     690* |       1 |     100 |       11 |      1 |    18 |    +0.3% |   -0.870 |     -778.9 |    -1339.9 |   1888 | instr_addr_o[31]
+     700* |       1 |     107 |       12 |      3 |    18 |    +0.4% |   -0.883 |     -787.9 |    -1341.0 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[343\]$_DFFE_PN0P_/D
+     710* |       1 |     117 |       12 |      3 |    18 |    +0.4% |   -0.877 |     -781.9 |    -1341.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     720* |       1 |     127 |       12 |      3 |    18 |    +0.5% |   -0.878 |     -784.3 |    -1341.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     729* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     730* |       1 |      89 |       11 |      1 |    18 |    +0.3% |   -0.866 |     -778.1 |    -1329.3 |   1888 | instr_addr_o[31]
+     740* |       1 |      96 |       11 |      3 |    19 |    +0.3% |   -0.870 |     -777.1 |    -1338.9 |   1888 | instr_addr_o[31]
+     750* |       1 |     106 |       11 |      3 |    19 |    +0.4% |   -0.870 |     -777.7 |    -1338.5 |   1888 | instr_addr_o[31]
+     760* |       1 |     114 |       12 |      3 |    20 |    +0.4% |   -0.872 |     -778.3 |    -1341.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[786\]$_DFFE_PN0P_/D
+     770* |       1 |     122 |       12 |      3 |    22 |    +0.4% |   -0.870 |     -778.4 |    -1337.5 |   1888 | instr_addr_o[31]
+     780* |       1 |     129 |       13 |      3 |    24 |    +0.5% |   -0.878 |     -779.2 |    -1337.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     782* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+     790* |       1 |      95 |       11 |      3 |    19 |    +0.3% |   -0.870 |     -777.1 |    -1338.6 |   1888 | instr_addr_o[31]
+     800* |       1 |     105 |       11 |      3 |    19 |    +0.4% |   -0.870 |     -777.7 |    -1338.5 |   1888 | instr_addr_o[31]
+     810* |       1 |     114 |       12 |      3 |    19 |    +0.4% |   -0.872 |     -778.3 |    -1341.8 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[786\]$_DFFE_PN0P_/D
+     820* |       1 |     124 |       12 |      3 |    19 |    +0.4% |   -0.870 |     -778.2 |    -1338.0 |   1888 | instr_addr_o[31]
+     830* |       1 |     132 |       13 |      3 |    20 |    +0.5% |   -0.870 |     -777.3 |    -1336.8 |   1888 | instr_addr_o[31]
+     833* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+     840* |       1 |      96 |       11 |      1 |    19 |    +0.3% |   -0.870 |     -777.9 |    -1338.9 |   1888 | instr_addr_o[31]
+     850* |       1 |     106 |       11 |      1 |    19 |    +0.4% |   -0.870 |     -778.7 |    -1339.3 |   1888 | instr_addr_o[31]
+     860* |       1 |     113 |       12 |      3 |    19 |    +0.4% |   -0.872 |     -780.1 |    -1339.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     870* |       1 |     123 |       12 |      3 |    19 |    +0.4% |   -0.889 |     -786.2 |    -1346.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[909\]$_DFFE_PN0P_/D
+     880* |       1 |     133 |       12 |      3 |    19 |    +0.5% |   -0.879 |     -783.9 |    -1341.8 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+     884* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+     890* |       1 |      94 |       12 |      1 |    19 |    +0.3% |   -0.870 |     -777.0 |    -1338.3 |   1888 | instr_addr_o[31]
+     900* |       1 |     104 |       12 |      1 |    19 |    +0.3% |   -0.870 |     -777.5 |    -1338.9 |   1888 | instr_addr_o[31]
+     910* |       1 |     112 |       12 |      3 |    19 |    +0.4% |   -0.870 |     -777.6 |    -1338.8 |   1888 | instr_addr_o[31]
+     920* |       1 |     122 |       12 |      3 |    19 |    +0.4% |   -0.881 |     -785.7 |    -1345.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     930* |       1 |     131 |       13 |      3 |    19 |    +0.5% |   -0.879 |     -785.6 |    -1342.0 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     935* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+     940* |       1 |      93 |       12 |      1 |    19 |    +0.3% |   -0.870 |     -777.5 |    -1338.3 |   1888 | instr_addr_o[31]
+     950* |       1 |     103 |       12 |      1 |    19 |    +0.3% |   -0.870 |     -777.6 |    -1339.0 |   1888 | instr_addr_o[31]
+     960* |       1 |     111 |       12 |      3 |    19 |    +0.4% |   -0.870 |     -777.4 |    -1338.7 |   1888 | instr_addr_o[31]
+     970* |       1 |     121 |       12 |      3 |    19 |    +0.4% |   -0.879 |     -785.4 |    -1343.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     980* |       1 |     130 |       13 |      3 |    19 |    +0.5% |   -0.879 |     -785.6 |    -1342.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+     986* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+     990* |       1 |      91 |       11 |      3 |    19 |    +0.3% |   -0.870 |     -777.3 |    -1338.3 |   1888 | instr_addr_o[31]
+    1000* |       1 |     101 |       11 |      3 |    19 |    +0.3% |   -0.870 |     -777.9 |    -1339.0 |   1888 | instr_addr_o[31]
+    1010* |       1 |     111 |       11 |      3 |    19 |    +0.4% |   -0.870 |     -778.1 |    -1338.1 |   1888 | instr_addr_o[31]
+    1020* |       1 |     120 |       12 |      3 |    19 |    +0.4% |   -0.870 |     -778.3 |    -1337.8 |   1888 | instr_addr_o[31]
+    1030* |       1 |     129 |       13 |      3 |    19 |    +0.5% |   -0.870 |     -777.3 |    -1337.7 |   1888 | instr_addr_o[31]
+    1035* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+    1040* |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.870 |     -778.0 |    -1338.4 |   1888 | instr_addr_o[31]
+    1050* |       1 |     104 |       11 |      1 |    19 |    +0.4% |   -0.870 |     -778.1 |    -1338.4 |   1888 | instr_addr_o[31]
+    1060* |       1 |     111 |       12 |      3 |    19 |    +0.4% |   -0.872 |     -780.1 |    -1339.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+    1070* |       1 |     121 |       12 |      3 |    19 |    +0.4% |   -0.876 |     -781.2 |    -1342.2 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[786\]$_DFFE_PN0P_/D
+    1080* |       1 |     131 |       12 |      3 |    19 |    +0.5% |   -0.877 |     -784.1 |    -1340.9 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+    1086* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+    1090* |       1 |      92 |       12 |      1 |    19 |    +0.3% |   -0.867 |     -777.5 |    -1329.2 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[863\]$_DFFE_PN0P_/D
+    1100* |       1 |     102 |       12 |      1 |    19 |    +0.3% |   -0.870 |     -777.6 |    -1339.1 |   1888 | instr_addr_o[31]
+    1100* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+    1110* |       1 |      98 |       12 |      1 |    19 |    +0.3% |   -0.870 |     -777.1 |    -1338.4 |   1888 | instr_addr_o[31]
+    1120* |       1 |     108 |       12 |      1 |    19 |    +0.4% |   -0.870 |     -777.4 |    -1338.8 |   1888 | instr_addr_o[31]
+    1130* |       1 |     116 |       12 |      3 |    19 |    +0.4% |   -0.879 |     -782.3 |    -1341.4 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+    1140* |       1 |     126 |       12 |      3 |    19 |    +0.5% |   -0.880 |     -786.0 |    -1343.7 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+    1150* |       1 |     135 |       13 |      3 |    19 |    +0.5% |   -0.887 |     -785.1 |    -1349.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[444\]$_DFFE_PN0P_/D
+    1151* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+    1160* |       1 |      98 |       11 |      1 |    19 |    +0.3% |   -0.870 |     -777.9 |    -1338.7 |   1888 | instr_addr_o[31]
+    1170* |       1 |     107 |       11 |      2 |    19 |    +0.4% |   -0.880 |     -784.5 |    -1339.6 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[599\]$_DFFE_PN0P_/D
+    1180* |       1 |     115 |       12 |      3 |    19 |    +0.4% |   -0.872 |     -780.1 |    -1339.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+    1190* |       1 |     125 |       12 |      3 |    19 |    +0.5% |   -0.885 |     -785.6 |    -1345.1 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+    1200* |       1 |     135 |       12 |      3 |    19 |    +0.5% |   -0.879 |     -783.9 |    -1341.3 |   1888 | gen_regfile_ff.register_file_i.rf_reg\[413\]$_DFFE_PN0P_/D
+    1200* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+    1200* |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1888 | instr_addr_o[31]
+    1200+ |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1885 | instr_addr_o[31]
+    1201+ |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1885 | instr_addr_o[31]
+    1202+ |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1885 | instr_addr_o[31]
+    1203+ |       1 |      90 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.3 |    -1328.7 |   1885 | instr_addr_o[31]
+    1207+ |       1 |      93 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.2 |    -1328.1 |   1885 | instr_addr_o[31]
+    1209+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1210+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1210+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1211+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1212+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1213+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1214+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1215+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1216+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1217+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1218+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1219+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1220+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1220+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1221+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1222+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1223+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1224+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1225+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1226+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1227+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1228+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1229+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1230+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1230+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1231+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1232+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1233+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1234+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1235+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1236+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1237+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1238+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1239+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1240+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1240+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1241+ |       1 |      94 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -777.0 |    -1328.1 |   1885 | instr_addr_o[31]
+    1247+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1248+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1249+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1250+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1250+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1251+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1252+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1253+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1254+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1255+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1256+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1257+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1258+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1259+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1260+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1260+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1261+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1262+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1263+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1264+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1265+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1266+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1267+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1268+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1269+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1270+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1270+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1271+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1272+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1273+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1274+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1275+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1276+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1277+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1278+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1279+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1280+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1280+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1281+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1282+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1283+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1284+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1285+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1286+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1287+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1288+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1289+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1290+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1290+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1291+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1292+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1293+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1294+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1295+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1296+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1297+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1298+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1299+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1300+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1301+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1302+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1303+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1304+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1305+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1306+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1307+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1308+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1309+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1310+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1310+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1311+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1312+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1313+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1314+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1315+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1316+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1317+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1318+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1319+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1320+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1320+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1321+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1322+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1323+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1324+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1325+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1326+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1327+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1328+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1329+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1330+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1330+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1331+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1332+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1333+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1334+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1335+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1336+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1337+ |       1 |      99 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -776.1 |    -1326.7 |   1885 | instr_addr_o[31]
+    1340+ |       1 |     101 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.3 |   1885 | instr_addr_o[31]
+    1341+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1342+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1343+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1344+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1345+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1346+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1347+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1348+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1349+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1350+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1350+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1351+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1352+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1353+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1354+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1355+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1356+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1357+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1358+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1359+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1360+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1360+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1361+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1362+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1363+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1364+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1365+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1366+ |       1 |     102 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1326.1 |   1885 | instr_addr_o[31]
+    1370+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1370+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1371+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1372+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1373+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1374+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1375+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1376+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1377+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1378+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1379+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1380+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1380+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1381+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1382+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1383+ |       1 |     105 |       11 |      1 |    19 |    +0.3% |   -0.866 |     -775.5 |    -1325.5 |   1885 | instr_addr_o[31]
+    1388+ |       1 |     109 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.7 |   1885 | instr_addr_o[31]
+    1390+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1390+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1391+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1392+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1393+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1394+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1395+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1396+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1397+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1398+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1399+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    1400+ |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+    final |       1 |     110 |       11 |      1 |    19 |    +0.4% |   -0.866 |     -775.6 |    -1324.6 |   1885 | instr_addr_o[31]
+------------------------------------------------------------------------------------------------------------------------------
+[INFO RSZ-0059] Removed 1 buffers.
+[INFO RSZ-0040] Inserted 11 buffers.
+[INFO RSZ-0051] Resized 110 instances: 110 up, 0 up match, 0 down, 0 VT
+[INFO RSZ-0043] Swapped pins on 19 instances.
+[INFO RSZ-0049] Cloned 1 instances.
+[WARNING RSZ-0062] Unable to repair all setup violations.
+[INFO RSZ-0046] Found 920 endpoints with hold violations.
+Iteration | Resized | Buffers | Cloned Gates |   Area   |   WNS   |   TNS   | Endpoint
+--------------------------------------------------------------------------------------
+        0 |       0 |       0 |            0 |    +0.0% |  -0.176 | -68.118 | cs_registers_i.u_dscratch1_csr.rd_data_o[22]$_DFFE_PN0P_/RN
+       10 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       20 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       30 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       40 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       50 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       60 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       70 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       80 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+       90 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      100 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      110 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      120 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      130 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      140 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      150 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      160 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      170 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      180 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      190 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      200 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      210 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      220 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      230 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      240 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      250 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      260 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      270 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      280 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      290 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      300 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      310 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      320 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      330 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      340 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      350 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      360 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      370 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      380 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      390 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      400 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      410 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      420 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      430 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      440 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      450 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      460 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      470 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      480 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      490 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      500 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      510 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      520 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      530 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      540 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      550 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      560 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      570 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      580 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      590 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      600 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      610 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      620 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      630 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      640 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      650 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      660 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      670 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      680 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      690 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      700 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      710 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      720 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      730 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      740 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      750 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      760 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      770 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      780 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      790 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      800 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      810 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      820 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      830 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      840 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      850 |       2 |       8 |            0 |    +0.0% |  -0.013 |  -0.057 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.branch_discard_q[1]$_DFF_PN0_/D
+      860 |       2 |      11 |            0 |    +0.0% |  -0.003 |  -0.022 | cs_registers_i.u_mtvec_csr.rd_data_o[22]$_DFFE_PN0P_/D
+      870 |       2 |      11 |            0 |    +0.0% |  -0.003 |  -0.022 | cs_registers_i.u_mtvec_csr.rd_data_o[22]$_DFFE_PN0P_/D
+      880 |       2 |      11 |            0 |    +0.0% |  -0.003 |  -0.022 | cs_registers_i.u_mtvec_csr.rd_data_o[22]$_DFFE_PN0P_/D
+      890 |       2 |      15 |            0 |    +0.0% |  -0.002 |  -0.011 | cs_registers_i.u_mtvec_csr.rd_data_o[19]$_DFFE_PN0P_/D
+      900 |       2 |      16 |            0 |    +0.0% |  -0.002 |  -0.009 | cs_registers_i.u_mtvec_csr.rd_data_o[30]$_DFFE_PN0P_/D
+      910 |       2 |      18 |            0 |    +0.0% |  -0.002 |  -0.004 | cs_registers_i.u_mtvec_csr.rd_data_o[23]$_DFFE_PN0P_/D
+      920 |       2 |      22 |            0 |    +0.1% |   0.000 |   0.000 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i.rdata_q[66]$_DFFE_PP_/D
+    final |       2 |      22 |            0 |    +0.1% |   0.000 |   0.000 | if_stage_i.gen_prefetch_buffer.prefetch_buffer_i.fifo_i.rdata_q[66]$_DFFE_PP_/D
+--------------------------------------------------------------------------------------
+[INFO RSZ-0032] Inserted 22 hold buffers.
+Took 36 seconds: repair_timing -setup_margin 0 -hold_margin 0 -repair_tns 100 -verbose
+Repair timing output passed lec test
+detailed_placement
+[INFO DPL-0006] Core area: 56751.10 um^2, Instances area: 32209.94 um^2, Utilization: 56.8%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1101] Legalizing using diamond search.
+Movements Summary
+---------------------------------------
+Total cells:                   17855
+Diamond Move Success:          17855 (100.00%)
+Diamond Move Failure:              0
+Rip-up and replace Success:        0 (  0.00% of diamond failures)
+Rip-up and replace Failure:        0
+Total Placement Failures:          0
+---------------------------------------
+Placement Analysis
+---------------------------------
+total displacement        173.0 u
+average displacement        0.0 u
+max displacement            4.1 u
+original HPWL          237871.1 u
+legalized HPWL         237991.1 u
+delta HPWL                    0 %
+
+Report metrics stage 4, cts final...
+
+==========================================================================
+cts final report_design_area
+--------------------------------------------------------------------------
+Design area 32210 um^2 57% utilization.
+write_db /work/results/nangate45/ibex/base/4_1_cts.odb
+write_sdc -no_timestamp /work/results/nangate45/ibex/base/4_cts.sdc
+Elapsed time: 0:49.17[h:]min:sec. CPU time: user 199.63 sys 49.52 (506%). Peak memory: 273860KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+4_1_cts                   .odb           49            267 e163987427945952faeb

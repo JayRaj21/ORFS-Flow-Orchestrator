@@ -1,0 +1,154 @@
+[2026-12-13 23:50:52.786] [miter_logger] [info] MiterStrategy::run starting
+[2026-12-13 23:50:52.786] [miter_logger] [info] Collecting POs for design 0: ibex_core
+
+[2026-12-13 23:50:52.815] [miter_logger] [info] Collected 4040 PIs for design 0
+
+[2026-12-13 23:50:52.815] [miter_logger] [info] Collected 3982 POs for design 0
+
+[2026-12-13 23:50:52.815] [miter_logger] [info] design 0 PI summary by model/term (4040 total terminals, 32 unique rows):
+| Model     | Term           | Count |
+|-----------|----------------|-------|
+| DFFR_X1   | Q              |  1652 |
+| DFFR_X1   | QN             |  1652 |
+| DFF_X1    | Q              |   264 |
+| DFF_X1    | QN             |   264 |
+| ibex_core | boot_addr_i    |    32 |
+| ibex_core | data_rdata_i   |    32 |
+| ibex_core | hart_id_i      |    32 |
+| ibex_core | instr_rdata_i  |    32 |
+| ibex_core | irq_fast_i     |    15 |
+| DFFS_X1   | Q              |     9 |
+| DFFS_X1   | QN             |     9 |
+| DFF_X2    | Q              |     9 |
+| DFF_X2    | QN             |     9 |
+| LOGIC0_X1 | Z              |     7 |
+| DFFR_X2   | Q              |     3 |
+| DFFR_X2   | QN             |     3 |
+| DLL_X1    | Q              |     1 |
+| ibex_core | clk_i          |     1 |
+| ibex_core | data_err_i     |     1 |
+| ibex_core | data_gnt_i     |     1 |
+| ibex_core | data_rvalid_i  |     1 |
+| ibex_core | debug_req_i    |     1 |
+| ibex_core | fetch_enable_i |     1 |
+| ibex_core | instr_err_i    |     1 |
+| ibex_core | instr_gnt_i    |     1 |
+| ibex_core | instr_rvalid_i |     1 |
+| ibex_core | irq_external_i |     1 |
+| ibex_core | irq_nm_i       |     1 |
+| ibex_core | irq_software_i |     1 |
+| ibex_core | irq_timer_i    |     1 |
+| ibex_core | rst_ni         |     1 |
+| ibex_core | test_en_i      |     1 |
+
+[2026-12-13 23:50:52.816] [miter_logger] [info] design 0 PO summary by model/term (3982 total terminals, 22 unique rows):
+| Model     | Term          | Count |
+|-----------|---------------|-------|
+| DFFR_X1   | CK            |  1652 |
+| DFFR_X1   | D             |  1652 |
+| DFF_X1    | CK            |   264 |
+| DFF_X1    | D             |   264 |
+| ibex_core | data_addr_o   |    32 |
+| ibex_core | data_wdata_o  |    32 |
+| ibex_core | instr_addr_o  |    32 |
+| DFFS_X1   | CK            |     9 |
+| DFFS_X1   | D             |     9 |
+| DFF_X2    | CK            |     9 |
+| DFF_X2    | D             |     9 |
+| ibex_core | data_be_o     |     4 |
+| DFFR_X2   | CK            |     3 |
+| DFFR_X2   | D             |     3 |
+| DLL_X1    | D             |     1 |
+| DLL_X1    | GN            |     1 |
+| ibex_core | alert_major_o |     1 |
+| ibex_core | alert_minor_o |     1 |
+| ibex_core | core_sleep_o  |     1 |
+| ibex_core | data_req_o    |     1 |
+| ibex_core | data_we_o     |     1 |
+| ibex_core | instr_req_o   |     1 |
+
+[2026-12-13 23:50:52.816] [miter_logger] [info] Collecting POs for design 1: ibex_core
+
+[2026-12-13 23:50:52.839] [miter_logger] [info] Collected 4040 PIs for design 1
+
+[2026-12-13 23:50:52.839] [miter_logger] [info] Collected 3982 POs for design 1
+
+[2026-12-13 23:50:52.839] [miter_logger] [info] design 1 PI summary by model/term (4040 total terminals, 32 unique rows):
+| Model     | Term           | Count |
+|-----------|----------------|-------|
+| DFFR_X1   | Q              |  1652 |
+| DFFR_X1   | QN             |  1652 |
+| DFF_X1    | Q              |   264 |
+| DFF_X1    | QN             |   264 |
+| ibex_core | boot_addr_i    |    32 |
+| ibex_core | data_rdata_i   |    32 |
+| ibex_core | hart_id_i      |    32 |
+| ibex_core | instr_rdata_i  |    32 |
+| ibex_core | irq_fast_i     |    15 |
+| DFFS_X1   | Q              |     9 |
+| DFFS_X1   | QN             |     9 |
+| DFF_X2    | Q              |     9 |
+| DFF_X2    | QN             |     9 |
+| LOGIC0_X1 | Z              |     7 |
+| DFFR_X2   | Q              |     3 |
+| DFFR_X2   | QN             |     3 |
+| DLL_X1    | Q              |     1 |
+| ibex_core | clk_i          |     1 |
+| ibex_core | data_err_i     |     1 |
+| ibex_core | data_gnt_i     |     1 |
+| ibex_core | data_rvalid_i  |     1 |
+| ibex_core | debug_req_i    |     1 |
+| ibex_core | fetch_enable_i |     1 |
+| ibex_core | instr_err_i    |     1 |
+| ibex_core | instr_gnt_i    |     1 |
+| ibex_core | instr_rvalid_i |     1 |
+| ibex_core | irq_external_i |     1 |
+| ibex_core | irq_nm_i       |     1 |
+| ibex_core | irq_software_i |     1 |
+| ibex_core | irq_timer_i    |     1 |
+| ibex_core | rst_ni         |     1 |
+| ibex_core | test_en_i      |     1 |
+
+[2026-12-13 23:50:52.839] [miter_logger] [info] design 1 PO summary by model/term (3982 total terminals, 22 unique rows):
+| Model     | Term          | Count |
+|-----------|---------------|-------|
+| DFFR_X1   | CK            |  1652 |
+| DFFR_X1   | D             |  1652 |
+| DFF_X1    | CK            |   264 |
+| DFF_X1    | D             |   264 |
+| ibex_core | data_addr_o   |    32 |
+| ibex_core | data_wdata_o  |    32 |
+| ibex_core | instr_addr_o  |    32 |
+| DFFS_X1   | CK            |     9 |
+| DFFS_X1   | D             |     9 |
+| DFF_X2    | CK            |     9 |
+| DFF_X2    | D             |     9 |
+| ibex_core | data_be_o     |     4 |
+| DFFR_X2   | CK            |     3 |
+| DFFR_X2   | D             |     3 |
+| DLL_X1    | D             |     1 |
+| DLL_X1    | GN            |     1 |
+| ibex_core | alert_major_o |     1 |
+| ibex_core | alert_minor_o |     1 |
+| ibex_core | core_sleep_o  |     1 |
+| ibex_core | data_req_o    |     1 |
+| ibex_core | data_we_o     |     1 |
+| ibex_core | instr_req_o   |     1 |
+
+[2026-12-13 23:50:52.839] [miter_logger] [info] normalizeInputs: starting
+[2026-12-13 23:50:52.843] [miter_logger] [info] size of common inputs: 4040
+[2026-12-13 23:50:52.843] [miter_logger] [info] size of diff0 inputs: 0
+[2026-12-13 23:50:52.843] [miter_logger] [info] size of diff1 inputs: 0
+[2026-12-13 23:50:52.843] [miter_logger] [info] normalizeOutputs: starting
+[2026-12-13 23:50:52.845] [miter_logger] [info] size of common outputs: 3982
+[2026-12-13 23:50:52.845] [miter_logger] [info] size of diff0 outputs: 0
+[2026-12-13 23:50:52.845] [miter_logger] [info] size of diff1 outputs: 0
+[2026-12-13 23:50:52.845] [miter_logger] [info] size of PIs in circuit 0: 4040
+[2026-12-13 23:50:52.845] [miter_logger] [info] size of PIs in circuit 1: 4040
+[2026-12-13 23:50:52.845] [miter_logger] [info] size of POs in circuit 0: 3982
+[2026-12-13 23:50:52.845] [miter_logger] [info] size of POs in circuit 1: 3982
+[2026-12-13 23:50:53.065] [miter_logger] [info] Building miter expression
+[2026-12-13 23:50:53.065] [miter_logger] [info] Finished building miter expression
+[2026-12-13 23:50:53.106] [miter_logger] [info] SAT solver starting
+[2026-12-13 23:50:58.824] [miter_logger] [info] SAT solver finished: UNSAT
+[2026-12-13 23:50:58.824] [miter_logger] [info] Circuits are IDENTICAL

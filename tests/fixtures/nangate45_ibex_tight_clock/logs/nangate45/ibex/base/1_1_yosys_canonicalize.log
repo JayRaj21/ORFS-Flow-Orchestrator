@@ -1,0 +1,32 @@
+Yosys 0.64+post (git sha1 UNKNOWN-dirty, g++ 11.4.0-1ubuntu1~22.04.3 -fPIC -O3)
+Using ABC speed script.
+Extracting clock period from SDC file: /work/results/nangate45/ibex/base/clock_period.txt
+Setting clock period to 1.2
+1. Executing Liberty frontend: /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+2. Executing Liberty frontend: /OpenROAD-flow-scripts/flow//platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+3. Executing SLANG frontend.
+3.1. Executing UNDRIVEN pass. (resolve undriven signals)
+3.2. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+3.3. Executing TRIBUF pass.
+3.4. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+3.5. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+3.6. Executing PROC_INIT pass (extract init attributes).
+3.7. Executing PROC_ROM pass (convert switches to ROMs).
+3.8. Executing PROC_MUX pass (convert decision trees to multiplexers).
+3.9. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+3.10. Executing OPT_EXPR pass (perform const folding).
+4. Executing HIERARCHY pass (managing design hierarchy).
+4.1. Analyzing design hierarchy..
+4.2. Analyzing design hierarchy..
+5. Executing OPT_CLEAN pass (remove unused cells and wires).
+6. Executing RTLIL backend.
+End of script. Logfile hash: 05fb36be20, time: 0.97s, user: 0.94s, system: 0.04s, MEM: 59.69 MB peak
+Yosys 0.64+post (git sha1 UNKNOWN-dirty, g++ 11.4.0-1ubuntu1~22.04.3 -fPIC -O3)
+Time spent: 87% 2x read_slang (0 sec), 4% 4x read_liberty (0 sec), ...
+Top level design units:
+    ibex_core
+
+Build succeeded: 0 errors, 0 warnings
+Elapsed time: 0:00.98[h:]min:sec. CPU time: user 0.95 sys 0.04 (101%). Peak memory: 61676KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+1_1_yosys_canonicalize    .rtlil          0             60 d62ca5e98a2d8d44c61d
