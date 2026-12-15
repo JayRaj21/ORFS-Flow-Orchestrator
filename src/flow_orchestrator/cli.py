@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import catalog
+from . import catalog, causes
 from .diagnosis import first_failure
 from .ingest import ingest
 
@@ -45,4 +45,7 @@ def main(argv=None) -> int:
             seen.add(f.code)
             for line in catalog.hint_lines(e):
                 print(f"      {line}")
+    for link in causes.find_links(run, dx):
+        for line in causes.link_lines(link):
+            print(line)
     return 1
