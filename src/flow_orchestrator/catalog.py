@@ -2,7 +2,9 @@
 
 Every item comes from reading the OpenROAD and ORFS sources. An item that is
 reasoned from them rather than stated in them is marked inferred. The README
-table is generated from this module (`flow-orch catalog --markdown`).
+holds the compact table (`flow-orch catalog --compact`) and docs/messages.md
+holds the full table (`flow-orch catalog --markdown`); both are generated from
+this module.
 """
 
 from __future__ import annotations
@@ -38,6 +40,8 @@ class Entry:
     causes: tuple[Item, ...]
     fixes: tuple[Item, ...]
     source: str
+    short: str
+    try_short: str = ""
 
 
 def _d(text: str) -> Item:
@@ -60,6 +64,8 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (_i("Open the script at the line named in the message, and check the setting that points to that file"),),
         "This tool's ingest: Tcl Error lines that name a script and line but carry no bracketed id. Not an OpenROAD id",
+        "A Tcl script stopped with an uncaught error (tool-made id)",
+        "Open the script at the line named in the message",
     ),
     Entry(
         "YOSYS-ERROR", E, "input",
@@ -70,6 +76,8 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (_i("Open the file and line named in the message, and check which setting points Yosys at that file"),),
         "This tool's ingest: Yosys ERROR lines without a message id. Not an OpenROAD id",
+        "Synthesis (Yosys) stopped with an error (tool-made id)",
+        "Open the file and line named in the message",
     ),
     Entry(
         "DRT-0155", E, "config",
@@ -80,6 +88,8 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (_i("Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER"),),
         "OpenROAD src/drt/src/io/GuideProcessor.cpp (DRT 155); ORFS set_routing_layers -signal call",
+        "A global-route guide uses a layer outside the allowed range",
+        "Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER",
     ),
     Entry(
         "ODB-0137", E, "config",
@@ -90,6 +100,8 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (_i("Keep MIN_CLK_ROUTING_LAYER strictly below MAX_ROUTING_LAYER: raise MAX_ROUTING_LAYER or lower MIN_CLK_ROUTING_LAYER"),),
         "OpenROAD src/odb/src/swig/tcl/odb.tcl (proc define_clock_layer_range); ORFS flow/platforms/nangate45/fastroute.tcl and config.mk",
+        "The clock routing layer range is empty (min not below max)",
+        "Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER",
     ),
     Entry(
         "DPL-0038", E, "capacity",
@@ -100,6 +112,8 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (_i("Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core"),),
         "OpenROAD src/dpl/src/Opendp.cpp (DPL 38); ORFS flow/scripts/cts.tcl",
+        "Detailed placement gave up: cells need over 100% of the core",
+        "Lower CORE_UTILIZATION or use a larger core",
     ),
     Entry(
         "FLW-0024", E, "capacity",
@@ -113,6 +127,8 @@ ENTRIES: tuple[Entry, ...] = (
             _i("Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON, or unset the add-on so PLACE_DENSITY is used"),
         ),
         "ORFS flow/scripts/util.tcl (proc place_density_with_lb_addon) and flow/scripts/variables.yaml",
+        "ORFS refused placement: computed density is above 1.0",
+        "The message asks to check PLACE_DENSITY_LB_ADDON is 0-0.99",
     ),
     Entry(
         "GRT-0116", E, "capacity",
@@ -128,6 +144,8 @@ ENTRIES: tuple[Entry, ...] = (
             _d("Look at the congestion regions in the DRC Viewer or congestion.rpt, and debug with make global_route_issue"),
         ),
         "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 115/116) and grt README; ORFS variables.yaml, global_route.tcl, platforms/nangate45/fastroute.tcl",
+        "Global routing finished with congestion (overflow)",
+        "Lower ROUTING_LAYER_ADJUSTMENT (no effect on nangate45)",
     ),
     Entry(
         "RSZ-0062", W, "timing",
@@ -135,6 +153,7 @@ ENTRIES: tuple[Entry, ...] = (
         (_d("Paths stay slower than the constraints allow, given the SDC clock period, the setup slack margin, the netlist and the placement"),),
         (),
         "OpenROAD src/rsz/src/policy/OptimizationPolicy.cc (RSZ 62)",
+        "Setup violations remain after repair_timing",
     ),
     Entry(
         "EST-0027", W, "notice",
@@ -142,6 +161,7 @@ ENTRIES: tuple[Entry, ...] = (
         (_d("A timing report or repair ran before estimate_parasitics"),),
         (),
         "OpenROAD src/est/src/EstimateParasitics.tcl (EST 27)",
+        "Parasitics not estimated, so wire load models were used",
     ),
     Entry(
         "EST-0350", W, "notice",
@@ -149,6 +169,7 @@ ENTRIES: tuple[Entry, ...] = (
         (),
         (),
         "OpenROAD src/est/src/MakeWireParasitics.cpp (EST 350)",
+        "A pin had no routed connection when building parasitics",
     ),
     Entry(
         "GPL-0302", W, "notice",
@@ -159,6 +180,8 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (_d("The placer adjusts it itself, and variables.yaml says to use the recommended minimum density from the log"),),
         "OpenROAD src/gpl/src/nesterovBase.cpp (GPL 302); ORFS variables.yaml (PLACE_DENSITY)",
+        "Target density too low, so the placer raised it",
+        "The placer adjusts it, and the log has a recommended minimum",
     ),
     Entry(
         "GRT-0246", W, "notice",
@@ -166,6 +189,7 @@ ENTRIES: tuple[Entry, ...] = (
         (_d("The platform's cell library has no cell of class CORE ANTENNACELL"),),
         (),
         "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 246)",
+        "Antenna repair skipped: no diode cell found",
     ),
     Entry(
         "IFP-0028", W, "notice",
@@ -176,6 +200,7 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (),
         "OpenROAD src/ifp/src/InitFloorplan.cc (IFP 28); ORFS variables.yaml (CORE_AREA)",
+        "Core corner snapped to the site grid, not a failure",
     ),
     Entry(
         "ORD-0012", W, "notice",
@@ -186,6 +211,8 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (_i("Leave OPENROAD_HIERARCHICAL at its default of 0 unless hierarchical mode is wanted"),),
         "OpenROAD src/OpenRoad.cc (ORD 11/12); ORFS variables.yaml (OPENROAD_HIERARCHICAL)",
+        "OpenROAD runs in hierarchical mode (-hier)",
+        "Leave OPENROAD_HIERARCHICAL at 0 unless -hier is wanted",
     ),
     Entry(
         "RSZ-0104", W, "notice",
@@ -193,6 +220,8 @@ ENTRIES: tuple[Entry, ...] = (
         (_d("The net has a single terminal in the netlist"),),
         (_d("The message asks you to check whether the dangling net is intended"),),
         "OpenROAD src/rsz/src/BufferedNet.cc (RSZ 104; the id is also reused for an unrelated INFO message)",
+        "A one-pin (dangling) net was skipped, the flow continues",
+        "The message asks to check the dangling net is intended",
     ),
 )
 
@@ -234,6 +263,11 @@ def hint_lines(e: Entry) -> list[str]:
     ]
 
 
+def _ordered() -> list[Entry]:
+    order = list(CATEGORIES)
+    return sorted(ENTRIES, key=lambda x: (order.index(x.category), x.id))
+
+
 def to_markdown() -> str:
     lines = ["**Categories**", ""]
     lines += [f"- **{name}**: {text}" for name, text in CATEGORIES.items()]
@@ -242,11 +276,31 @@ def to_markdown() -> str:
         "| ID | Category | What it means | Likely causes | What to try |",
         "| --- | --- | --- | --- | --- |",
     ]
-    order = list(CATEGORIES)
-    for e in sorted(ENTRIES, key=lambda x: (order.index(x.category), x.id)):
+    for e in _ordered():
         lines.append(
             f"| `{e.id}`<br>{e.severity.name.lower()} | {e.category} | {e.meaning} | "
             f"{'<br>'.join(_causes(e, _md))} | {'<br>'.join(_fixes(e, _md))} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _try_cell(e: Entry) -> str:
+    parts = []
+    if all(i.inferred for i in e.fixes):
+        parts.append(NO_FIX)
+    if e.fixes:
+        parts.append(_md(Item(e.try_short, e.fixes[0].inferred)))
+    return "; ".join(parts)
+
+
+def to_markdown_compact() -> str:
+    lines = [
+        "| ID | Category | Meaning | First thing to try |",
+        "| --- | --- | --- | --- |",
+    ]
+    for e in _ordered():
+        lines.append(
+            f"| `{e.id}` {e.severity.name.lower()} | {e.category} | {e.short} | {_try_cell(e)} |"
         )
     return "\n".join(lines) + "\n"
 
