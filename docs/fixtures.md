@@ -1,0 +1,38 @@
+# Fixtures
+
+A fixture is one real ORFS run under `tests/fixtures/<platform>_<design>_<scenario>/`.
+It holds logs, text reports, `MANIFEST.json` and a hand-written `expected.json`.
+Tests pick up new fixtures without code changes.
+
+## Make one
+
+Run the flow in Docker, with optional `VAR=value` make settings:
+
+```
+python scripts/make_fixture.py --platform nangate45 --design gcd --scenario base --work-root /path/to/work-root CORE_UTILIZATION=40
+```
+
+Or package a finished run:
+
+```
+python scripts/make_fixture.py --platform nangate45 --design gcd --scenario base --from-workdir /path/to/finished/run
+```
+
+Only `nangate45` and `asap7` are accepted.
+
+## expected.json
+
+- `first_failure` (required): a stage id, or `null`.
+- `reason_contains` (optional): text the diagnosis reason must contain.
+- `evidence_codes` (optional): message ids that must appear in the evidence.
+- `note`: free prose, ignored.
+
+Any other key fails the test.
+Write it by hand from the raw `timing__setup__ws` values.
+
+## Good to know
+
+- `--dry-run` writes nothing. It prints the Docker command, or with `--from-workdir` the files it would package.
+- `--force` replaces an existing fixture but keeps its `expected.json`.
+- The script refuses mixed runs, host paths, symlinks and anything over 2 MB.
+- With `--from-workdir` the image id is left null unless you pass `--image-id` or `--image`.

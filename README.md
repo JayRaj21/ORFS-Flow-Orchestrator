@@ -1,14 +1,35 @@
 # ORFS Flow Orchestrator
 
-Finds where an OpenROAD-flow-scripts (ORFS) run first goes wrong.
-It checks stage by stage, from RTL to GDS.
+[![tests](https://github.com/JayRaj21/ORFS-Flow-Orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/JayRaj21/ORFS-Flow-Orchestrator/actions/workflows/ci.yml)
 
-## Status
+Finds the first stage where an OpenROAD-flow-scripts (ORFS) run goes wrong, from RTL to GDS, and quotes the log lines that show it.
+For known message ids it adds a hint: the kind of problem, likely causes and what to try.
 
-Early. Diagnosis only: it reads the logs and metrics of every stage, but only errors and setup timing are judged so far.
-For the message ids in the catalog below it also prints the type of problem, likely causes and what to try. Other ids get no hint.
-It can point to an earlier stage for three error ids.
-The plan and decisions live in `DESIGN_RUNS.md`.
+**Status:** early. Diagnosis only: it reads the logs and metrics of every stage but never changes a run or applies fixes.
+Only errors and setup timing are judged so far, and it can point to an earlier stage for three error ids.
+
+## Example
+
+A stored failing run; some lines are omitted, none are edited.
+
+<!-- BEGIN sample: real output, lines omitted only -->
+```
+$ flow-orch diagnose --flow-dir tests/fixtures/nangate45_gcd_util_75 --platform nangate45 --design gcd
+nangate45/gcd/base: 14 stages, 4 findings
+FIRST FAILURE: 4_1_cts — 1 error message(s) logged
+  [ERROR DPL-0038] Utilization greater than 100%, impossible to legalize  (4_1_cts.log:164)
+      category: capacity
+      meaning: Detailed placement gave up: the movable cells plus the fixed cells inside the core need more than 100% of the core area.
+      likely cause: The core is too small for the cell area, counting fixed instances such as macros and tap cells; (inferred) At CTS, buffers added by repair and clock tree synthesis can push an already dense core over 100%
+      what to try: No documented fix; (inferred) Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core
+LIKELY SET EARLIER: 2_1_floorplan (for DPL-0038 at 4_1_cts): core area 824.6 um^2 logged at 2_1_floorplan is unchanged at 4_1_cts, where utilization reached 103.2%
+  observed 2_1_floorplan.log:20: [INFO IFP-0102] Core area: 824.600 um^2
+  observed 4_1_cts.log:163: [INFO DPL-0006] Core area: 824.60 um^2, Instances area: 850.67 um^2, Utilization: 103.2%
+  (inferred) The core size fixed at 2_1_floorplan did not change, and cell area added up to 4_1_cts no longer fit in it; both a small core (floorplan sizing) and cell-area growth inside 4_1_cts are likely contributors
+```
+<!-- END sample -->
+
+Lines marked `(inferred)` are reasoning, not stated in the log or the sources.
 
 ## Install
 
@@ -18,116 +39,62 @@ Needs Python 3.10+.
 pip install -e .
 ```
 
-Add `'.[dev]'` instead if you want to run the tests.
+Use `'.[dev]'` instead to run the tests.
 
-## Use
-
-Point it at a finished run:
+## Usage
 
 ```
 flow-orch diagnose --flow-dir /path/to/flow --platform asap7 --design aes --tag base
+flow-orch catalog [--markdown | --compact]
 ```
 
-- It reads an ORFS `flow/` directory laid out as `logs/<platform>/<design>/<tag>/`.
-- It prints the first stage where the run goes wrong, and the log lines that show it.
-- Under each evidence line whose message id is known it prints a short hint (category, meaning, likely cause, what to try).
-  `flow-orch catalog --markdown` prints the full list of known ids.
-- For some errors it adds a `LIKELY SET EARLIER` block naming the earlier stage and quoting the log lines (file:line,
-  whitespace collapsed) that support it. Lines marked (inferred) are reasoning.
+- It reads an ORFS `flow/` directory laid out as `logs/<platform>/<design>/<tag>/`; `--tag` defaults to `base`.
+- It prints the first failing stage and up to five log lines that show it, with a hint once per known id.
+- For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block quoting earlier log lines (file:line, whitespace collapsed).
 - Exit code: 0 = no failure found, 1 = failure found, 2 = no logs found at that path.
+- `catalog` lists every known id with its sources, `--markdown` prints the full table and `--compact` prints the table below.
 
 ## How it decides
 
-- Logged errors win. The earliest stage with an error is reported.
-- With no errors, only the final stage's setup slack matters.
-- If that slack is negative, it reports the stage where slack turned negative and stayed negative.
-- Early negative slack that later recovers is ignored.
-- Only DPL-0038, FLW-0024 and DRT-0155 are linked to an earlier stage, and only from numbers that earlier logs actually print.
-- No link is printed unless every required line is found.
+- Logged errors win, and the earliest stage with an error is reported.
+- With no errors only the final stage's setup slack matters. If it is negative, the stage where slack turned negative and stayed negative is reported; early negative slack that recovers is ignored.
+- An earlier stage is named only from numbers that earlier logs print, and only if every required line is found.
 - It never reads make variables.
 
-## What the messages mean
+## Message reference
 
-The hint appears only for the ids in the table below. Other ids get none.
-"Likely" means likely: a message can have other causes.
-Items marked *(inferred)* are reasoned, not stated in the sources. For TCL-ERROR and YOSYS-ERROR, ids this tool invents, they are general advice.
-"No documented fix" means the sources give none.
-Wording and ids can differ between OpenROAD versions; the catalog was read from one pinned OpenROAD version.
+- Hints exist only for the 15 ids below; other ids get none. The table shows only the first suggestion for each id; the full lists are in docs/messages.md.
+- "Likely" means likely: a message can have other causes. *(inferred)* means reasoned, not stated in the sources. "No documented fix" means the sources give none.
+- Wording and ids can differ between OpenROAD versions; the catalog was read from one pinned OpenROAD version.
 
-<!-- BEGIN message-catalog: generated by flow-orch catalog --markdown, do not edit -->
-**Categories**
-
-- **input**: A file the flow reads (RTL, SDC or a Tcl script) is wrong or broken.
-- **config**: Flow settings contradict each other or the platform.
-- **capacity**: The design does not fit the space or routing resources it was given.
-- **timing**: The design does not meet its timing constraints.
-- **notice**: A warning that does not stop the flow by itself; whether it matters depends on the design.
-
-| ID | Category | What it means | Likely causes | What to try |
-| --- | --- | --- | --- | --- |
-| `TCL-ERROR`<br>error | input | A Tcl script stopped with an uncaught error. This id is made up by this tool; the text starts with the script name and line number. | *(inferred)* A setting points at the wrong file, such as an SDC_FILE or PDN_TCL that is not an SDC or power-grid script<br>*(inferred)* A broken command in a Tcl, SDC or config script | No documented fix<br>*(inferred)* Open the script at the line named in the message, and check the setting that points to that file |
-| `YOSYS-ERROR`<br>error | input | Synthesis (Yosys) stopped with an error. This id is made up by this tool; the text after it is Yosys's own and can name the file and line. | *(inferred)* A wrong file in a design setting, such as a non-Verilog file listed in VERILOG_FILES<br>*(inferred)* A syntax or content error in the RTL or another file Yosys reads | No documented fix<br>*(inferred)* Open the file and line named in the message, and check which setting points Yosys at that file |
-| `DRT-0155`<br>error | config | Detailed routing found a global-route guide on a layer outside the range it is allowed to route on. | The guide's layer is outside the allowed routing layers, which ORFS sets from MIN_ROUTING_LAYER and MAX_ROUTING_LAYER<br>*(inferred)* The guide may be for a clock net routed from MIN_CLK_ROUTING_LAYER, which is below a raised MIN_ROUTING_LAYER | No documented fix<br>*(inferred)* Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER |
-| `ODB-0137`<br>error | config | The clock routing layer range is empty: its lowest layer is not below its highest. Equal layers also fail, despite the wording. | The minimum clock routing layer is the same as or above the maximum clock routing layer<br>*(inferred)* On nangate45 the clock range is MIN_CLK_ROUTING_LAYER (metal4) to MAX_ROUTING_LAYER, so a MAX_ROUTING_LAYER of metal4 or below fails | No documented fix<br>*(inferred)* Keep MIN_CLK_ROUTING_LAYER strictly below MAX_ROUTING_LAYER: raise MAX_ROUTING_LAYER or lower MIN_CLK_ROUTING_LAYER |
-| `DPL-0038`<br>error | capacity | Detailed placement gave up: the movable cells plus the fixed cells inside the core need more than 100% of the core area. | The core is too small for the cell area, counting fixed instances such as macros and tap cells<br>*(inferred)* At CTS, buffers added by repair and clock tree synthesis can push an already dense core over 100% | No documented fix<br>*(inferred)* Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core |
-| `FLW-0024`<br>error | capacity | ORFS refused to start global or macro placement because the computed placement density is above 1.0. | The computed density (minimum density plus a share of the free space set by PLACE_DENSITY_LB_ADDON, plus 0.01) is above 1.0<br>*(inferred)* With the add-on in range this mostly needs a minimum density near 1.0, which a very high CORE_UTILIZATION can produce | The message asks you to check that PLACE_DENSITY_LB_ADDON is between 0 and 0.99<br>*(inferred)* Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON, or unset the add-on so PLACE_DENSITY is used |
-| `GRT-0116`<br>error | capacity | Global routing finished with congestion (overflow). An error unless congestion is allowed or CUGR is used, when it is warning GRT-0115. | Routing demand exceeds the available track capacity in some regions<br>A high ROUTING_LAYER_ADJUSTMENT removes routing capacity (nangate45 sets its own values, so there it has no effect)<br>*(inferred)* A dense placement, for example a high CORE_UTILIZATION (not stated in the sources) | Lower ROUTING_LAYER_ADJUSTMENT, starting low such as 0.10 and bisecting, as variables.yaml says (no effect on nangate45)<br>Through GLOBAL_ROUTE_ARGS (it replaces the defaults), raise -congestion_iterations, or add -allow_congestion to continue congested<br>Look at the congestion regions in the DRC Viewer or congestion.rpt, and debug with make global_route_issue |
-| `RSZ-0062`<br>warning | timing | After repair_timing, the worst setup slack is still below the target margin, so some setup violations remain. | Paths stay slower than the constraints allow, given the SDC clock period, the setup slack margin, the netlist and the placement | No documented fix |
-| `EST-0027`<br>warning | notice | Timing was computed before parasitics were estimated, so wire load models were used. | A timing report or repair ran before estimate_parasitics | No documented fix |
-| `EST-0350`<br>warning | notice | While building parasitics from the route, a pin had no routed connection. | Not traced in the sources | No documented fix |
-| `GPL-0302`<br>warning | notice | The target placement density was too low for the free area, so the placer raised it to the design's uniform density. | PLACE_DENSITY is set lower than the design needs<br>*(inferred)* A high CORE_UTILIZATION raises the density the design needs | The placer adjusts it itself, and variables.yaml says to use the recommended minimum density from the log |
-| `GRT-0246`<br>warning | notice | Antenna repair did not run because no diode cell (LEF class CORE ANTENNACELL) was found. | The platform's cell library has no cell of class CORE ANTENNACELL | No documented fix |
-| `IFP-0028`<br>warning | notice | The core area's lower-left corner was moved up to the next site-grid point. This is a snap, not a failure. | The requested lower-left corner is not on the site grid<br>*(inferred)* An explicit CORE_AREA whose lower-left corner is off the grid | No documented fix |
-| `ORD-0012`<br>warning | notice | OpenROAD runs in hierarchical mode (-hier), which the message calls in development and not for production use. | OPENROAD_HIERARCHICAL is set, so ORFS passes -hier<br>*(inferred)* The loaded database may already contain hierarchy | No documented fix<br>*(inferred)* Leave OPENROAD_HIERARCHICAL at its default of 0 unless hierarchical mode is wanted |
-| `RSZ-0104`<br>warning | notice | A buffering or repair step skipped a net that has only one pin (a dangling net). It does not stop the flow. | The net has a single terminal in the netlist | The message asks you to check whether the dangling net is intended |
+<!-- BEGIN message-catalog: generated by flow-orch catalog --compact, do not edit -->
+| ID | Category | Meaning | First thing to try |
+| --- | --- | --- | --- |
+| `TCL-ERROR` error | input | A Tcl script stopped with an uncaught error (tool-made id) | No documented fix; *(inferred)* Open the script at the line named in the message |
+| `YOSYS-ERROR` error | input | Synthesis (Yosys) stopped with an error (tool-made id) | No documented fix; *(inferred)* Open the file and line named in the message |
+| `DRT-0155` error | config | A global-route guide uses a layer outside the allowed range | No documented fix; *(inferred)* Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER |
+| `ODB-0137` error | config | The clock routing layer range is empty (min not below max) | No documented fix; *(inferred)* Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER |
+| `DPL-0038` error | capacity | Detailed placement gave up: cells need over 100% of the core | No documented fix; *(inferred)* Lower CORE_UTILIZATION or use a larger core |
+| `FLW-0024` error | capacity | ORFS refused placement: computed density is above 1.0 | The message asks to check PLACE_DENSITY_LB_ADDON is 0-0.99 |
+| `GRT-0116` error | capacity | Global routing finished with congestion (overflow) | Lower ROUTING_LAYER_ADJUSTMENT (no effect on nangate45) |
+| `RSZ-0062` warning | timing | Setup violations remain after repair_timing | No documented fix |
+| `EST-0027` warning | notice | Parasitics not estimated, so wire load models were used | No documented fix |
+| `EST-0350` warning | notice | A pin had no routed connection when building parasitics | No documented fix |
+| `GPL-0302` warning | notice | Target density too low, so the placer raised it | The placer adjusts it, and the log has a recommended minimum |
+| `GRT-0246` warning | notice | Antenna repair skipped: no diode cell found | No documented fix |
+| `IFP-0028` warning | notice | Core corner snapped to the site grid, not a failure | No documented fix |
+| `ORD-0012` warning | notice | OpenROAD runs in hierarchical mode (-hier) | No documented fix; *(inferred)* Leave OPENROAD_HIERARCHICAL at 0 unless -hier is wanted |
+| `RSZ-0104` warning | notice | A one-pin (dangling) net was skipped, the flow continues | The message asks to check the dangling net is intended |
 <!-- END message-catalog -->
 
-## Tests
+Every likely cause and fix, with the categories explained: [docs/messages.md](docs/messages.md).
+
+## Development
 
 ```
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest -q
 ```
 
 The variable is only needed if another pytest plugin (for example from ROS) breaks plain `pytest`.
-Real ORFS runs are checked in as fixtures.
-
-## Fixtures
-
-A fixture is one real ORFS run under `tests/fixtures/<platform>_<design>_<scenario>/`.
-It holds logs, text reports, `MANIFEST.json` and a hand-written `expected.json`.
-Tests pick up new fixtures without code changes.
-
-### Make one
-
-Run the flow in Docker, with optional `VAR=value` make settings:
-
-```
-python scripts/make_fixture.py --platform nangate45 --design gcd --scenario base --work-root /path/to/work-root CORE_UTILIZATION=40
-```
-
-Or package a finished run:
-
-```
-python scripts/make_fixture.py --platform nangate45 --design gcd --scenario base --from-workdir /path/to/finished/run
-```
-
-Only `nangate45` and `asap7` are accepted.
-
-### expected.json
-
-- `first_failure` (required): a stage id, or `null`.
-- `reason_contains` (optional): text the diagnosis reason must contain.
-- `evidence_codes` (optional): message ids that must appear in the evidence.
-- `note`: free prose, ignored.
-
-Any other key fails the test.
-Write it by hand from the raw `timing__setup__ws` values.
-
-### Good to know
-
-- `--dry-run` writes nothing. It prints the Docker command, or with `--from-workdir` the files it would package.
-- `--force` replaces an existing fixture but keeps its `expected.json`.
-- The script refuses mixed runs, host paths, symlinks and anything over 2 MB.
-- With `--from-workdir` the image id is left null unless you pass `--image-id` or `--image`.
-
-See `DESIGN_RUNS.md` for design decisions and the current known limits.
+Tests run on real ORFS runs stored in `tests/fixtures/`; new fixtures are picked up without code changes. To add one see [docs/fixtures.md](docs/fixtures.md).
+Design decisions and known limits: [DESIGN_RUNS.md](DESIGN_RUNS.md).
