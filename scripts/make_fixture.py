@@ -319,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(dest)
-    print("Now hand-write expected.json next to MANIFEST.json (see README, Fixtures).")
+    print("Now hand-write expected.json next to MANIFEST.json (see docs/fixtures.md).")
     return 0
 
 
