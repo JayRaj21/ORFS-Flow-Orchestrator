@@ -396,8 +396,8 @@ fixture, because the congestion fixture is still in an open pull request. It is 
 **Still missing.**
 
 1. Timing failures whose onset stage logs no catalogued id get no hint.
-2. Cause-versus-symptom reporting is open and is the next step. For example, a DPL-0038 failure at CTS often comes
-   from the CORE_UTILIZATION set at floorplan.
+2. Cause-versus-symptom reporting is partly done for three ids, see the 2026-12-14 entry. For example, a DPL-0038
+   failure at CTS often comes from the CORE_UTILIZATION set at floorplan.
 3. EST-0026 is seen in logs but is not researched, so it is not catalogued.
 4. The catalog is only as good as the ids it covers.
 
@@ -406,5 +406,58 @@ fixture, because the congestion fixture is still in an open pull request. It is 
 1. Start the message-id catalog. Done, see above.
 2. Add a routing congestion / DRC fixture. Still open.
 3. Handle a crash that writes no error line at all. Still open.
-4. Decide how to report the cause and not only the symptom.
+4. Decide how to report the cause and not only the symptom. Done for three ids, see the 2026-12-14 entry.
 5. Then the LLM explanation layer.
+
+## 2026-12-14 — Cause versus symptom
+
+`flow-orch diagnose` can now name an earlier stage whose own log lines explain the first failure, for three error ids.
+
+**Decision.** The numbers come from a new record, `Observation`, kept in `Run.observations`, and not from `Finding`.
+Ingest reads a few INFO lines in a separate pass, so findings and finding counts cannot change. A new module,
+`causes.py`, holds the rules and the rendering. `Diagnosis` and `first_failure` are untouched. The extra lines are
+printed after the last evidence and hint line, so the existing output and exit codes stay as they were.
+
+**The three rules.** Each needs every line it relies on. If one is missing, nothing is printed.
+
+DPL-0038 needs the last DPL-0006 line before the error in the failing stage with utilization above 100%, and an
+IFP-0102 core area from an earlier stage that matches the core area on that line within 0.006. The floorplan lines
+IFP-0107 and IFP-0104 and the last earlier DPL-0006 are quoted when present. The cause stage is the one that logged
+the core area. Instance area also grows inside the failing stage itself: in the util_75 fixture it goes from 708.09
+(4_1_cts.log:56) to 850.67 (4_1_cts.log:163) during repair_timing, against 699.05 at 3_5_place_dp. So the inferred
+sentence names both a small core (floorplan sizing) and cell-area growth inside the failing stage as likely
+contributors, and does not blame the floorplan alone.
+
+The "unchanged core" check is nearly always true in ORFS, because the core never changes after floorplan. In practice
+the DPL rule fires on any DPL-0038 that has a floorplan log and a DPL-0006 line above 100%. Its value is quoting the
+numbers, not proving the cause.
+
+FLW-0024 needs the last "Design area" line of an earlier stage to show at least 100% utilization. The cause stage is
+where the unbroken run of lines at 100% or more starts. The floorplan lines IFP-0107, IFP-0102 and IFP-0104 are quoted
+when present.
+
+DRT-0155 needs the guide error itself and, in the latest earlier stage that logs both, the GRT-0020 and GRT-0021
+routing layers. It fires only if that range differs from the range the error allows. Only layer names are compared.
+
+**Observed versus inferred.** Everything under "observed" is a log line quoted with its file and line number. The
+reasoning sentence is marked "(inferred)". The summary is built only from observed values.
+
+**MANIFEST.json.** It is written into fixtures only, and a real flow directory has none. The CLI never reads it and
+the rules do not use it, in line with the 2026-12-12 correction. The CORE_UTILIZATION value shows in the log anyway,
+on the IFP-0107 line.
+
+**Dropped.** GRT-0116: the capacity loss is logged in the failing stage itself, and the only earlier trace is a
+path to fastroute.tcl, with no baseline for "too much". ODB-0137: it fails right after fastroute.tcl is sourced at
+floorplan, and the only earlier stage, synthesis, logs nothing about layers.
+
+**Known limits.** Wording drift normally gives silence. The DRT rule, though, trusts GRT-0020 and GRT-0021 from
+whichever earlier stage prints them, and it does not use the rejected guide's layer. A nonstandard flow that prints
+those lines in another stage could therefore mislead it. The "Design area" percentage is
+rounded. The 0.006 core-area tolerance matches the three-decimal rounding of IFP-0102 against two decimals in
+DPL-0006. Stage order is taken from the file names. Timing-onset diagnoses carry warnings, so they never get a link.
+
+**Next steps.**
+
+1. Same-stage growth, such as the repair_timing area table.
+2. Timing causes.
+3. More fixtures for the three rules.

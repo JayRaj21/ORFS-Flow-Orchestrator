@@ -7,6 +7,7 @@ It checks stage by stage, from RTL to GDS.
 
 Early. Diagnosis only: it reads the logs and metrics of every stage, but only errors and setup timing are judged so far.
 For the message ids in the catalog below it also prints the type of problem, likely causes and what to try. Other ids get no hint.
+It can point to an earlier stage for three error ids.
 The plan and decisions live in `DESIGN_RUNS.md`.
 
 ## Install
@@ -31,6 +32,8 @@ flow-orch diagnose --flow-dir /path/to/flow --platform asap7 --design aes --tag 
 - It prints the first stage where the run goes wrong, and the log lines that show it.
 - Under each evidence line whose message id is known it prints a short hint (category, meaning, likely cause, what to try).
   `flow-orch catalog --markdown` prints the full list of known ids.
+- For some errors it adds a `LIKELY SET EARLIER` block naming the earlier stage and quoting the log lines (file:line,
+  whitespace collapsed) that support it. Lines marked (inferred) are reasoning.
 - Exit code: 0 = no failure found, 1 = failure found, 2 = no logs found at that path.
 
 ## How it decides
@@ -39,6 +42,9 @@ flow-orch diagnose --flow-dir /path/to/flow --platform asap7 --design aes --tag 
 - With no errors, only the final stage's setup slack matters.
 - If that slack is negative, it reports the stage where slack turned negative and stayed negative.
 - Early negative slack that later recovers is ignored.
+- Only DPL-0038, FLW-0024 and DRT-0155 are linked to an earlier stage, and only from numbers that earlier logs actually print.
+- No link is printed unless every required line is found.
+- It never reads make variables.
 
 ## What the messages mean
 
