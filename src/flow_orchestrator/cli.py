@@ -18,11 +18,18 @@ def main(argv=None) -> int:
     d.add_argument("--design", required=True)
     d.add_argument("--tag", default="base")
     c = sub.add_parser("catalog", help="list known message ids with categories and likely fixes")
-    c.add_argument("--markdown", action="store_true")
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--markdown", action="store_true")
+    g.add_argument("--compact", action="store_true", help="short table used in README.md")
     a = ap.parse_args(argv)
 
     if a.cmd == "catalog":
-        sys.stdout.write(catalog.to_markdown() if a.markdown else catalog.to_text())
+        if a.markdown:
+            sys.stdout.write(catalog.to_markdown())
+        elif a.compact:
+            sys.stdout.write(catalog.to_markdown_compact())
+        else:
+            sys.stdout.write(catalog.to_text())
         return 0
 
     logs = a.flow_dir / "logs" / a.platform / a.design / a.tag
