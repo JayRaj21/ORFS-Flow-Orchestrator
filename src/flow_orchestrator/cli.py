@@ -55,4 +55,7 @@ def main(argv=None) -> int:
     for link in causes.find_links(run, dx):
         for line in causes.link_lines(link):
             print(line)
+    for r in causes.find_repairs(run, dx):
+        for line in causes.repair_lines(r):
+            print(line)
     return 1
