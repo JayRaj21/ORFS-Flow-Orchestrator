@@ -54,7 +54,7 @@ flow-orch catalog [--markdown | --compact]
 - For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block quoting earlier log lines (file:line, whitespace collapsed).
 - Exit code: 0 = no failure found, 1 = failure found, 2 = no logs found at that path.
 - It may add a `REPAIR GAVE UP AT` block quoting what `repair_timing` logged before RSZ-0062.
-- `stages` prints setup and hold slack and TNS at every timed stage and flags what got worse: slack turning negative, or negative TNS or the minimum clock period growing by more than `--threshold` percent. It is a report and gives no verdict, so it exits 0 (2 if there are no logs).
+- `stages` prints setup and hold slack and TNS, setup clock skew, routing DRC violations and antenna-violating nets at each stage that records them. It flags slack turning negative; negative TNS, minimum clock period or clock skew growing by more than `--threshold` percent (skew is compared by size, ignoring sign); nonzero skew after a previous value of exactly zero ("appeared"); and any DRC or antenna violation. It is a report and gives no verdict, so it exits 0 (2 if there are no logs).
 - `catalog` lists every known id with its sources, `--markdown` prints the full table and `--compact` prints the table below.
 
 ## How it decides

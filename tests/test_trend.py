@@ -1,4 +1,4 @@
-"""The stage-by-stage timing report (`flow-orch stages`)."""
+"""The stage-by-stage report (`flow-orch stages`)."""
 import json
 from pathlib import Path
 
@@ -67,7 +67,7 @@ def test_failed_stage_without_metrics_is_listed(tmp_path):
 
 
 def test_empty_table():
-    assert trend.table_lines([]) == ["no stage measured timing or logged an error"]
+    assert trend.table_lines([]) == ["no stage measured anything or logged an error"]
 
 
 def _run(fx, capsys, *extra):
@@ -87,8 +87,84 @@ def test_every_fixture_reports(fx, capsys):
 def test_aes_shows_the_hold_violation_after_global_route(capsys):
     _, out = _run(FIXTURES / "nangate45_aes_base", capsys)
     line = next(ln for ln in out.splitlines() if ln.startswith("5_1_grt"))
-    assert line.endswith("setup turned negative; hold turned negative")
+    assert "setup turned negative; hold turned negative" in line
 
 
 def test_no_logs_exits_2(tmp_path, capsys):
     assert cli.main(["stages", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d"]) == 2
+
+
+def _raw(tmp_path, stages, threshold=trend.DEFAULT_THRESHOLD):
+    for name, metrics in stages.items():
+        (tmp_path / f"{name}.json").write_text(json.dumps(metrics))
+    return trend.stage_rows(ingest("p", "d", "t", tmp_path, tmp_path), threshold)
+
+
+def test_clock_skew_growth(tmp_path):
+    rows = _raw(tmp_path, {n: {"x__clock__skew__setup": v} for n, v in
+                           (("4_1_a", 1.0), ("5_1_b", 1.2), ("6_c", 1.21))})
+    assert _flags(rows) == [(), ("clock skew up 20%",), ()]
+
+
+@pytest.mark.parametrize("skew, threshold, flags", [
+    (1.08, 10, ()),
+    (1.03, 2, ("clock skew up 3%",)),
+])
+def test_clock_skew_threshold(tmp_path, skew, threshold, flags):
+    rows = _raw(tmp_path, {"4_1_a": {"x__clock__skew__setup": 1.0},
+                           "5_1_b": {"x__clock__skew__setup": skew}}, threshold)
+    assert rows[1].flags == flags
+
+
+@pytest.mark.parametrize("prev, skew, flags", [
+    (0, 0.5, ("clock skew appeared",)),
+    (0, -0.5, ("clock skew appeared",)),
+    (0, 0, ()),
+    (-1.0, -1.5, ("clock skew up 50%",)),
+    (-1.0, 1.5, ("clock skew up 50%",)),
+    (-1.5, -1.0, ()),
+    (1.0, -3.0, ("clock skew up 200%",)),
+])
+def test_clock_skew_sign_and_zero(tmp_path, prev, skew, flags):
+    rows = _raw(tmp_path, {"4_1_a": {"x__clock__skew__setup": prev},
+                           "5_1_b": {"x__clock__skew__setup": skew}})
+    assert _flags(rows) == [(), flags]
+
+
+def test_clock_skew_baseline_survives_a_stage_without_skew(tmp_path):
+    rows = _raw(tmp_path, {"5_1_grt": {"x__clock__skew__setup": 1.0},
+                           "5_2_route": {"x__route__drc_errors": 0},
+                           "6_report": {"x__clock__skew__setup": 1.2}})
+    assert _flags(rows) == [(), (), ("clock skew up 20%",)]
+
+
+@pytest.mark.parametrize("metric", ["route__drc_errors", "antenna__violating__nets"])
+def test_stage_with_only_one_count_is_listed(tmp_path, metric):
+    rows = _raw(tmp_path, {"5_2_route": {f"x__{metric}": 0}})
+    assert [r.stage for r in rows] == ["5_2_route"]
+
+
+@pytest.mark.parametrize("drc, antenna", [(3, 8), (123456, 234567)])
+def test_count_columns_in_the_table(tmp_path, drc, antenna):
+    rows = _raw(tmp_path, {"5_2_route": {"x__route__drc_errors": drc,
+                                         "x__antenna__violating__nets": antenna}})
+    head, line = trend.table_lines(rows)
+    assert head.split()[-5:] == ["skew", "DRC", "antenna", "got", "worse"]
+    assert line.split()[6:8] == [str(drc), str(antenna)]
+    assert rows[0].flags == (f"{drc} routing DRC violation(s)",
+                             f"{antenna} net(s) with antenna violations")
+
+
+def test_drc_and_antenna_counts(tmp_path):
+    rows = _raw(tmp_path, {
+        "5_2_route": {"detailedroute__route__drc_errors": 7,
+                      "detailedroute__route__drc_errors__iter:0": 900,
+                      "detailedroute__antenna__violating__nets": 2}})
+    assert (rows[0].drc, rows[0].antenna) == (7, 2)
+    assert rows[0].flags == ("7 routing DRC violation(s)", "2 net(s) with antenna violations")
+
+
+def test_zero_counts_are_shown_but_not_flagged(capsys):
+    _, out = _run(FIXTURES / "nangate45_aes_base", capsys)
+    line = next(ln for ln in out.splitlines() if ln.startswith("5_2_route"))
+    assert line.split() == ["5_2_route", "-", "-", "-", "-", "-", "0", "0"]

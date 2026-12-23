@@ -571,3 +571,24 @@ recovers stays visible, on purpose: this is a report, and `diagnose` still decid
 1. Let `diagnose` mention hold violations at the final stage, after adding a hold-violation fixture.
 2. Add routed DRC and antenna counts and clock skew to the stage report.
 3. A timing cause for onsets with no repair step (aes at `5_1_grt`).
+
+## 2026-12-23 — Clock skew, DRC and antenna columns in the stage report
+
+`flow-orch stages` now also shows setup clock skew (`clock__skew__setup`), routed DRC violations
+(`route__drc_errors`, the final count, not the per-iteration ones) and antenna-violating nets
+(`antenna__violating__nets`). Skew is compared by size, ignoring sign, and its growth uses the same threshold as TNS; nonzero skew after
+a previous value of exactly zero is flagged as "appeared". DRC and antenna counts are flagged whenever nonzero. Stages that record only these, such as `5_2_route`, are now listed.
+
+**Coverage gap.** Every committed fixture that records DRC or antenna counts ends at zero, so those two flags are
+tested only with synthetic data. A run that finishes with DRC violations is still a missing fixture.
+
+**Limits.** Only setup skew is shown. Skew can be tiny, so a large percentage may be a very small change.
+`diagnose` does not use any of the three.
+
+**Direction.** The owner asked whether the project is still on track to be a full flow orchestrator. Diagnosis and
+recommendation partly exist; running the flow, applying a fix and verifying it do not (`runner/` is not started).
+
+**Next steps.**
+
+1. A minimal run, change, re-run, compare loop, starting with one fix on one design.
+2. Hold-violation and DRC-violation fixtures, and let `diagnose` report them.
