@@ -111,6 +111,49 @@ def _drt_0155(run, symptom, idx):
     return None
 
 
+@dataclass(frozen=True)
+class Repair:
+    """What repair_timing logged in the failing stage itself, before it gave up."""
+    warning: Finding  # RSZ-0062
+    summary: str  # built only from observed values
+    observed: tuple[Observation, ...]
+
+
+def _rsz_0062(run, warning):
+    s = warning.stage
+    finals = [o for o in _of_kind(run, "repair_final") if o.stage == s and o.line < warning.line]
+    if not finals:
+        return None
+    final = finals[-1]
+    starts = [o for o in _of_kind(run, "repair_start") if o.stage == s and o.line < final.line]
+    if not starts:
+        return None
+    start = starts[-1]
+    summary = (f"repair_timing at {s} started at WNS {start.values[1]:g} with {start.values[2]:g} violating "
+               f"endpoints and stopped at WNS {final.values[1]:g} with {final.values[2]:g}, "
+               f"after growing area {final.values[0]:+g}%")
+    return Repair(warning, summary, (start, final))
+
+
+def find_repairs(run: Run, dx: Diagnosis) -> list[Repair]:
+    if dx.first_failure is None:
+        return []
+    for f in dx.evidence:
+        if (f.severity == Severity.WARNING and f.code == "RSZ-0062"
+                and f.stage == dx.first_failure):
+            r = _rsz_0062(run, f)
+            return [r] if r is not None else []
+    return []
+
+
+def repair_lines(r: Repair) -> list[str]:
+    w = r.warning
+    out = [f"REPAIR GAVE UP AT {w.stage} (RSZ-0062): {r.summary}"]
+    out += [f"  observed {o.source.name}:{o.line}: {o.text}" for o in r.observed]
+    out.append(f"  observed {w.source.name}:{w.line}: [WARNING RSZ-0062] {w.message}")
+    return out
+
+
 _RULES = {"DPL-0038": _dpl_0038, "FLW-0024": _flw_0024, "DRT-0155": _drt_0155}
 
 

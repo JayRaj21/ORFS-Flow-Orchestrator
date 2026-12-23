@@ -487,3 +487,87 @@ first fix. They may only compress the full text, never add a claim to it, and ke
 rather than stored twice, so the two tables cannot disagree. Tests check the length caps, the label agreement, that
 both generated blocks are current, and that the README example is real output with lines omitted and none edited.
 The older entries are left as they were.
+
+## 2026-12-21 — Timing causes: what repair_timing logged before it gave up
+
+`flow-orch diagnose` now prints a summary of the `repair_timing` run in the failing stage when the onset stage logs
+`[WARNING RSZ-0062]`. This is the "same-stage growth" and "timing causes" items from the 2026-12-14 next steps, done
+in one rule because they read the same table.
+
+**Decision.** Two new observation kinds, `repair_start` (the iteration 0 row of the repair table) and `repair_final`
+(the `final` row), each holding area growth %, worst negative slack and violating endpoint count. The rule in
+`causes.py` takes the last `final` row before the RSZ-0062 line in the same stage and the last iteration 0 row before
+that, so a stage with several repair blocks uses the one that ended in the warning. It needs all three lines. If a row
+or the warning is missing, or a row is malformed, nothing is printed. The output is observed values only, each line
+quoted with file and line number, and carries no "(inferred)" sentence, because nothing in the table says why repair
+stopped.
+
+**Why not `Link`.** A `Link` names a cause stage strictly earlier than the failure, and the repair table is in the
+failing stage itself. So there is a separate `Repair` record, `find_repairs` and `repair_lines`, printed after any link
+block. Existing output is unchanged: a test strips the new block and compares with the old output. Finding counts are
+unchanged, since the rows are observations.
+
+**Coverage.** It prints for `nangate45_gcd_base` (4_1_cts), `asap7_gcd_base` and `nangate45_ibex_tight_clock`
+(both 2_1_floorplan). It is silent for `nangate45_aes_base`, whose onset is `5_1_grt`: that log has no repair table
+and no RSZ-0062, so the failure there still gets no hint. Clean ibex is untouched.
+
+**Observed in the fixtures, worth knowing.**
+
+- gcd at CTS: the violating endpoints went from 12 to 22 while WNS improved from -0.065 to -0.030 and area grew
+  16.6%. Repair helped the worst path and still added violators.
+- asap7 gcd and tight-clock ibex at floorplan: repair moved WNS only from -141.9 to -131.5 (ps) and from -1.186 to
+  -0.814 (ns), with area growth of 0.2% and 0.8%. Those runs use a restricted move sequence at floorplan
+  (`-sequence unbuffer,sizeup,swap,vt_swap`).
+
+Slack values print as the log gives them, in the platform's unit, without conversion (nangate45 is ns, asap7 is ps).
+Trailing zeros are dropped (`-0.03` for the logged `-0.030`).
+
+**Known limits.**
+
+1. The rule only fires when the onset stage is the stage that logged RSZ-0062. A timing onset at a stage with no
+   repair step (aes at `5_1_grt`) still gets nothing.
+2. It reports what repair did, not why timing could not be met. Tying that to SDC clock period, placement or
+   utilization would need a baseline the logs do not print.
+3. The row pattern assumes the 12-column table of the pinned ORFS checkout. A wording or column change gives
+   silence.
+
+**Next steps.**
+
+1. A timing cause for onsets with no repair step, starting with aes at `5_1_grt` (global route parasitics).
+2. More fixtures for the three cause rules.
+3. Add a DRC-violation fixture and a hold-violation fixture.
+4. Handle a crash that writes no error line at all.
+5. Fix the stage ordering in `ingest`.
+6. Then the LLM explanation layer.
+
+## 2026-12-21 — Stage-by-stage timing report
+
+`diagnose` gives one first failure and judges only final setup slack. The owner asked whether the tool shows trouble
+at each point of the flow; it did not, so there is now `flow-orch stages` (`trend.py`).
+
+**Decision.** A separate command, so `diagnose` output, verdict and exit codes are unchanged. One row per stage that
+measured timing or logged an error: setup and hold WS and TNS as the metrics JSON gives them, then flags. Each flag
+compares with the previous stage that had the same number:
+
+- setup or hold slack turned negative (or is negative at the first measurement);
+- an already negative TNS grew by more than the threshold (default 5%);
+- the minimum clock period, `1/fmax`, grew by more than the threshold;
+- the stage logged errors.
+
+The period is used as a ratio only, so the ns/ps difference between platforms does not matter. A dip that later
+recovers stays visible, on purpose: this is a report, and `diagnose` still decides failure.
+
+**What it showed.** `nangate45_aes_base` has negative hold slack (-0.012) and hold TNS -0.56 at `5_1_grt`, which
+`diagnose` does not mention. Both recover by the final report.
+
+**Known limits.**
+
+1. The 5% default is a judgement, not derived from data. A very small TNS can show a huge percentage (ibex, 560%).
+2. No check of clock skew, critical paths, power, IR drop, antenna or DRC counts. Congestion shows only as an error.
+3. `fmax` is the single top-level metric; designs with several clocks are not broken out per clock.
+
+**Next steps.**
+
+1. Let `diagnose` mention hold violations at the final stage, after adding a hold-violation fixture.
+2. Add routed DRC and antenna counts and clock skew to the stage report.
+3. A timing cause for onsets with no repair step (aes at `5_1_grt`).

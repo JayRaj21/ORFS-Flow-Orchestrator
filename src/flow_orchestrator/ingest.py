@@ -33,6 +33,13 @@ _OBS_PATTERNS = (
         r"^\[ERROR DRT-0155\] .*? uses layer (\S+) \(\d+\) that is outside the allowed routing range"
         r" \[(\S+) \(\d+\), (\S+) \(\d+\)\]")),
 )
+_ROW = r"^\s*{}\s*\|(?:[^|]*\|){{5}}\s*([+-][\d.]+)%\s*\|\s*(-?[\d.]+)\s*\|[^|]*\|[^|]*\|\s*(\d+)\s*\|"
+_OBS_PATTERNS += (
+    # repair_timing progress table: first row (iteration 0) and the "final" row;
+    # values are area growth %, worst negative slack (as logged), violating endpoints
+    ("repair_start", re.compile(_ROW.format(r"0[*+]?"))),
+    ("repair_final", re.compile(_ROW.format("final"))),
+)
 _STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155"}
 
 
