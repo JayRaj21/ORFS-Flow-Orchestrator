@@ -45,6 +45,7 @@ Use `'.[dev]'` instead to run the tests.
 
 ```
 flow-orch diagnose --flow-dir /path/to/flow --platform asap7 --design aes --tag base
+flow-orch stages   --flow-dir /path/to/flow --platform asap7 --design aes [--threshold 5]
 flow-orch catalog [--markdown | --compact]
 ```
 
@@ -52,6 +53,8 @@ flow-orch catalog [--markdown | --compact]
 - It prints the first failing stage and up to five log lines that show it, with a hint once per known id.
 - For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block quoting earlier log lines (file:line, whitespace collapsed).
 - Exit code: 0 = no failure found, 1 = failure found, 2 = no logs found at that path.
+- It may add a `REPAIR GAVE UP AT` block quoting what `repair_timing` logged before RSZ-0062.
+- `stages` prints setup and hold slack and TNS at every timed stage and flags what got worse: slack turning negative, or negative TNS or the minimum clock period growing by more than `--threshold` percent. It is a report and gives no verdict, so it exits 0 (2 if there are no logs).
 - `catalog` lists every known id with its sources, `--markdown` prints the full table and `--compact` prints the table below.
 
 ## How it decides

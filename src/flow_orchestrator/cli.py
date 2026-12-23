@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import catalog, causes
+from . import catalog, causes, trend
 from .diagnosis import first_failure
 from .ingest import ingest
 
@@ -12,11 +12,15 @@ from .ingest import ingest
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="flow-orch")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    d = sub.add_parser("diagnose", help="find where a finished run first goes wrong")
-    d.add_argument("--flow-dir", type=Path, default=Path("flow"))
-    d.add_argument("--platform", required=True)
-    d.add_argument("--design", required=True)
-    d.add_argument("--tag", default="base")
+    run_args = argparse.ArgumentParser(add_help=False)
+    run_args.add_argument("--flow-dir", type=Path, default=Path("flow"))
+    run_args.add_argument("--platform", required=True)
+    run_args.add_argument("--design", required=True)
+    run_args.add_argument("--tag", default="base")
+    sub.add_parser("diagnose", parents=[run_args], help="find where a finished run first goes wrong")
+    s = sub.add_parser("stages", parents=[run_args], help="timing at every stage, and where it got worse")
+    s.add_argument("--threshold", type=float, default=trend.DEFAULT_THRESHOLD,
+                   help="percent growth in TNS or minimum period that gets flagged (default: %(default)s)")
     c = sub.add_parser("catalog", help="list known message ids with categories and likely fixes")
     g = c.add_mutually_exclusive_group()
     g.add_argument("--markdown", action="store_true")
@@ -38,6 +42,11 @@ def main(argv=None) -> int:
         print(f"no logs at {logs}", file=sys.stderr)
         return 2
     run = ingest(a.platform, a.design, a.tag, logs, reports)
+    if a.cmd == "stages":
+        print(f"{a.platform}/{a.design}/{a.tag}: slack in the platform's time unit")
+        for line in trend.table_lines(trend.stage_rows(run, a.threshold)):
+            print(line)
+        return 0
     dx = first_failure(run)
     print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, {len(run.findings)} findings")
     if dx.first_failure is None:

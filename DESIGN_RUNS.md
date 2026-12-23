@@ -539,3 +539,35 @@ Trailing zeros are dropped (`-0.03` for the logged `-0.030`).
 4. Handle a crash that writes no error line at all.
 5. Fix the stage ordering in `ingest`.
 6. Then the LLM explanation layer.
+
+## 2026-12-21 — Stage-by-stage timing report
+
+`diagnose` gives one first failure and judges only final setup slack. The owner asked whether the tool shows trouble
+at each point of the flow; it did not, so there is now `flow-orch stages` (`trend.py`).
+
+**Decision.** A separate command, so `diagnose` output, verdict and exit codes are unchanged. One row per stage that
+measured timing or logged an error: setup and hold WS and TNS as the metrics JSON gives them, then flags. Each flag
+compares with the previous stage that had the same number:
+
+- setup or hold slack turned negative (or is negative at the first measurement);
+- an already negative TNS grew by more than the threshold (default 5%);
+- the minimum clock period, `1/fmax`, grew by more than the threshold;
+- the stage logged errors.
+
+The period is used as a ratio only, so the ns/ps difference between platforms does not matter. A dip that later
+recovers stays visible, on purpose: this is a report, and `diagnose` still decides failure.
+
+**What it showed.** `nangate45_aes_base` has negative hold slack (-0.012) and hold TNS -0.56 at `5_1_grt`, which
+`diagnose` does not mention. Both recover by the final report.
+
+**Known limits.**
+
+1. The 5% default is a judgement, not derived from data. A very small TNS can show a huge percentage (ibex, 560%).
+2. No check of clock skew, critical paths, power, IR drop, antenna or DRC counts. Congestion shows only as an error.
+3. `fmax` is the single top-level metric; designs with several clocks are not broken out per clock.
+
+**Next steps.**
+
+1. Let `diagnose` mention hold violations at the final stage, after adding a hold-violation fixture.
+2. Add routed DRC and antenna counts and clock skew to the stage report.
+3. A timing cause for onsets with no repair step (aes at `5_1_grt`).
