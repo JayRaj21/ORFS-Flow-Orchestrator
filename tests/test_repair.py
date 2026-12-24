@@ -107,3 +107,17 @@ def test_is_additive_to_the_existing_output(capsys, monkeypatch):
     rc0, out0 = _fixture("nangate45_gcd_base", capsys)
     assert rc == rc0 == 1
     assert out.splitlines()[: -len(GCD_BASE)] == out0.splitlines()
+
+
+@pytest.mark.parametrize("stages", [("5_1_grt", "2_1_floorplan"), ("2_1_floorplan",)],
+                         ids=["both-stages", "onset-only"])
+def test_moved_stage_repair_blocks(tmp_path, capsys, stages):
+    d = tmp_path / "logs" / "p" / "d" / "t"
+    d.mkdir(parents=True)
+    for stage, ws, fmax in (("2_1_floorplan", -0.1, 100.0), ("5_1_grt", -0.5, 90.0)):
+        (d / f"{stage}.log").write_text(_log() if stage in stages else "")
+        (d / f"{stage}.json").write_text(json.dumps({"x__timing__setup__ws": ws, "x__timing__fmax": fmax}))
+    cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d", "--tag", "t"])
+    out = capsys.readouterr().out
+    assert "FIRST FAILURE: 5_1_grt " in out
+    assert [ln.split()[4] for ln in out.splitlines() if ln.startswith(MARK)] == list(stages)

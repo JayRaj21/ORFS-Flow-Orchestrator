@@ -53,6 +53,11 @@ def main(argv=None) -> int:
         print(f"OK: {dx.reason}")
         return 0
     print(f"FIRST FAILURE: {dx.first_failure} — {dx.reason}")
+    logged = {f.stage for f in dx.evidence}
+    if dx.onset is not None and dx.first_failure not in logged:
+        neither = dx.onset != dx.first_failure and dx.onset not in logged
+        where = f"{dx.first_failure} or {dx.onset}" if neither else dx.first_failure
+        print(f"  no known timing-related message was logged at {where}")
     seen = set()
     for f in dx.evidence[:5]:
         print(f"  [{f.severity.name} {f.code}] {f.message}  ({f.source.name}:{f.line})")

@@ -136,14 +136,15 @@ def _rsz_0062(run, warning):
 
 
 def find_repairs(run: Run, dx: Diagnosis) -> list[Repair]:
-    if dx.first_failure is None:
-        return []
-    for f in dx.evidence:
-        if (f.severity == Severity.WARNING and f.code == "RSZ-0062"
-                and f.stage == dx.first_failure):
-            r = _rsz_0062(run, f)
-            return [r] if r is not None else []
-    return []
+    repairs = []
+    for stage in dict.fromkeys((dx.first_failure, dx.onset)):
+        if stage is None:
+            continue
+        warning = next((f for f in dx.evidence
+                        if f.severity == Severity.WARNING and f.code == "RSZ-0062" and f.stage == stage), None)
+        if warning is not None and (r := _rsz_0062(run, warning)) is not None:
+            repairs.append(r)
+    return repairs
 
 
 def repair_lines(r: Repair) -> list[str]:

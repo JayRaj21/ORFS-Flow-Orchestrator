@@ -592,3 +592,39 @@ recommendation partly exist; running the flow, applying a fix and verifying it d
 
 1. A minimal run, change, re-run, compare loop, starting with one fix on one design.
 2. Hold-violation and DRC-violation fixtures, and let `diagnose` report them.
+
+## 2026-12-23 — Timing failures: the stage that made it materially worse, and only timing messages
+
+**Evaluation.** Eight sky130hd runs, not committed as fixtures. The expected stage matched in 8 of 8, but the
+expectations were written with the tool's own rule, so this verifies the implementation and not the usefulness.
+
+- Helpful: `aes_high_util` (FLW-0024), `gcd_low_capacity` (GRT-0116).
+- Partly: `gcd_high_util` (GPL-0301 is not catalogued, so no hint), `gcd_base` (gcd already fails timing at
+  floorplan), `gcd_tight_clock` (same stage as `gcd_base`, the default run), `ibex_base` (the bigger drop is at
+  global route).
+- Not helpful: `ibex_tight_clock` and `aes_base` (only unrelated notices).
+
+**Fix 1: the stage.** Errors still win and a final slack of 0 or more is still clean. The onset is computed as before.
+A later stage replaces it when, against the previous measured stage, the violation at least doubled, the minimum clock
+period (`1/fmax`) grew by at least 1%, and every later slack stayed below the earlier value. The largest drop wins.
+The onset is still named in the reason. Two of the eight change stage: `aes_base` from `2_1_floorplan` to `5_1_grt`,
+and `ibex_base` from `4_1_cts` to `5_1_grt`. Rejected: taking the largest period growth would move `gcd_base` to
+placement although floorplan already fails badly, and the 5% threshold of `trend.py` would miss `ibex_base`.
+
+**Fix 2: the evidence.** A timing failure lists only messages catalogued as timing, from the reported stage and the
+onset stage, and says plainly when there are none.
+
+The evaluation's `expected.txt` holds old-rule answers, so `aes_base` and `ibex_base` now differ on purpose.
+
+**Not fixed.** `stages` prints huge TNS percentages from near-zero bases (`aes_base` 4972%, `ibex_base` 9167%).
+
+**Not tested.** No run was expected to pass, so there is no false-alarm data, and none ended with DRC or antenna
+violations.
+
+**Known limits.**
+
+1. The thresholds were chosen after seeing these runs, and only two runs exercise the move, so this is not
+   independent validation.
+2. `fmax` is one top-level number and may not track worst slack.
+3. A slow decline over many stages never doubles in one step, so it stays at the onset.
+4. A step is skipped when either of its two stages lacks `fmax`.
