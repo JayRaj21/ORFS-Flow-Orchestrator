@@ -665,3 +665,19 @@ A 3 s timeout gave INCONCLUSIVE (exit 3), and SIGINT, SIGTERM, SIGHUP and SIGQUI
 1. A real run that ends in `FIXED`, on a design that meets timing.
 2. A catalog entry for GPL-0301.
 3. Hold-violation and DRC-violation fixtures, and let `diagnose` report them.
+
+## 2026-12-23 — First real run to reach FIXED (ibex, nangate45)
+
+The entry above says no real run had reached "fixed". One now has.
+
+**Setup.** ibex on nangate45, which closes timing by default, was forced to fail with `CORE_UTILIZATION=95`. It stopped
+at `3_1_place_gp_skip_io` with FLW-0024 (make status 2, 47 s). `flow-orch fix` proposed 95 -> 45 from a 96% design
+area logged at `2_4_floorplan_pdn`.
+
+**Result.** The re-run completed to GDS (make status 0, 251 s) and the verdict was `FIXED` (exit 0). Final setup slack
++0.018 ns, hold slack +0.030 ns, 0 routed DRC and 0 antenna violations, no error lines in the logs. Setup slack was
+-0.008 ns at `5_1_grt` before recovering, so the margin is small.
+
+**What it does not show.** The failure was created on purpose and is the kind this one fix is built for. It says
+nothing about failures with other causes, or about designs that do not ship with ORFS. The run is not committed as a
+fixture.
