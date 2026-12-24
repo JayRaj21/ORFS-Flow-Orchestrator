@@ -18,9 +18,9 @@ def main(argv=None) -> int:
     run_args.add_argument("--design", required=True)
     run_args.add_argument("--tag", default="base")
     sub.add_parser("diagnose", parents=[run_args], help="find where a finished run first goes wrong")
-    s = sub.add_parser("stages", parents=[run_args], help="timing at every stage, and where it got worse")
+    s = sub.add_parser("stages", parents=[run_args], help="timing, skew, DRC and antenna at every stage, and where they got worse")
     s.add_argument("--threshold", type=float, default=trend.DEFAULT_THRESHOLD,
-                   help="percent growth in TNS or minimum period that gets flagged (default: %(default)s)")
+                   help="percent growth in TNS, minimum period or clock skew that gets flagged (default: %(default)s)")
     c = sub.add_parser("catalog", help="list known message ids with categories and likely fixes")
     g = c.add_mutually_exclusive_group()
     g.add_argument("--markdown", action="store_true")
@@ -43,7 +43,7 @@ def main(argv=None) -> int:
         return 2
     run = ingest(a.platform, a.design, a.tag, logs, reports)
     if a.cmd == "stages":
-        print(f"{a.platform}/{a.design}/{a.tag}: slack in the platform's time unit")
+        print(f"{a.platform}/{a.design}/{a.tag}: slack and skew in the platform's time unit")
         for line in trend.table_lines(trend.stage_rows(run, a.threshold)):
             print(line)
         return 0

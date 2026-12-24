@@ -1,4 +1,4 @@
-"""Stage-by-stage timing: what each measured stage looks like and where it got worse.
+"""Stage-by-stage timing, clock skew, DRC and antenna counts, and where they got worse.
 
 This is a report, not a verdict: diagnosis.first_failure still decides whether a
 run failed. A flag compares a stage with the previous stage that measured the
@@ -25,6 +25,9 @@ class Row:
     hold_tns: float | None
     min_period: float | None  # 1/fmax, in seconds; only ever compared as a ratio
     errors: int
+    skew: float | None  # setup clock skew, platform time unit
+    drc: float | None  # routing DRC violations left after detailed routing
+    antenna: float | None  # nets with antenna violations
     flags: tuple[str, ...]
 
 
@@ -47,7 +50,7 @@ def _worse_tns(name, value, prev, threshold):
 
 
 def stage_rows(run: Run, threshold: float = DEFAULT_THRESHOLD) -> list[Row]:
-    """Stages that measured timing or logged an error, in flow order."""
+    """Stages that measured something in the table or logged an error, in flow order."""
     rows = []
     last: dict[str, float] = {}
     for st in run.stages:
@@ -55,7 +58,10 @@ def stage_rows(run: Run, threshold: float = DEFAULT_THRESHOLD) -> list[Row]:
         fmax = run.metric(st.id, "timing__fmax")
         period = 1 / fmax if fmax and fmax > 0 else None
         errors = sum(f.stage == st.id and f.severity == Severity.ERROR for f in run.findings)
-        if all(x is None for x in v.values()) and not errors:
+        skew = run.metric(st.id, "clock__skew__setup")
+        drc = run.metric(st.id, "route__drc_errors")
+        antenna = run.metric(st.id, "antenna__violating__nets")
+        if all(x is None for x in (*v.values(), skew, drc, antenna)) and not errors:
             continue
         flags = [
             _worse_slack("setup", v["setup__ws"], last.get("setup__ws")),
@@ -67,22 +73,39 @@ def stage_rows(run: Run, threshold: float = DEFAULT_THRESHOLD) -> list[Row]:
             up = (period / last["period"] - 1) * 100
             if up > threshold:
                 flags.append(f"min period up {up:.1f}%")
+        if skew is not None and "skew" in last:
+            if last["skew"] == 0:
+                if skew != 0:
+                    flags.append("clock skew appeared")
+            else:
+                up = (abs(skew / last["skew"]) - 1) * 100
+                if up > threshold:
+                    flags.append(f"clock skew up {up:.0f}%")
+        # counts are flagged whenever nonzero, not only when they grow
+        if drc:
+            flags.append(f"{drc:.0f} routing DRC violation(s)")
+        if antenna:
+            flags.append(f"{antenna:.0f} net(s) with antenna violations")
         if errors:
             flags.append(f"{errors} error(s) logged")
         rows.append(Row(st.id, v["setup__ws"], v["setup__tns"], v["hold__ws"], v["hold__tns"],
-                        period, errors, tuple(f for f in flags if f)))
+                        period, errors, skew, drc, antenna, tuple(f for f in flags if f)))
         last.update({k: x for k, x in v.items() if x is not None})
         if period is not None:
             last["period"] = period
+        if skew is not None:
+            last["skew"] = skew
     return rows
 
 
 def table_lines(rows: list[Row]) -> list[str]:
     if not rows:
-        return ["no stage measured timing or logged an error"]
-    head = ("stage", "setup WS", "setup TNS", "hold WS", "hold TNS")
-    cells = [(r.stage, *("-" if x is None else f"{x:.4g}"
-                         for x in (r.setup_ws, r.setup_tns, r.hold_ws, r.hold_tns))) for r in rows]
+        return ["no stage measured anything or logged an error"]
+    head = ("stage", "setup WS", "setup TNS", "hold WS", "hold TNS", "skew", "DRC", "antenna")
+    cells = [(r.stage,
+              *("-" if x is None else f"{x:.4g}"
+                for x in (r.setup_ws, r.setup_tns, r.hold_ws, r.hold_tns, r.skew)),
+              *("-" if x is None else f"{x:.0f}" for x in (r.drc, r.antenna))) for r in rows]
     widths = [max(len(c[i]) for c in [head, *cells]) for i in range(len(head))]
 
     def line(c, tail):
