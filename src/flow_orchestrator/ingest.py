@@ -5,20 +5,23 @@ tool follows whatever stages this ORFS version actually ran. Findings come from
 the tool message ids in the logs; numbers come from the per-stage metrics JSON
 that ORFS already writes, not from scraping report text. A few INFO and report lines
 are also read as observations, which only the cause-versus-symptom rules use.
+Stage metrics still come from the JSON; report text supplies setup path detail only.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
-from .model import PHASES, Finding, Measurement, Observation, Run, Severity, Stage
+from .model import (PHASES, Finding, Measurement, Observation, PathCell, PathDetail, Run, SetupPath,
+                    Severity, Stage)
 
 _STAGE_RE = re.compile(r"^(\d+)(?:_(\d+))?_(.+)$")
 _MSG_RE = re.compile(r"^\[(ERROR|WARNING)\s+([A-Z]+-\d+)\]\s*(.*)$")
-_YOSYS_RE = re.compile(r"^(?:(?P<loc>\S+?:\d[\d.\-]*):\s+)?ERROR:\s*(?P<text>\S.*?)\s*$")
-_TCL_RE = re.compile(r"^Error: (?P<text>[^\s,]+, \d+ \S.*?)\s*$")
+_YOSYS_RE = re.compile(r"^(?:(?P<loc>\S+?:\d[\d.\-]*):\s+)?ERROR:\s*(?P<text>\S.*)$")
+_TCL_RE = re.compile(r"^Error: (?P<text>[^\s,]+, \d+ \S.*)$")
 _ID_RE = re.compile(r"\b[A-Z]+-\d+\b")
 _OBS_PATTERNS = (
     ("IFP-0107", re.compile(r"^\[INFO IFP-0107\] Defining die area using utilization: ([\d.]+)%")),
@@ -41,6 +44,31 @@ _OBS_PATTERNS += (
     ("repair_final", re.compile(_ROW.format("final"))),
 )
 _STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155"}
+
+_REPORTS = {
+    "2_1_floorplan": "2_floorplan_final.rpt",
+    "3_3_place_gp": "3_global_place.rpt",
+    "3_4_place_resized": "3_resizer.rpt",
+    "3_5_place_dp": "3_detailed_place.rpt",
+    "4_1_cts": "4_cts_final.rpt",
+    "5_1_grt": "5_global_route.rpt",
+    "6_report": "6_finish.rpt",
+}
+_REPORT_LIMIT = 8 * 1024 * 1024
+_LINE_LIMIT = 4096
+_SECTIONS = {"report_checks -path_delay max": "max", "report_checks -path_delay max reg to reg": "reg_to_reg"}
+_SLACK_RE = re.compile(r"^\s*(-?\d+\.\d\d)\s+slack \((?:MET|VIOLATED)\)\s*$")
+_END_RE = re.compile(r"^(\S+) \((.+)\)$")
+_ROW_RE = re.compile(r"^(?P<nums>(?:-?\d+(?:\.\d+)?\s+)*)(?:(?P<edge>[\^v])\s+)?(?P<desc>\S.*)$")
+_CLOCK_EDGE_RE = re.compile(r"^clock \S+ \((?:rise|fall) edge\)$")
+_PIN_RE = re.compile(r"^(\S+) \((\S+)\)$")
+_NET_RE = re.compile(r"^\S+ \(net\)$")
+_TWO_DECIMALS_RE = re.compile(r"^-?\d+\.\d\d$")
+_ADJUSTMENTS = ("clock reconvergence pessimism", "clock uncertainty", "output external delay",
+                "library setup time", "library recovery time", "clock gating setup time")
+_TOTALS = ("data arrival time", "data required time")
+_NAMED_ROWS = {"clock network delay (ideal)", "clock network delay (propagated)", "clock source latency",
+               "input external delay", *_ADJUSTMENTS, *_TOTALS}
 
 
 def discover_stages(logs_dir: Path) -> list[Stage]:
@@ -76,14 +104,14 @@ def _log_findings(stage: Stage) -> list[Finding]:
                             m.group(3).strip(), stage.log, n)
                 )
                 continue
-            m = _YOSYS_RE.match(line)
+            m = _YOSYS_RE.match(line.rstrip())
             if m:
                 msg = f"{m['loc']}: {m['text']}" if m["loc"] else m["text"]
                 out.append(
                     Finding(stage.id, Severity.ERROR, "YOSYS-ERROR", msg, stage.log, n)
                 )
                 continue
-            m = _TCL_RE.match(line)
+            m = _TCL_RE.match(line.rstrip())
             if m:
                 tcl.append((n, m["text"]))
     errs = {f.code for f in out if f.severity == Severity.ERROR}
@@ -128,6 +156,173 @@ def _json_measurements(stage: Stage) -> list[Measurement]:
     ]
 
 
+def _path_row(line: str) -> tuple | None:
+    """(kind, numbers, name, cell) for a row of a path listing, or None if unfamiliar."""
+    m = _ROW_RE.match(line.strip())
+    if not m:
+        return None
+    nums, desc = m["nums"].split(), m["desc"]
+    cell = None
+    if _NET_RE.match(desc):
+        return ("net", (), desc, None) if not nums else None
+    if _CLOCK_EDGE_RE.match(desc):
+        kind, counts, name = "edge", (2, 3), desc
+    elif desc in _NAMED_ROWS:
+        kind, counts, name = "named", (1,) if desc in _TOTALS else (2,), desc
+    elif m["edge"] and (pin := _PIN_RE.match(desc)):
+        kind, counts, (name, cell) = "pin", (1, 3, 5), pin.groups()
+    else:
+        return None
+    if len(nums) not in counts or not all(_TWO_DECIMALS_RE.match(n) for n in nums[-2:]):
+        return None
+    values = tuple(float(n) for n in nums)
+    if not all(map(math.isfinite, values)):
+        return None
+    return kind, values, name, cell
+
+
+def _instance(pin: str) -> str:
+    return pin.rsplit("/", 1)[0]
+
+
+def _named(rows: list[tuple], label: str) -> float:
+    return sum(nums[0] for kind, nums, name, _ in rows if kind == "named" and name == label)
+
+
+def _is_driver(row: tuple) -> bool:
+    kind, nums, _, cell = row
+    return kind == "pin" and len(nums) == 5 and cell not in ("in", "out")
+
+
+def _merged_cells(drivers: list[tuple]) -> tuple[PathCell, ...]:
+    cells: list[PathCell] = []
+    for _, nums, pin, cell in drivers:
+        inst, fanout, delay = _instance(pin), int(nums[0]), nums[-2]
+        if cells and cells[-1].instance == inst:
+            delay += cells.pop().delay
+        cells.append(PathCell(inst, cell, delay, fanout))
+    return tuple(cells)
+
+
+def _path_detail(lines: list[str], startpoint: str, start_desc: str, slack: float) -> PathDetail | None:
+    rows = []
+    for line in lines:
+        if not line.strip("- "):
+            continue
+        row = _path_row(line)
+        if row is None:
+            return None
+        rows.append(row)
+    totals = [next((i for i, r in enumerate(rows) if r[2] == label), None) for label in _TOTALS]
+    a, r = totals
+    if a is None or r is None or r < a:
+        return None
+    launch, capture = rows[:a], rows[a + 1:r]
+    launch_edge = next((row[1][-1] for row in launch if row[0] == "edge"), None)
+    capture_edge = next((row[1][-1] for row in capture if row[0] == "edge"), None)
+    if launch_edge is None or capture_edge is None:
+        return None
+
+    input_port = start_desc.startswith("input port")
+    start = next((i for i, (kind, _, pin, cell) in enumerate(launch)
+                  if kind == "pin" and (pin == startpoint and cell == "in" if input_port
+                                        else _instance(pin) == startpoint)), None)
+    if start is None:
+        return None
+    drivers = [row for row in launch[start + 1:] if _is_driver(row)]
+    port_delay = 0.0
+    if input_port:
+        # With -reference_pin the clock arrives through expanded clock-tree rows, not a named delay row.
+        at = next((i for i, row in enumerate(launch) if row[2] == "input external delay"), start)
+        before = next((row[1][-1] for row in reversed(launch[:at]) if row[1]), None)
+        if before is None:
+            return None
+        launch_clock = before - launch_edge
+        clk_to_output = 0.0
+        if len(launch[start][1]) > 1:
+            port_delay = launch[start][1][-2]
+    else:
+        launch_clock = launch[start][1][-1] - launch_edge
+        own = [row for row in drivers if _instance(row[2]) == startpoint]
+        if not own:
+            return None
+        clk_to_output = sum(row[1][-2] for row in own)
+        drivers = [row for row in drivers if _instance(row[2]) != startpoint]
+
+    first = next((i for i, row in enumerate(capture) if row[2] in _ADJUSTMENTS), len(capture))
+    if first < next(i for i, row in enumerate(capture) if row[0] == "edge"):
+        return None
+    capture_clock = next(row[1][-1] for row in reversed(capture[:first]) if row[1]) - capture_edge
+    arrival, required = rows[a][1][0], rows[r][1][0]
+    if abs(required - arrival - slack) > 0.015:
+        return None
+    return PathDetail(
+        launch_edge, launch_clock, _named(launch, "input external delay"), port_delay, clk_to_output, arrival,
+        capture_edge, capture_clock, required,
+        tuple((row[2], row[1][0]) for row in capture if row[2] in _ADJUSTMENTS),
+        _merged_cells(drivers))
+
+
+def _path_block(stage: str, section: str, source: Path, lineno: int, block: list[str]) -> SetupPath | None:
+    def find(prefix):
+        return next((i for i, x in enumerate(block) if x.startswith(prefix)), None)
+
+    e, g, t = find("Endpoint:"), find("Path Group:"), find("Path Type:")
+    s = next((i for i, x in enumerate(block) if _SLACK_RE.match(x)), None)
+    if None in (e, g, t, s) or not e < g < t < s or block[t].split(":", 1)[1].strip() != "max":
+        return None
+
+    def end(lines):
+        return _END_RE.match(" ".join(x.strip() for x in lines).split(":", 1)[1].strip())
+
+    start, stop = end(block[:e]), end(block[e:g])
+    if not start or not stop:
+        return None
+    slack = float(_SLACK_RE.match(block[s])[1])
+    detail = None
+    if section == "max":
+        rule = next((i for i in range(t + 1, s) if block[i].startswith("---")), None)
+        if rule is not None:
+            detail = _path_detail(block[rule + 1:s], start[1], start[2], slack)
+    return SetupPath(stage, section, block[g].split(":", 1)[1].strip(), start[1], start[2], stop[1], stop[2],
+                     slack, source, lineno, detail)
+
+
+def _parse_report(stage: str, source: Path, text: str) -> list[SetupPath]:
+    lines = [x if len(x) <= _LINE_LIMIT else "?" for x in text.split("\n")]
+    blocks = []  # (section, index of the Startpoint: line, lines)
+    section = block = None
+    for i, line in enumerate(lines):
+        if line.startswith("===="):
+            block = None
+            title = lines[i + 1].rstrip() if i + 2 < len(lines) and lines[i + 2].startswith("----") else ""
+            section = next((v for k, v in _SECTIONS.items() if title.endswith(k)), None)
+        elif section and line.startswith("Startpoint:"):
+            block = [line]
+            blocks.append((section, i, block))
+        elif block is not None:
+            block.append(line)
+    paths = (_path_block(stage, sec, source, i + 1, b) for sec, i, b in blocks)
+    return [p for p in paths if p is not None]
+
+
+def _report_paths(run: Run) -> list[SetupPath]:
+    paths = []
+    for st in run.stages:
+        if st.id not in _REPORTS:
+            continue
+        report = run.reports_dir / _REPORTS[st.id]
+        try:
+            if not report.is_file():
+                continue
+            with open(report, "rb") as f:
+                text = f.read(_REPORT_LIMIT).decode(errors="replace")
+        except OSError:
+            continue
+        paths += _parse_report(st.id, report, text)
+    return paths
+
+
 def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path, Path]:
     return (flow_dir / "logs" / platform / design / tag,
             flow_dir / "reports" / platform / design / tag)
@@ -140,4 +335,5 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
         run.findings += _log_findings(st)
         run.measurements += _json_measurements(st)
         run.observations += _log_observations(st)
+    run.paths = _report_paths(run)
     return run

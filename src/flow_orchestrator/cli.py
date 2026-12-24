@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import catalog, causes, designfiles, fixes, trend, verify
+from . import catalog, causes, designfiles, fixes, timing, trend, verify
 from .diagnosis import first_failure
 from .ingest import ingest, run_dirs
 from .model import Run, Severity
@@ -228,6 +228,8 @@ def main(argv=None) -> int:
             seen.add(f.code)
             for line in catalog.hint_lines(e):
                 print(f"      {line}")
+    for line in timing.explain_lines(run, dx):
+        print(line)
     for link in causes.find_links(run, dx):
         for line in causes.link_lines(link):
             print(line)
