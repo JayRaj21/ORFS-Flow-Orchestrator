@@ -1,5 +1,9 @@
 import json
+from pathlib import Path
 
+import pytest
+
+from flow_orchestrator import catalog
 from flow_orchestrator.diagnosis import first_failure
 from flow_orchestrator.ingest import ingest
 
@@ -133,3 +137,140 @@ def test_cli_exits_1_on_yosys_crash(tmp_path, capsys):
 def test_cli_exits_0_on_lookalikes(tmp_path, capsys):
     rc, _ = _cli(tmp_path, _LOOKALIKES, capsys)
     assert rc == 0
+
+
+STAGES = ("2_1_floorplan", "3_3_place_gp", "3_4_place_resized", "3_5_place_dp", "4_1_cts", "5_1_grt", "6_report")
+# (setup worst slack, fmax) per STAGES, values copied from sky130hd runs' metrics JSON; these are not fixtures
+SKY = {
+    "aes_base": ((-6.15425, 102519000.0), (-0.735296, 230665000.0), (-0.735296, 230665000.0),
+                 (-0.724004, 231267000.0), (-0.0889284, 271081000.0), (-0.286215, 257320000.0),
+                 (-0.169046, 265319000.0)),
+    "ibex_base": ((-19.758, 33604500.0), (0.210099, 102250000.0), (0.210099, 102250000.0),
+                  (0.194986, 101989000.0), (-0.0111662, 99888500.0), (-0.252665, 97535600.0),
+                  (-0.0527844, 99474900.0)),
+    "gcd_base": ((-1.15407, 443642000.0), (-1.49855, 384831000.0), (-1.49855, 384831000.0),
+                 (-1.53442, 379591000.0), (-1.56676, 374986000.0), (-1.84525, 339529000.0),
+                 (-1.79576, 345333000.0)),
+    "ibex_tight_clock": ((-24.758, 33604500.0), (-4.531, 104921000.0), (-4.531, 104921000.0),
+                         (-4.47341, 105559000.0), (-3.8756, 112668000.0), (-4.1096, 109774000.0),
+                         (-3.92919, 111992000.0)),
+}
+
+
+def _series(tmp_path, series, logs=None):
+    files = {}
+    for stage, (ws, fmax) in zip(STAGES, series):
+        files[f"{stage}.json"] = {"x__timing__setup__ws": ws}
+        if fmax is not None:
+            files[f"{stage}.json"]["x__timing__fmax"] = fmax
+    files.update(logs or {})
+    return _mk(tmp_path, files)
+
+
+@pytest.mark.parametrize("name,stage,onset", [
+    ("aes_base", "5_1_grt", "2_1_floorplan"),
+    ("ibex_base", "5_1_grt", "4_1_cts"),
+    ("gcd_base", "2_1_floorplan", "2_1_floorplan"),
+    ("ibex_tight_clock", "2_1_floorplan", "2_1_floorplan"),
+])
+def test_sky130hd_series(tmp_path, name, stage, onset):
+    dx = first_failure(_series(tmp_path, SKY[name]))
+    assert (dx.first_failure, dx.onset) == (stage, onset)
+    if stage != onset:
+        assert f"already negative from {onset}" in dx.reason
+
+
+def test_rule_does_not_depend_on_slack_unit(tmp_path):
+    series = [(ws * 1000, fmax) for ws, fmax in SKY["aes_base"]]
+    assert first_failure(_series(tmp_path, series)).first_failure == "5_1_grt"
+
+
+@pytest.mark.parametrize("series", [
+    ((-0.1, 100.0), (-0.199, 90.0), (-0.199, 90.0)),
+    ((-0.1, 100.0), (-0.3, 99.5), (-0.3, 99.5)),
+    ((-0.1, 100.0), (-0.3, None), (-0.3, 90.0)),
+    ((-0.1, None), (-0.3, 90.0), (-0.3, 90.0)),
+    ((-0.1, 100.0), (-0.3, 0.0), (-0.3, 90.0)),
+    ((-0.1, 100.0), (-0.3, 90.0), (-0.05, 100.0)),
+], ids=["ratio-under-2", "period-under-1-percent", "no-fmax", "no-previous-fmax", "zero-fmax", "recovers"])
+def test_onset_is_kept(tmp_path, series):
+    dx = first_failure(_series(tmp_path, series))
+    assert dx.first_failure == dx.onset == "2_1_floorplan"
+
+
+def test_larger_drop_wins(tmp_path):
+    dx = first_failure(_series(tmp_path, ((-0.1, 100.0), (-0.2, 90.0), (-0.5, 80.0))))
+    assert dx.first_failure == "3_4_place_resized"
+    assert dx.reason.endswith("to 3_4_place_resized (-0.500), the final measured stage; "
+                              "it was already negative from 2_1_floorplan (-0.100)")
+
+
+@pytest.mark.parametrize("series,stage", [
+    (((-0.1, 100.0), (-0.3, 90.0), (-0.3, 90.0), (-0.05, 100.0)), "2_1_floorplan"),
+    (((-0.1, 100.0), (-0.3, 90.0), (-0.05, 100.0), (-0.2, 91.0)), "3_5_place_dp"),
+    (((-0.1, 100.0), (-1.0, 80.0), (-0.2, 95.0), (-0.4, 85.0)), "3_3_place_gp"),
+    (((-1.0, 100.0), (-4.0, 80.0), (-2.0, 90.0), (-5.0, 70.0)), "3_3_place_gp"),
+    (((-0.25, 100.0), (-0.5, 90.0)), "3_3_place_gp"),
+    (((-0.1, 100.0), (-0.3, 98.5)), "3_3_place_gp"),
+    (((-0.25, 100.0), (-0.5, 90.0), (-0.25, 100.0)), "2_1_floorplan"),
+], ids=["recovers-two-stages-later", "earlier-step-recovered", "larger-drop-first", "tie-takes-earliest",
+        "exactly-doubled", "period-between-1-and-2-percent", "back-to-pre-step-value"])
+def test_step_selection(tmp_path, series, stage):
+    assert first_failure(_series(tmp_path, series)).first_failure == stage
+
+
+_RSZ = "[WARNING RSZ-0062] Unable to repair all setup violations.\n"
+
+
+@pytest.mark.parametrize("logged,where", [
+    ((), "3_3_place_gp or 2_1_floorplan"),
+    (("2_1_floorplan",), "3_3_place_gp"),
+    (("3_3_place_gp",), None),
+], ids=["neither", "onset-only", "reported-stage"])
+def test_cli_no_known_message_line(tmp_path, capsys, logged, where):
+    d = tmp_path / "logs" / "p" / "d" / "t"
+    d.mkdir(parents=True)
+    for stage, ws, fmax in (("2_1_floorplan", -0.1, 100.0), ("3_3_place_gp", -0.5, 80.0)):
+        (d / f"{stage}.json").write_text(json.dumps({"x__timing__setup__ws": ws, "x__timing__fmax": fmax}))
+    for stage in logged:
+        (d / f"{stage}.log").write_text(_RSZ)
+    cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d", "--tag", "t"])
+    lines = [line for line in capsys.readouterr().out.splitlines() if "no known timing-related" in line]
+    assert lines == ([] if where is None else [f"  no known timing-related message was logged at {where}"])
+
+
+def test_error_wins_over_material_worsening(tmp_path):
+    run = _series(tmp_path, SKY["aes_base"], {"3_3_place_gp.log": "[ERROR DRT-0001] boom\n"})
+    dx = first_failure(run)
+    assert dx.first_failure == "3_3_place_gp"
+    assert dx.onset is None
+
+
+def test_notice_only_onset_says_no_known_message(tmp_path, capsys):
+    d = tmp_path / "logs" / "p" / "d" / "t"
+    d.mkdir(parents=True)
+    (d / "2_1_floorplan.log").write_text("[WARNING ORD-0012] hier\n")
+    (d / "2_1_floorplan.json").write_text(json.dumps({"floorplan__timing__setup__ws": -0.5}))
+    rc = cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d", "--tag", "t"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "  no known timing-related message was logged at 2_1_floorplan" in out.splitlines()
+    assert "[WARNING" not in out
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_fixture_without_timing_message_says_so(capsys):
+    cli.main(["diagnose", "--flow-dir", str(FIXTURES / "nangate45_aes_base"),
+              "--platform", "nangate45", "--design", "aes"])
+    assert "  no known timing-related message was logged at 5_1_grt" in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize("fx", sorted(p.parent for p in FIXTURES.glob("*/MANIFEST.json")), ids=lambda p: p.name)
+def test_timing_evidence_is_timing_only(fx):
+    m = json.loads((fx / "MANIFEST.json").read_text())
+    p, d, t = m["platform"], m["design"], m["tag"]
+    dx = first_failure(ingest(p, d, t, fx / "logs" / p / d / t, fx / "reports" / p / d / t))
+    if dx.onset is not None:
+        assert all(catalog.lookup(f.code, f.severity).category == "timing" for f in dx.evidence)

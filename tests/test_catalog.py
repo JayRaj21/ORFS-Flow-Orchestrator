@@ -175,13 +175,9 @@ def test_same_id_twice_prints_one_hint(tmp_path, capsys):
 
 
 def test_severity_mismatch_prints_no_hint(tmp_path, capsys):
-    files = {
-        "4_1_cts.log": "[WARNING DPL-0038] w\n",
-        "4_1_cts.json": {"cts__timing__setup__ws": -0.2},
-    }
-    rc, out = _cli(tmp_path, files, capsys)
+    rc, out = _cli(tmp_path, {"4_1_cts.log": "[ERROR RSZ-0062] w\n"}, capsys)
     assert rc == 1
-    assert "[WARNING DPL-0038]" in out
+    assert "[ERROR RSZ-0062]" in out
     assert "meaning:" not in out
 
 

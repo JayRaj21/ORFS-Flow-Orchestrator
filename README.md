@@ -53,14 +53,17 @@ flow-orch catalog [--markdown | --compact]
 - It prints the first failing stage and up to five log lines that show it, with a hint once per known id.
 - For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block quoting earlier log lines (file:line, whitespace collapsed).
 - Exit code: 0 = no failure found, 1 = failure found, 2 = no logs found at that path.
-- It may add a `REPAIR GAVE UP AT` block quoting what `repair_timing` logged before RSZ-0062.
+- A timing failure lists only messages catalogued as timing. When the reported stage has none, it says `no known timing-related message was logged at <stage>`; if the stage where slack turned negative is a different one and has none either, both are named (`at <stage> or <onset>`).
+- It may add a `REPAIR GAVE UP AT` block quoting what `repair_timing` logged before RSZ-0062. It can appear twice: for the reported stage and for the stage where slack turned negative.
 - `stages` prints setup and hold slack and TNS, setup clock skew, routing DRC violations and antenna-violating nets at each stage that records them. It flags slack turning negative; negative TNS, minimum clock period or clock skew growing by more than `--threshold` percent (skew is compared by size, ignoring sign); nonzero skew after a previous value of exactly zero ("appeared"); and any DRC or antenna violation. It is a report and gives no verdict, so it exits 0 (2 if there are no logs).
 - `catalog` lists every known id with its sources, `--markdown` prints the full table and `--compact` prints the table below.
 
 ## How it decides
 
 - Logged errors win, and the earliest stage with an error is reported.
-- With no errors only the final stage's setup slack matters. If it is negative, the stage where slack turned negative and stayed negative is reported; early negative slack that recovers is ignored.
+- With no errors only the final stage's setup slack matters. Early negative slack that recovers is ignored.
+- If it is negative, a later stage is reported when the violation at least doubled in that one stage, the minimum clock period went up by at least 1%, and every later stage, including the final one, stayed worse than the value before that step. If several steps qualify, the largest drop in slack wins. Otherwise the stage where slack turned negative and stayed negative is reported.
+- When a later stage is reported, the reason still names the stage where slack turned negative.
 - An earlier stage is named only from numbers that earlier logs print, and only if every required line is found.
 - It never reads make variables.
 

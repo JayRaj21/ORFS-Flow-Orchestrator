@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from flow_orchestrator import causes, cli
-from flow_orchestrator.diagnosis import first_failure
+from flow_orchestrator.diagnosis import Diagnosis, first_failure
 from flow_orchestrator.ingest import ingest
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -247,6 +247,11 @@ def test_warning_severity_in_timing_onset_stage_gives_no_link(tmp_path, capsys, 
     assert "FIRST FAILURE: 4_1_cts " in out
     assert "setup worst slack is negative" in out
     assert MARK not in out
+    logs = tmp_path / "logs" / "p" / "d" / "t"
+    run = ingest("p", "d", "t", logs, tmp_path / "reports")
+    warnings = [f for f in run.findings if f.stage == "4_1_cts"]
+    assert warnings
+    assert causes.find_links(run, Diagnosis("4_1_cts", "", warnings, "4_1_cts")) == []
 
 
 def test_dpl_utilization_line_after_the_error_gives_no_link(tmp_path, capsys):
