@@ -712,3 +712,49 @@ and no container was left.
 3. Designs with `BLOCKS` are untested, and so are SELinux and rootless Docker.
 4. A reference spelled through a symlinked path is reported as not mounted.
 5. The design nickname limit in the first `fix` entry is resolved only with `--design-config`.
+
+## 2026-12-24 — Explaining why setup timing misses
+
+**Decision.** For a setup timing failure `diagnose` now also prints how large the miss is, the worst path, where its
+time goes, how widespread the violations are and whether the flow improved them. Which stage is blamed, the findings
+and the exit codes are unchanged. Only the run's own metrics and reports are read, and no advice is given. Stage
+numbers still come from the JSON metrics; report text supplies path detail only, and only `ingest.py` knows the report
+names.
+
+**Cross-check.** A path is shown only if its slack is within 0.006 of the stage's `timing__setup__ws`. Its detail is
+shown only if every row is recognised and required minus arrival matches the slack within 0.015. A real report's
+uncertainty row reads `clock uncertainty` and was parsed correctly in review.
+
+**Real runs** (sky130hd, read only). `diagnose` only gained lines.
+
+| Run | Final miss / time between edges | Path |
+| --- | --- | --- |
+| riscv32i base | 1.81 / 6.00 (30%) | register to output |
+| gcd base | 1.80 / 1.10 (164%) | register to register |
+| gcd tight clock | 2.11 / 0.60 (352%) | register to output |
+| aes base | 0.17 / 3.60 (5%) | register to register |
+| ibex tight clock | 3.93 / 5.00 (79%) | register to output |
+
+**Limits.**
+
+1. nangate45 reports have only two decimals, so small misses and cell delays are coarse.
+2. Only one path per group is in the report, and the total endpoint count is not parsed, so no share of failing
+   endpoints is given.
+3. Counting "buf" in a cell type name is a naming heuristic.
+
+## 2026-12-24 — riscv32i as the user's own design
+
+**Setup.** riscv32i on sky130hd, given to `flow-orch fix` with `--design-config`. As shipped it fails setup timing from
+floorplan. With utilization forced to 95 it stopped at `3_1_place_gp_skip_io` with FLW-0024. Both matched expectations
+written from the raw logs before the tool was run.
+
+**Result.** The proposed change was 95 -> 50 (25 files checked). The re-run finished with make status 0 in 340 s. The
+verdict was that the original failure is gone, but setup timing still fails at `2_1_floorplan`.
+
+| | Final setup slack | Final setup TNS | Violating endpoints |
+| --- | --- | --- | --- |
+| As shipped | -1.810 | -166.401 | 480 |
+| After the fix | -1.786 | -176.892 | 512 |
+
+Routed DRC and antenna violations were 0. This is not a timing improvement: the fix targets utilization only.
+

@@ -58,6 +58,44 @@ class Observation:
     line: int
 
 
+@dataclass(frozen=True)
+class PathCell:
+    instance: str
+    cell: str
+    delay: float
+    fanout: int
+
+
+@dataclass(frozen=True)
+class PathDetail:
+    launch_edge: float
+    launch_clock: float  # clock arrival at the startpoint, after the launch edge
+    input_delay: float
+    input_port_delay: float  # the port row's own delay, e.g. from set_driving_cell
+    clk_to_output: float
+    arrival: float
+    capture_edge: float
+    capture_clock: float
+    required: float
+    adjustments: tuple[tuple[str, float], ...]
+    cells: tuple[PathCell, ...]
+
+
+@dataclass(frozen=True)
+class SetupPath:
+    stage: str  # Stage.id
+    section: str  # "max" or "reg_to_reg"
+    group: str
+    startpoint: str
+    start_desc: str
+    endpoint: str
+    end_desc: str
+    slack: float
+    source: Path
+    line: int  # the Startpoint: line
+    detail: PathDetail | None
+
+
 @dataclass
 class Run:
     platform: str
@@ -69,6 +107,7 @@ class Run:
     findings: list[Finding] = field(default_factory=list)
     measurements: list[Measurement] = field(default_factory=list)
     observations: list[Observation] = field(default_factory=list)
+    paths: list[SetupPath] = field(default_factory=list)
 
     def metric(self, stage_id: str, suffix: str) -> float | None:
         for m in self.measurements:

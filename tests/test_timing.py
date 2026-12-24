@@ -1,0 +1,430 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from flow_orchestrator import cli, ingest as ingest_mod, timing
+from flow_orchestrator.diagnosis import first_failure
+from flow_orchestrator.ingest import ingest
+
+FIXTURES = Path(__file__).parent / "fixtures"
+CASES = sorted(p.parent for p in FIXTURES.glob("*/MANIFEST.json")
+               if not p.parent.name.endswith((".tmp", ".old")))
+WORST = "WORST SETUP PATH AT"
+START = "FAILS FROM THE START"
+WITH_PATH = {"nangate45_gcd_base", "nangate45_aes_base", "asap7_gcd_base", "nangate45_ibex_tight_clock"}
+FROM_START = {"asap7_gcd_base", "nangate45_ibex_tight_clock"}
+
+ASAP7 = """\
+FAILS FROM THE START: setup slack is negative at all 7 stages that measured it
+  setup WS: -131.470 at 2_1_floorplan, -81.247 at 6_report (best: -70.364 at 4_1_cts)
+  setup TNS: -2010.490 at 2_1_floorplan, -1402.570 at 6_report
+  violating endpoints: 18 at 3_4_place_resized, 24 at 6_report
+  setup TNS divided by violating endpoint count at 6_report: -58.440 (worst slack -81.247)
+WORST SETUP PATH AT 6_report (6_finish.rpt:83): register to register, misses by 81.25, 26% of the 310.00 between its clock edges
+  from dpath.a_reg.out[7]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  to dpath.a_reg.out[11]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  arrival 432.71 = clock to startpoint 39.27 + clock-to-output 42.22 + 351.22 through 17 cells and their wires
+  required 351.47 = clock edge 310.00 + clock network 36.07 + clock reconvergence pessimism 2.86 + library setup time 2.54
+  largest cell delays: _629_ (HAxp5_ASAP7_75t_R) 32.78, fanout 2; _640_ (HAxp5_ASAP7_75t_R) 30.86, fanout 2; _379_ (OA211x2_ASAP7_75t_R) 25.98, fanout 3
+  2 of the 17 cells have "buf" in their type name; together 43.15
+WORST SETUP PATH AT 2_1_floorplan (2_floorplan_final.rpt:62): register to register, misses by 131.47, 42% of the 310.00 between its clock edges
+  from dpath.b_reg.out[8]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  to dpath.a_reg.out[11]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  arrival 432.49 = clock to startpoint 0.00 + clock-to-output 40.83 + 391.66 through 16 cells and their wires
+  required 301.03 = clock edge 310.00 + clock network 0.00 - library setup time 8.97
+  largest cell delays: _628_ (HAxp5_ASAP7_75t_R) 69.05, fanout 7; _640_ (HAxp5_ASAP7_75t_R) 53.11, fanout 5; _371_ (OR2x2_ASAP7_75t_R) 30.17, fanout 4
+  1 of the 16 cells have "buf" in their type name; together 21.80
+""".splitlines()
+
+KEY_LINES = {
+    "nangate45_gcd_base": [
+        "register to output, misses by 0.03, 7% of the 0.46 between its clock edges",
+        "through 10 cells and their wires",
+        "- output external delay 0.09 (20% of 0.46)",
+        '  2 of the 10 cells have "buf" in their type name; together 0.05',
+        "  worst register-to-register path: slack 0.01",
+        "  (inferred) Without the 0.09 I/O delay this path would meet timing by 0.06",
+    ],
+    "nangate45_aes_base": [
+        "register to register, misses by 0.02, 2% of the 0.82 between its clock edges",
+        "through 13 cells and their wires",
+    ],
+    "nangate45_ibex_tight_clock": [
+        "register to register, misses by 0.89, 74% of the 1.20 between its clock edges",
+        "  violating endpoints: 1885 at 3_4_place_resized, 1886 at 6_report",
+        "  worst slack in other path groups: asynchronous 0.55, gated clock 0.26",
+    ],
+}
+
+
+def _diagnose(fx, capsys):
+    m = json.loads((fx / "MANIFEST.json").read_text())
+    rc = cli.main(["diagnose", "--flow-dir", str(fx), "--platform", m["platform"],
+                   "--design", m["design"], "--tag", m["tag"]])
+    return rc, capsys.readouterr().out.splitlines()
+
+
+def _explained(fx):
+    m = json.loads((fx / "MANIFEST.json").read_text())
+    p, d, t = m["platform"], m["design"], m["tag"]
+    run = ingest(p, d, t, fx / "logs" / p / d / t, fx / "reports" / p / d / t)
+    return timing.explain_lines(run, first_failure(run))
+
+
+def test_golden_block():
+    assert _explained(FIXTURES / "asap7_gcd_base") == ASAP7
+
+
+@pytest.mark.parametrize("name", sorted(KEY_LINES))
+def test_key_lines(name):
+    out = "\n".join(_explained(FIXTURES / name))
+    for text in KEY_LINES[name]:
+        assert text in out
+
+
+@pytest.mark.parametrize("fx", CASES, ids=lambda p: p.name)
+def test_only_adds_lines_to_timing_failures(fx, capsys, monkeypatch):
+    added = _explained(fx)
+    assert any(x.startswith(WORST) for x in added) == (fx.name in WITH_PATH)
+    assert any(x.startswith(START) for x in added) == (fx.name in FROM_START)
+    rc, new = _diagnose(fx, capsys)
+    monkeypatch.setattr(timing, "explain_lines", lambda run, dx: [])
+    old_rc, old = _diagnose(fx, capsys)
+    assert rc == old_rc
+    assert not any(x.startswith((WORST, START)) for x in old)
+    at = next((i for i, (a, b) in enumerate(zip(new, old)) if a != b), len(old))
+    assert new == old[:at] + added + old[at:]
+
+
+def _report(startpoint="Startpoint: a (rising edge-triggered flip-flop clocked by clk)",
+            endpoint="Endpoint: b (rising edge-triggered flip-flop clocked by clk)",
+            group="clk", rows=None, slack="-0.50", title="max"):
+    rows = rows or """\
+                  0.00    0.00    0.00   clock clk (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                  0.00    0.00    0.00 ^ a/CLK (dff)
+     1    0.00    0.05    0.30    0.30 ^ a/Q (dff)
+                                         n1 (net)
+                  0.05    0.00    0.30 ^ u1/A (buf_1)
+     2    0.00    0.05    1.10    1.40 ^ u1/X (buf_1)
+                                         n2 (net)
+                  0.05    0.00    1.40 ^ b/D (dff)
+                                  1.40   data arrival time
+
+                  0.00    1.00    1.00   clock clk (rise edge)
+                          0.00    1.00   clock network delay (ideal)
+                          0.00    1.00   clock reconvergence pessimism
+                                  1.00 ^ b/CLK (dff)
+                         -0.10    0.90   library setup time
+                                  0.90   data required time
+"""
+    return f"""\
+==========================================================================
+finish report_checks -path_delay {title}
+--------------------------------------------------------------------------
+{startpoint}
+{endpoint}
+Path Group: {group}
+Path Type: max
+
+Fanout     Cap    Slew   Delay    Time   Description
+-----------------------------------------------------------------------------
+{rows}-----------------------------------------------------------------------------
+                                  0.90   data required time
+                                 -1.40   data arrival time
+-----------------------------------------------------------------------------
+                                 {slack}   slack (VIOLATED)
+
+"""
+
+
+def _run(tmp_path, report, ws=-0.5):
+    logs, reports = tmp_path / "logs", tmp_path / "reports"
+    logs.mkdir()
+    reports.mkdir()
+    (logs / "6_report.json").write_text(json.dumps({"finish__timing__setup__ws": ws}))
+    if report is not None:
+        (reports / "6_finish.rpt").write_text(report)
+    return ingest("p", "d", "t", logs, reports)
+
+
+def _lines(run):
+    return timing.explain_lines(run, first_failure(run))
+
+
+def test_synthetic_path(tmp_path):
+    assert _lines(_run(tmp_path, _report())) == [
+        "WORST SETUP PATH AT 6_report (6_finish.rpt:4): register to register, misses by 0.50, "
+        "50% of the 1.00 between its clock edges",
+        "  from a (rising edge-triggered flip-flop clocked by clk)",
+        "  to b (rising edge-triggered flip-flop clocked by clk)",
+        "  arrival 1.40 = clock to startpoint 0.00 + clock-to-output 0.30 + 1.10 through 1 cells and their wires",
+        "  required 0.90 = clock edge 1.00 + clock network 0.00 - library setup time 0.10",
+        "  largest cell delays: u1 (buf_1) 1.10, fanout 2",
+        '  1 of the 1 cells have "buf" in their type name; together 1.10',
+    ]
+
+
+def test_missing_report(tmp_path):
+    assert _lines(_run(tmp_path, None)) == []
+
+
+@pytest.mark.parametrize("marker", ["data arrival time", "slack (VIOLATED)"])
+def test_truncated_block_is_dropped(tmp_path, marker):
+    text = _report()
+    assert _lines(_run(tmp_path, text[:text.index(marker)])) == []
+
+
+@pytest.mark.parametrize("row", [
+    "                          0.00    0.30   time given to startpoint\n",
+    "                          0.0     0.30   clock uncertainty\n",
+])
+def test_unfamiliar_row_leaves_only_the_header(tmp_path, row):
+    text = _report().replace("                                  1.40   data arrival time",
+                             row + "                                  1.40   data arrival time")
+    assert _lines(_run(tmp_path, text)) == [
+        "WORST SETUP PATH AT 6_report (6_finish.rpt:4): register to register, misses by 0.50",
+        "  from a (rising edge-triggered flip-flop clocked by clk)",
+        "  to b (rising edge-triggered flip-flop clocked by clk)",
+    ]
+
+
+def test_slack_not_matching_metric(tmp_path):
+    assert _lines(_run(tmp_path, _report(), ws=-0.6)) == []
+
+
+def test_wrapped_headers(tmp_path):
+    text = _report(startpoint="Startpoint: a\n            (rising edge-triggered flip-flop clocked by clk)",
+                   endpoint="Endpoint: b\n          (rising edge-triggered flip-flop clocked by clk)")
+    [path] = _run(tmp_path, text).paths
+    assert (path.startpoint, path.endpoint) == ("a", "b")
+    assert path.start_desc == path.end_desc == "rising edge-triggered flip-flop clocked by clk"
+    assert path.detail is not None
+
+
+INPUT_ROWS = """\
+                          0.00    0.00   clock clk (rise edge)
+                          0.00    0.00   clock network delay (propagated)
+                          0.20    0.20 ^ input external delay
+     1    0.00    0.00    0.00    0.20 ^ din (in)
+                                         din (net)
+                  0.00    0.00    0.20 ^ u1/A (and2)
+     1    0.00    0.05    1.20    1.40 ^ u1/X (and2)
+                                         n2 (net)
+                  0.05    0.00    1.40 ^ b/D (dff)
+                                  1.40   data arrival time
+
+                          1.00    1.00   clock clk (rise edge)
+                          0.00    1.00   clock network delay (propagated)
+                          0.00    1.00   clock reconvergence pessimism
+                                  1.00 ^ b/CLK (dff)
+                         -0.10    0.90   library setup time
+                                  0.90   data required time
+"""
+
+
+def test_input_to_register(tmp_path):
+    out = _lines(_run(tmp_path, _report(startpoint="Startpoint: din (input port clocked by clk)", rows=INPUT_ROWS)))
+    assert "input to register" in out[0]
+    assert out[3] == ("  arrival 1.40 = clock to startpoint 0.00 + input external delay 0.20 (20% of 1.00)"
+                      " + clock-to-output 0.00 + 1.20 through 1 cells and their wires")
+    assert out[-1] == ("  (inferred) The I/O delay alone does not explain the miss: without the 0.20 "
+                       "this path would still miss by 0.30")
+
+
+def test_half_cycle(tmp_path):
+    rows = """\
+                  0.00    0.50    0.50   clock clk (fall edge)
+                          0.00    0.50   clock network delay (ideal)
+                  0.00    0.00    0.50 v a/CLK (dff)
+     1    0.00    0.05    0.90    1.40 v a/Q (dff)
+                                  1.40   data arrival time
+
+                  0.00    1.00    1.00   clock clk (rise edge)
+                          0.00    1.00   clock network delay (ideal)
+                         -0.10    0.90   library setup time
+                                  0.90   data required time
+"""
+    out = _lines(_run(tmp_path, _report(rows=rows)))
+    assert out[0].endswith("misses by 0.50, 100% of the 0.50 between its clock edges")
+    assert out[3] == ("  arrival 1.40 = clock edge 0.50 + clock to startpoint 0.00 + clock-to-output 0.90"
+                      " + 0.00 through 0 cells and their wires")
+    assert not any("largest" in x or '"buf"' in x for x in out)
+
+
+def test_several_groups_and_reg_to_reg(tmp_path):
+    text = (_report(group="other", slack="-0.20") + _report() + _report(group="other", slack="-0.30")
+            + _report(endpoint="Endpoint: y (output port clocked by clk)", title="max reg to reg", slack="-0.10")
+            + _report(title="min", slack="-9.00") + _report(title="max -unconstrained", slack="-9.00"))
+    out = _lines(_run(tmp_path, text))
+    assert out[-1] == "  worst slack in other path groups: other -0.30"
+    assert not any("register-to-register" in x for x in out)
+
+
+def test_report_over_limit(tmp_path, monkeypatch):
+    text = _report()
+    monkeypatch.setattr(ingest_mod, "_REPORT_LIMIT", len(text) // 2)
+    assert _lines(_run(tmp_path, text)) == []
+
+
+def _default_rows():
+    text = _report()
+    return text.split("-" * 77 + "\n")[1]
+
+
+DIN = "Startpoint: din (input port clocked by clk)"
+
+
+# OpenSTA output for set_input_delay -reference_pin on sky130hd gcd.
+REF_ROWS = """\
+                          0.00    0.00   clock core_clock (rise edge)
+                          0.00    0.00   clock source latency
+     1    0.00    0.00    0.00    0.00 ^ clk (in)
+                  0.00    0.00    0.00 ^ clkbuf_0_clk/A (sky130_fd_sc_hd__clkbuf_8)
+     4    0.02    0.05    0.11    0.11 ^ clkbuf_0_clk/X (sky130_fd_sc_hd__clkbuf_8)
+                  0.05    0.00    0.11 ^ ref/CLK (sky130_fd_sc_hd__dfxtp_4)
+                          0.30    0.41 v input external delay
+     1    0.00    0.00    0.00    0.41 v din (in)
+                  0.00    0.00    0.41 v u1/A (sky130_fd_sc_hd__mux2_4)
+     1    0.00    0.05    0.77    1.18 v u1/X (sky130_fd_sc_hd__mux2_4)
+                  0.05    0.00    1.18 v b/D (sky130_fd_sc_hd__edfxtp_1)
+                                  1.18   data arrival time
+
+                          1.10    1.10   clock core_clock (rise edge)
+                          0.00    1.10   clock source latency
+                                  1.34 ^ b/CLK (sky130_fd_sc_hd__edfxtp_1)
+                          0.00    1.34   clock reconvergence pessimism
+                         -0.24    1.10   library setup time
+                                  1.10   data required time
+"""
+
+
+def test_reference_pin_clock_tree_is_launch_clock(tmp_path):
+    out = _lines(_run(tmp_path, _report(rows=REF_ROWS, slack="-0.08", startpoint=DIN), ws=-0.08))
+    assert out[3] == ("  arrival 1.18 = clock to startpoint 0.11 + input external delay 0.30 (27% of 1.10)"
+                      " + clock-to-output 0.00 + 0.77 through 1 cells and their wires")
+
+
+@pytest.mark.parametrize("kind", ["ideal", "propagated"])
+def test_input_path_clock_delay(tmp_path, kind):
+    rows = INPUT_ROWS.replace("0.00    0.00   clock network delay (propagated)",
+                              f"0.15    0.15   clock network delay ({kind})").replace(
+        "0.20    0.20 ^ input external delay", "0.20    0.35 ^ input external delay").replace(
+        "0.00    0.20 ^ din (in)", "0.00    0.35 ^ din (in)")
+    out = _lines(_run(tmp_path, _report(rows=rows, startpoint=DIN)))
+    assert "clock to startpoint 0.15 + input external delay 0.20" in out[3]
+
+
+def test_input_port_own_delay(tmp_path):
+    rows = INPUT_ROWS.replace("0.00    0.20 ^ din (in)", "0.06    0.26 ^ din (in)")
+    out = _lines(_run(tmp_path, _report(rows=rows, startpoint=DIN)))
+    assert out[3] == ("  arrival 1.40 = clock to startpoint 0.00 + input external delay 0.20 (20% of 1.00)"
+                      " + input port delay 0.06 + clock-to-output 0.00 + 1.14 through 1 cells and their wires")
+
+
+def test_required_minus_arrival_must_match_slack(tmp_path):
+    rows = _default_rows().replace("0.90   data required time", "0.95   data required time")
+    assert len(_lines(_run(tmp_path, _report(rows=rows)))) == 3
+
+
+def test_slack_just_outside_metric_tolerance(tmp_path):
+    assert _lines(_run(tmp_path, _report(), ws=-0.52)) == []
+
+
+def test_min_path_type_is_not_a_setup_path(tmp_path):
+    assert _lines(_run(tmp_path, _report().replace("Path Type: max", "Path Type: min"))) == []
+
+
+def test_port_rows_are_not_cells(tmp_path):
+    rows = _default_rows().replace(
+        "                                  1.40   data arrival time",
+        "     1    0.00    0.00    0.00    1.40 ^ p (in)\n"
+        "     1    0.00    0.00    0.00    1.40 ^ y (out)\n"
+        "                                  1.40   data arrival time")
+    assert "through 1 cells" in _lines(_run(tmp_path, _report(rows=rows)))[3]
+
+
+def test_several_clock_to_output_rows_are_summed(tmp_path):
+    rows = _default_rows().replace(
+        "0.30    0.30 ^ a/Q (dff)\n",
+        "0.30    0.30 ^ a/Q (dff)\n     1    0.00    0.05    0.20    0.50 ^ a/QN (dff)\n")
+    assert "clock-to-output 0.50 + 0.90 through 1 cells" in _lines(_run(tmp_path, _report(rows=rows)))[3]
+
+
+def test_startpoint_without_output_row_has_no_detail(tmp_path):
+    rows = _default_rows().replace("     1    0.00    0.05    0.30    0.30 ^ a/Q (dff)\n", "")
+    assert len(_lines(_run(tmp_path, _report(rows=rows)))) == 3
+
+
+def test_latch_is_a_register(tmp_path):
+    latch = "Startpoint: a (positive level-sensitive latch clocked by clk)"
+    assert "register to register" in _lines(_run(tmp_path, _report(startpoint=latch)))[0]
+
+
+def test_clock_uncertainty(tmp_path):
+    rows = _default_rows().replace("0.00    1.00   clock reconvergence pessimism",
+                                   "-0.05    0.95   clock uncertainty")
+    assert _lines(_run(tmp_path, _report(rows=rows)))[4] == (
+        "  required 0.90 = clock edge 1.00 + clock network 0.00 - clock uncertainty 0.05"
+        " - library setup time 0.10")
+
+
+@pytest.mark.parametrize("delay, inferred", [("0.49", False), ("0.51", False), ("0.48", True), ("0.52", True)])
+def test_io_margin(tmp_path, delay, inferred):
+    rows = INPUT_ROWS.replace("0.20    0.20 ^ input external delay", f"{delay}    {delay} ^ input external delay")
+    out = _lines(_run(tmp_path, _report(rows=rows, startpoint=DIN)))
+    assert any("(inferred)" in x for x in out) == inferred
+
+
+def test_no_time_between_edges_gives_no_share(tmp_path):
+    rows = INPUT_ROWS.replace("1.00    1.00   clock clk (rise edge)", "0.00    0.00   clock clk (rise edge)")
+    out = _lines(_run(tmp_path, _report(rows=rows, startpoint=DIN)))
+    assert "input external delay 0.20 + clock-to-output" in out[3]
+
+
+def test_adjustment_before_capture_edge_drops_detail(tmp_path):
+    rows = _default_rows().replace(
+        "                  0.00    1.00    1.00   clock clk (rise edge)",
+        "                          0.00    0.00   clock reconvergence pessimism\n"
+        "                  0.00    1.00    1.00   clock clk (rise edge)")
+    assert len(_lines(_run(tmp_path, _report(rows=rows)))) == 3
+
+
+@pytest.mark.parametrize("old, new", [
+    ("     2    0.00", f"{'9' * 400}    0.00"),
+    ("^ u1/X", "^" + " " * 200_000 + "u1/X"),
+])
+def test_malformed_row_drops_detail(tmp_path, old, new):
+    assert len(_lines(_run(tmp_path, _report().replace(old, new)))) == 3
+
+
+def test_long_space_runs_in_logs(tmp_path):
+    gap = " " * 200_000
+    (tmp_path / "1_synth.log").write_text(f"Error: a.tcl, 1 x{gap}y  \nERROR: x{gap}y  \n")
+    run = ingest("p", "d", "t", tmp_path, tmp_path)
+    assert [f.message for f in run.findings] == [f"a.tcl, 1 x{gap}y", f"x{gap}y"]
+
+
+def _staged(tmp_path, **stages):
+    for stem, metrics in stages.items():
+        prefix = {"floorplan": "2_1_floorplan", "cts": "4_1_cts", "finish": "6_report"}[stem]
+        (tmp_path / f"{prefix}.json").write_text(
+            json.dumps({f"{stem}__timing__{k}": v for k, v in metrics.items()}))
+    return _lines(ingest("p", "d", "t", tmp_path, tmp_path))
+
+
+COUNT = "drv__setup_violation_count"
+
+
+@pytest.mark.parametrize("first, final, tns, quotient", [
+    ({"setup__tns": -4}, {"setup__tns": -2, COUNT: 4}, True, True),
+    ({}, {"setup__tns": -2, COUNT: 4}, False, True),
+    ({"setup__tns": -4}, {COUNT: 4}, False, False),
+    ({"setup__tns": -4, COUNT: 4}, {"setup__tns": -2}, True, False),
+])
+def test_missing_metrics(tmp_path, first, final, tns, quotient):
+    out = _staged(tmp_path, floorplan={"setup__ws": -1, **first}, finish={"setup__ws": -1, **final})
+    assert any(x.startswith("  setup TNS:") for x in out) == tns
+    assert ("  setup TNS divided by violating endpoint count at 6_report: -0.500 (worst slack -1.000)"
+            in out) == quotient
