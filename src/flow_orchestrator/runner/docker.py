@@ -20,6 +20,11 @@ CLIENT_WAIT = 10
 POLL = 0.2
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 DOCKER_TIMEOUT = 30
+FLOW = f"{ORFS}/flow"
+DESIGNS = f"{FLOW}/designs"
+SYSTEM_DIRS = tuple(Path(p) for p in ("/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/proc", "/sys",
+                                      "/dev", "/run", "/var", "/boot", "/root"))
+_PATH_RE = re.compile(r"/[A-Za-z0-9_./+@-]+")
 
 
 @dataclass(frozen=True)
@@ -27,6 +32,14 @@ class Outcome:
     status: int | None
     seconds: int
     timed_out: bool
+
+
+@dataclass(frozen=True)
+class UserDesign:
+    config: Path
+    home: Path  # mounted over the image's flow/designs
+    mounts: tuple[Path, ...]  # mounted at the same path as on the host
+    make_dir: Path | None
 
 
 def parse_make_vars(args: list[str]) -> dict[str, str]:
@@ -41,18 +54,93 @@ def parse_make_vars(args: list[str]) -> dict[str, str]:
     return out
 
 
+def _check_chars(path: Path) -> None:
+    if not _PATH_RE.fullmatch(str(path)):
+        raise ValueError(f"{str(path)!r}: make and Docker cannot handle spaces, colons and similar "
+                         f"characters in this path; copy or rename it")
+
+
+def _mounted_beneath(path: Path, mountinfo: str) -> Path | None:
+    for line in mountinfo.splitlines():
+        fields = line.split()
+        if len(fields) < 5:
+            continue
+        point = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[4]))
+        if point != path and point.is_relative_to(path):
+            return point
+    return None
+
+
+def _check_mountable(path: Path) -> None:
+    _check_chars(path)
+    if not path.is_dir():
+        raise ValueError(f"{path} is not a directory")
+    if len(path.parts) <= 2 or Path.home().resolve().is_relative_to(path) or path.parent == Path("/home"):
+        raise ValueError(f"{path} is too broad to mount")
+    for used in (Path("/work"), Path(ORFS)):
+        if path.is_relative_to(used) or used.is_relative_to(path):
+            raise ValueError(f"{path} overlaps {used}, which the container uses")
+    if any(path.is_relative_to(d) for d in SYSTEM_DIRS):
+        raise ValueError(f"{path} is in a system directory")
+    try:
+        mountinfo = Path("/proc/self/mountinfo").read_text(errors="replace")
+    except OSError:
+        return
+    beneath = _mounted_beneath(path, mountinfo)
+    if beneath is not None:
+        raise ValueError(f"{path} has another filesystem mounted beneath it at {beneath}")
+
+
+def user_design(config: Path, platform: str, home: Path | None, mount_dirs: list[Path],
+                make_dir: Path | None) -> UserDesign:
+    config = config.parent.resolve() / config.name
+    if config.is_symlink() or not config.is_file():
+        raise ValueError(f"design config {config} is a symlink or not a regular file")
+    _check_chars(config)
+    if home is None:
+        home = config.parent.parent.parent if config.parent.parent.name == platform else config.parent
+        try:
+            _check_mountable(home)
+        except ValueError as e:
+            raise ValueError(f"inferred design home: {e}; set --design-home") from None
+    else:
+        home = home.resolve()
+    dirs = dict.fromkeys([home, config.parent, *(d.resolve() for d in mount_dirs)])
+    for d in dirs:
+        _check_mountable(d)
+    mounts = tuple(d for d in dirs if not any(d != other and d.is_relative_to(other) for other in dirs))
+    if make_dir is not None:
+        make_dir = make_dir.resolve()
+        _check_chars(make_dir)
+        if not make_dir.is_dir() or not any(make_dir.is_relative_to(m) for m in mounts):
+            raise ValueError(f"--make-dir {make_dir} is not a directory inside a mounted directory")
+    return UserDesign(config, home, mounts, make_dir)
+
+
+def mount_pairs(user: UserDesign) -> list[tuple[Path, str]]:
+    return [(user.home, DESIGNS), *((m, str(m)) for m in user.mounts)]
+
+
 def docker_command(workdir: Path, platform: str, design: str, make_vars: dict[str, str],
-                   image: str, uid: int, gid: int, name: str | None = None) -> list[str]:
-    make = ["make", f"DESIGN_CONFIG=./designs/{platform}/{design}/config.mk",
-            *[f"{k}={v}" for k, v in make_vars.items()]]
+                   image: str, uid: int, gid: int, name: str | None = None,
+                   user: UserDesign | None = None) -> list[str]:
+    cwd, mounts = FLOW, []
+    head = ["make", f"DESIGN_CONFIG=./designs/{platform}/{design}/config.mk"]
+    if user is not None:
+        cwd = user.make_dir or FLOW
+        head = ["make", *([f"--file={FLOW}/Makefile"] if user.make_dir else []),
+                f"DESIGN_CONFIG={user.config}", f"FLOW_HOME={FLOW}/", "WORK_HOME=/work"]
+        for source, target in mount_pairs(user):
+            mounts += ["--mount", f"type=bind,source={source},target={target},readonly"]
+    make = [*head, *[f"{k}={v}" for k, v in make_vars.items()]]
     return [
         "docker", "run", "--rm", *(["--name", name] if name else []), "-u", f"{uid}:{gid}",
         "-e", f"FLOW_HOME={ORFS}/flow/", "-e", "WORK_HOME=/work",
         "-e", f"YOSYS_EXE={ORFS}/tools/install/yosys/bin/yosys",
         "-e", f"OPENROAD_EXE={ORFS}/tools/install/OpenROAD/bin/openroad",
         "-e", "KLAYOUT_CMD=/usr/bin/klayout",
-        "-v", f"{workdir}:/work", image,
-        "bash", "-c", f"cd {ORFS}/flow && {shlex.join(make)}",
+        "-v", f"{workdir}:/work", *mounts, image,
+        "bash", "-c", f"cd {shlex.quote(str(cwd))} && {shlex.join(make)}",
     ]
 
 
@@ -65,12 +153,15 @@ def image_id(image: str) -> str | None:
     return r.stdout.strip() or None if r.returncode == 0 else None
 
 
-def check_work_dir(work_dir: Path, protected: list[Path]) -> Path:
+def check_work_dir(work_dir: Path, protected: list[Path], mounted: tuple[Path, ...] = ()) -> Path:
     if work_dir.is_symlink():
         raise ValueError(f"work dir {work_dir} is a symlink")
     resolved = work_dir.resolve()
     if ":" in str(resolved):
         raise ValueError(f"work dir {resolved} contains ':'")
+    for p in mounted:
+        if resolved.is_relative_to(p) or p.is_relative_to(resolved):
+            raise ValueError(f"work dir {resolved} overlaps design directory {p}")
     if resolved.exists():
         if not resolved.is_dir():
             raise ValueError(f"work dir {resolved} is not a directory")

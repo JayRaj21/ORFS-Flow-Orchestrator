@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fakedocker import fake_docker  # noqa: F401
 
+from flow_orchestrator import designfiles
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
@@ -188,3 +189,82 @@ def test_image_missing(tmp_path, fake_docker, monkeypatch):
 def test_docker_missing(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
     assert main(_argv(tmp_path / "work", "--execute")) == 2
+
+
+def _user_design(tmp_path):
+    design = tmp_path / "design"
+    design.mkdir()
+    (design / "gcd.v").write_text("")
+    (design / "constraint.sdc").write_text("")
+    (design / "config.mk").write_text(f"DESIGN_NAME = {D}\nPLATFORM = {P}\n"
+                                      "VERILOG_FILES = $(DESIGN_DIR)/gcd.v\n"
+                                      "SDC_FILE = $(DESIGN_DIR)/constraint.sdc\n"
+                                      "PDN_TCL = $(PLATFORM_DIR)/pdn.tcl\n")
+    return design.resolve()
+
+
+def test_design_config_dry_run(tmp_path, fake_docker, capsys):
+    design = _user_design(tmp_path)
+    work = tmp_path / "work"
+    assert main(_argv(work, "--design-config", str(design / "config.mk"))) == 0
+    out = capsys.readouterr().out
+    assert f"DESIGN CONFIG: {design / 'config.mk'}" in out
+    assert f"MOUNTED READ-ONLY: {design} -> /OpenROAD-flow-scripts/flow/designs" in out
+    assert f"MOUNTED READ-ONLY: {design} -> {design}" in out
+    assert "FILES: 2 checked, 1 not checked (PDN_TCL)" in out and "FLOW_VARIANT=base" in out
+    assert not work.exists() and not (fake_docker / "calls").exists()
+
+
+def test_design_config_execute(tmp_path, fake_docker, monkeypatch, capsys):
+    design = _user_design(tmp_path)
+    monkeypatch.setenv("FAKE_SRC", str(_prepared(tmp_path, 0.1)))
+    before = _snapshot(design)
+    assert main(_argv(tmp_path / "work", "--execute", "--design-config", str(design / "config.mk"))) == 0
+    assert "VERDICT: FIXED" in capsys.readouterr().out
+    assert _snapshot(design) == before
+
+
+def test_design_config_missing_file(tmp_path, fake_docker, capsys):
+    design = _user_design(tmp_path)
+    (design / "constraint.sdc").unlink()
+    assert main(_argv(tmp_path / "work", "--execute", "--design-config", str(design / "config.mk"))) == 2
+    assert f"SDC_FILE (config.mk:4): $(DESIGN_DIR)/constraint.sdc -> {design}/constraint.sdc: not found" \
+        in capsys.readouterr().err
+    assert not (fake_docker / "calls").exists() and not (tmp_path / "work").exists()
+
+
+def test_design_config_work_dir_inside_design(tmp_path, fake_docker, capsys):
+    design = _user_design(tmp_path)
+    assert main(_argv(design / "work", "--design-config", str(design / "config.mk"))) == 2
+    assert "overlaps design directory" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", ["--design-home", "--make-dir", "--mount-dir"])
+def test_design_flags_need_config(tmp_path, fake_docker, capsys, flag):
+    assert main(_argv(tmp_path / "work", flag, str(tmp_path))) == 2
+    assert "need --design-config" in capsys.readouterr().err
+
+
+def test_design_home_variable_refused(tmp_path, fake_docker, capsys):
+    design = _user_design(tmp_path)
+    assert main(_argv(tmp_path / "work", "--design-config", str(design / "config.mk"), "DESIGN_HOME=/x")) == 2
+    assert "use --design-home" in capsys.readouterr().err
+
+
+def test_design_config_override_of_change(tmp_path, fake_docker, capsys):
+    design = _user_design(tmp_path)
+    with open(design / "config.mk", "a") as f:
+        f.write("override CORE_UTILIZATION = 90\n")
+    assert main(_argv(tmp_path / "work", "--design-config", str(design / "config.mk"))) == 2
+    assert "would not take effect" in capsys.readouterr().err
+
+
+def test_design_config_check_crash(tmp_path, fake_docker, monkeypatch, capsys):
+    design = _user_design(tmp_path)
+
+    def crash(*args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(designfiles, "check", crash)
+    assert main(_argv(tmp_path / "work", "--design-config", str(design / "config.mk"))) == 2
+    assert "could not check the makefiles: RuntimeError: boom" in capsys.readouterr().err
