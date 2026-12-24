@@ -175,6 +175,120 @@ def test_killed_client_unremovable_container_is_reported(tmp_path, fake_docker, 
     assert f"docker rm -f {NAME}" in capsys.readouterr().err
 
 
+def _design(tmp_path):
+    config = tmp_path / "home" / "nangate45" / "chip" / "config.mk"
+    config.parent.mkdir(parents=True)
+    config.write_text("")
+    return config
+
+
+def test_command_without_user_design(tmp_path):
+    cmd = docker.docker_command(tmp_path, "p", "d", {"A": "1"}, "img", 1, 2)
+    assert cmd[-6:] == ["-v", f"{tmp_path}:/work", "img", "bash", "-c",
+                        "cd /OpenROAD-flow-scripts/flow && make DESIGN_CONFIG=./designs/p/d/config.mk A=1"]
+    assert "--mount" not in cmd
+
+
+@pytest.mark.parametrize("with_make_dir", [False, True])
+def test_command_with_user_design(tmp_path, with_make_dir):
+    config = _design(tmp_path)
+    make_dir = config.parent if with_make_dir else None
+    user = docker.user_design(config, "nangate45", None, [], make_dir)
+    home = tmp_path.resolve() / "home"
+    assert (user.home, user.mounts) == (home, (home,))
+    cmd = docker.docker_command(tmp_path, "nangate45", "chip", {"FLOW_VARIANT": "base"}, "img", 1, 1, user=user)
+    at = cmd.index("-v") + 2
+    assert cmd[at:at + 4] == [
+        "--mount", f"type=bind,source={home},target=/OpenROAD-flow-scripts/flow/designs,readonly",
+        "--mount", f"type=bind,source={home},target={home},readonly"]
+    cwd = user.config.parent if with_make_dir else "/OpenROAD-flow-scripts/flow"
+    file = "--file=/OpenROAD-flow-scripts/flow/Makefile " if with_make_dir else ""
+    assert cmd[-1] == (f"cd {cwd} && make {file}DESIGN_CONFIG={user.config} "
+                       "FLOW_HOME=/OpenROAD-flow-scripts/flow/ WORK_HOME=/work FLOW_VARIANT=base")
+
+
+def test_user_design_without_standard_layout(tmp_path):
+    config = _design(tmp_path)
+    user = docker.user_design(config, "sky130hd", None, [tmp_path / "home"], None)
+    assert user.home == config.parent.resolve()
+    assert user.mounts == (tmp_path.resolve() / "home",)
+
+
+@pytest.mark.parametrize("directory", [
+    "/", "/tmp", "/home/someone", "/usr/share/doc", "/etc/ssl", "/var/tmp", "/proc/self",
+    "/OpenROAD-flow-scripts/flow", "/work/x",
+])
+def test_refused_mount_dir(tmp_path, monkeypatch, directory):
+    monkeypatch.setattr(docker.Path, "is_dir", lambda self: True)
+    with pytest.raises(ValueError):
+        docker.user_design(_design(tmp_path), "nangate45", None, [docker.Path(directory)], None)
+
+
+@pytest.mark.parametrize("directory", ["/dev/x/y", "/run/x", "/boot/x", "/root/x"])
+def test_refused_system_dir(tmp_path, monkeypatch, directory):
+    monkeypatch.setattr(docker.Path, "is_dir", lambda self: True)
+    with pytest.raises(ValueError, match="system directory"):
+        docker.user_design(_design(tmp_path), "nangate45", None, [docker.Path(directory)], None)
+
+
+def test_refused_submount(tmp_path, monkeypatch):
+    monkeypatch.setattr(docker, "_mounted_beneath", lambda path, info: path / "sub")
+    with pytest.raises(ValueError, match="mounted beneath"):
+        docker.user_design(_design(tmp_path), "nangate45", None, [], None)
+
+
+def test_refused_characters_below_mounts(tmp_path):
+    config = _design(tmp_path)
+    spaced = config.with_name("my config.mk")
+    spaced.write_text("")
+    (config.parent / "a b").mkdir()
+    for path, make_dir in ((spaced, None), (config, config.parent / "a b")):
+        with pytest.raises(ValueError, match="copy or rename"):
+            docker.user_design(path, "nangate45", None, [], make_dir)
+
+
+def test_refused_user_design_paths(tmp_path, monkeypatch):
+    config = _design(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "me" / "here"))
+    (tmp_path / "me" / "here").mkdir(parents=True)
+    (tmp_path / "a b").mkdir()
+    link = tmp_path / "link.mk"
+    link.symlink_to(config)
+    for arguments, match in [
+        ((config, None, [tmp_path / "me"], None), "too broad"),
+        ((config, None, [tmp_path / "me" / "here"], None), "too broad"),
+        ((config, None, [tmp_path / "a b"], None), "copy or rename"),
+        ((config, None, [tmp_path / "absent"], None), "not a directory"),
+        ((config, tmp_path, [], None), "too broad"),
+        ((config, None, [], tmp_path / "me"), "inside a mounted directory"),
+        ((link, None, [], None), "symlink"),
+        ((config.parent, None, [], None), "not a regular file"),
+    ]:
+        path, home, mounts, make_dir = arguments
+        with pytest.raises(ValueError, match=match):
+            docker.user_design(path, "nangate45", home, mounts, make_dir)
+
+
+def test_refused_inferred_home_suggests_flag(tmp_path, monkeypatch):
+    config = _design(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    with pytest.raises(ValueError, match="set --design-home"):
+        docker.user_design(config, "nangate45", None, [], None)
+
+
+def test_mounted_beneath():
+    info = "36 25 0:32 / /a/b\\040c rw - tmpfs tmpfs rw\n37 25 0:33 / /a rw - tmpfs tmpfs rw\n"
+    assert docker._mounted_beneath(docker.Path("/a"), info) == docker.Path("/a/b c")
+    assert docker._mounted_beneath(docker.Path("/a/b c"), info) is None
+
+
+@pytest.mark.parametrize("work", ["design", "design/new", "."])
+def test_work_dir_overlaps_design(tmp_path, work):
+    (tmp_path / "design").mkdir()
+    with pytest.raises(ValueError, match="overlaps design directory"):
+        docker.check_work_dir(tmp_path / work, [], (tmp_path.resolve() / "design",))
+
+
 def test_image_id(fake_docker, monkeypatch):
     assert docker.image_id("img") == "sha256:fake"
     monkeypatch.setenv("FAKE_MODE", "noimage")

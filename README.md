@@ -62,16 +62,25 @@ flow-orch catalog [--markdown | --compact]
 
 ```
 flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-dir /path/to/new-dir
-              [--tag base] [--image openroad/orfs:latest] [--timeout 1800] [--execute] [VAR=value ...]
+              [--tag base] [--image openroad/orfs:latest] [--timeout 1800] [--execute]
+              [--design-config /path/to/config.mk] [--design-home DIR] [--make-dir DIR] [--mount-dir DIR ...]
+              [VAR=value ...]
 ```
 
 - It diagnoses the run and proposes one change. Without `--execute` it only prints the proposal and the Docker command: nothing is run or written, and Docker is not called.
 - With `--execute` it runs the flow once, in Docker, in `--work-dir` (which must be new or empty), compares the two runs and prints a verdict. The image must already be present; it is never pulled.
-- The original run is only read, never mounted or modified. Work directories are never deleted.
+- The original run is only read, never writable or modified. Work directories are never deleted.
 - Fixes exist for FLW-0024 and GPL-0301 only: a lower `CORE_UTILIZATION`, aiming for about 50% design area before placement.
-- The settings the original run used are not known from its logs. The re-run uses the image's `designs/<platform>/<design>/config.mk`, so pass any non-default settings as `VAR=value`. Your own config files are not supported.
+- The settings the original run used are not known from its logs. Without `--design-config` the re-run uses the image's `designs/<platform>/<design>/config.mk`, so pass any non-default settings as `VAR=value`.
+- `--design-config` re-runs your own design: your `config.mk` and the files it names are mounted read-only. Two layouts work without more flags:
+  - `<home>/<platform>/<name>/config.mk` (as in ORFS): `<home>` is used as `$(DESIGN_HOME)`.
+  - Anything else: the directory of `config.mk` is used.
+- `--design-home DIR` sets what `$(DESIGN_HOME)` means (use it instead of `DESIGN_HOME=...`). `--make-dir DIR` is the directory your original `make` ran in, if it was not ORFS `flow/`; it must be inside a mounted directory. `--mount-dir DIR` (repeatable) mounts a directory that is referenced by absolute path. These three need `--design-config`.
+- With `--design-config`, `--design` only names the log directory (`DESIGN_NICKNAME`, else `DESIGN_NAME`). If the config gives another name or platform, the command is refused.
+- Before building the command it reads your makefiles as text and checks the files they name. A missing or unmounted Verilog file, SDC file or include stops it (exit 2); other problems are warnings. An `override` that would undo the change or the run's names also stops it. The check is partial, and `FILES:` says what was not checked.
 - The check that both runs are the same design is partial: it compares instance area and setup slack at floorplan only.
 - `VAR=value` is evaluated by make inside the container: `$(shell ...)` in a value runs there, with write access to the work directory and with network access. Write a literal `$` as `$$`. Do not pass values from others unchecked.
+- A `config.mk` given with `--design-config` is code. With `--execute` it runs in the container as your user id: it can read everything mounted, write the work directory and use the network. A dry run only reads it as text.
 - A timeout, Ctrl-C, SIGTERM, SIGHUP or SIGQUIT removes the container. A signal that was already ignored at start (as SIGHUP is under `nohup`) stays ignored and does not stop the run. Other signals, SIGKILL included, are not handled and may leave it running (`docker ps --filter name=flow-orch-`).
 - `FIXED` means the original error is gone, no error is logged and no setup timing failure is found. A run can lose the original error and still fail, and the verdict says so.
 - Exit code: 0 = dry run with a proposal, fixed, or no failure in the original; 1 = not fixed, or the original failure is gone but the run still fails; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = inconclusive; 4 = no known fix applies; 130 = interrupted.

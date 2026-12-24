@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import catalog, causes, fixes, trend, verify
+from . import catalog, causes, designfiles, fixes, trend, verify
 from .diagnosis import first_failure
 from .ingest import ingest, run_dirs
 from .model import Run, Severity
@@ -45,6 +45,20 @@ def _fix(a) -> int:
     if a.image.startswith("-"):
         print(f"error: --image must not begin with '-': {a.image!r}", file=sys.stderr)
         return 2
+    user = None
+    if a.design_config is None:
+        if a.design_home or a.make_dir or a.mount_dir:
+            print("error: --design-home, --make-dir and --mount-dir need --design-config", file=sys.stderr)
+            return 2
+    else:
+        if "DESIGN_HOME" in make_vars:
+            print("error: use --design-home instead of DESIGN_HOME", file=sys.stderr)
+            return 2
+        try:
+            user = docker.user_design(a.design_config, a.platform, a.design_home, a.mount_dir, a.make_dir)
+        except (ValueError, OSError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
 
     logs, reports = run_dirs(a.flow_dir, a.platform, a.design, a.tag)
     run = ingest(a.platform, a.design, a.tag, logs, reports) if logs.is_dir() else None
@@ -72,16 +86,27 @@ def _fix(a) -> int:
                              for top in ("logs", "results", "reports", "objects"))
                for n in range(1, len(parts) + 1)]
     try:
-        work_dir = docker.check_work_dir(a.work_dir, [a.flow_dir, *outputs])
+        work_dir = docker.check_work_dir(a.work_dir, [a.flow_dir, *outputs], user.mounts if user else ())
     except (ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    if a.tag != "base":
+    if a.tag != "base" or user:
         make_vars["FLOW_VARIANT"] = a.tag
     make_vars[change.variable] = change.new
+    report = None
+    if user:
+        try:
+            report = designfiles.check(user, a.platform, a.design, make_vars, change.variable)
+        except Exception as e:
+            print(f"error: could not check the makefiles: {type(e).__name__}: {e}", file=sys.stderr)
+            return 2
+        if report.errors:
+            for message in report.errors:
+                print(f"error: {message}", file=sys.stderr)
+            return 2
     container = f"flow-orch-{uuid.uuid4().hex[:12]}"
     cmd = docker.docker_command(work_dir, a.platform, a.design, make_vars, a.image,
-                                os.getuid(), os.getgid(), name=container)
+                                os.getuid(), os.getgid(), name=container, user=user)
 
     print(f"{name}: FIRST FAILURE {target.stage} [ERROR {target.code}]")
     print(f"PROPOSED CHANGE: {change.variable} {change.old} -> {change.new}")
@@ -89,6 +114,14 @@ def _fix(a) -> int:
         print(f"  observed {o.source.name}:{o.line}: {o.text}")
     print(f"  (inferred) {change.why}")
     print(_SETTINGS_NOTE)
+    if user:
+        print(f"DESIGN CONFIG: {user.config}")
+        for source, destination in docker.mount_pairs(user):
+            print(f"MOUNTED READ-ONLY: {source} -> {destination}")
+        for message in report.warnings:
+            print(f"WARNING: {message}")
+        names = f" ({', '.join(report.unchecked)})" if report.unchecked else ""
+        print(f"FILES: {report.checked} checked, {len(report.unchecked)} not checked{names}")
     print(f"COMMAND: {shlex.join(['mkdir', '-p', str(work_dir)])} && {shlex.join(cmd)}")
     if not a.execute:
         print("DRY RUN: nothing was run; add --execute to run it")
@@ -143,6 +176,11 @@ def main(argv=None) -> int:
     f.add_argument("--image", default=docker.DEFAULT_IMAGE, help="default: %(default)s")
     f.add_argument("--timeout", type=_positive_int, default=1800, help="seconds (default: %(default)s)")
     f.add_argument("--execute", action="store_true", help="run the flow; without it nothing is run or written")
+    f.add_argument("--design-config", type=Path, help="your own config.mk; its files are mounted read-only")
+    f.add_argument("--design-home", type=Path, help="directory that $(DESIGN_HOME) stands for")
+    f.add_argument("--make-dir", type=Path, help="directory the original make ran in, if not ORFS flow/")
+    f.add_argument("--mount-dir", type=Path, action="append", default=[],
+                   help="extra directory to mount for absolute references; repeatable")
     f.add_argument("make_vars", nargs="*", metavar="VAR=value")
     c = sub.add_parser("catalog", help="list known message ids with categories and likely fixes")
     g = c.add_mutually_exclusive_group()

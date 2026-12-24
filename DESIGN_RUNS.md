@@ -681,3 +681,34 @@ area logged at `2_4_floorplan_pdn`.
 **What it does not show.** The failure was created on purpose and is the kind this one fix is built for. It says
 nothing about failures with other causes, or about designs that do not ship with ORFS. The run is not committed as a
 fixture.
+
+## 2026-12-23 — `flow-orch fix` on the user's own designs
+
+**Decisions.** `--design-config` re-runs the user's own `config.mk`. The design home is mounted over the image's
+`flow/designs`, so `./designs/...` references work and a missing user file cannot resolve to a shipped one. The design
+home, the config directory and each `--mount-dir` are also mounted at their host paths. Every mount is read-only.
+`FLOW_HOME` and `WORK_HOME` are given on the make command line, which wins over an ordinary assignment in `config.mk`.
+An `override` line can still replace them; the check warns about `override WORK_HOME`. A static check
+(`designfiles.py`) reads the makefiles as text, never executes them, and stops on a missing or unmounted Verilog file,
+SDC file or include. `/work` paths are treated as generated and not checked.
+
+**Real runs.** Image `openroad/orfs:latest`, designs copied out of the image to a temporary directory outside the
+repository. Each original was run by hand and failed with FLW-0024 (make status 2).
+
+| Design | Layout | Change | make | Verdict |
+| --- | --- | --- | --- | --- |
+| ibex renamed `mychip`, utilization 95 | `<home>/nangate45/mychip/` | 95 -> 45 | status 0, 240 s | `FIXED` (exit 0) |
+| gcd renamed `flatgcd`, utilization 95 | one directory, `--make-dir`, `--mount-dir` | 95 -> 45 | status 0, 32 s | original failure gone, run still fails on setup timing from `4_1_cts` (exit 1) |
+
+Without `--make-dir` the flat design was refused (exit 2, with the hint), without `--mount-dir` it gave a warning, and
+with its SDC file renamed it was refused. A `$(shell touch ...)` next to `config.mk` created nothing in the dry run,
+and in the re-run it failed with `Read-only file system`. The user files and originals were byte-identical afterwards,
+and no container was left.
+
+**Limits.**
+
+1. The file check is partial: it does not see Verilog includes or files sourced by SDC or Tcl scripts.
+2. User-modified platforms, tools and `flow/settings.mk` are not used. `settings.mk` is read only from `--make-dir`.
+3. Designs with `BLOCKS` are untested, and so are SELinux and rootless Docker.
+4. A reference spelled through a symlinked path is reported as not mounted.
+5. The design nickname limit in the first `fix` entry is resolved only with `--design-config`.
