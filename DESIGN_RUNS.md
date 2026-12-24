@@ -628,3 +628,40 @@ violations.
 2. `fmax` is one top-level number and may not track worst slack.
 3. A slow decline over many stages never doubles in one step, so it stays at the onset.
 4. A step is skipped when either of its two stages lacks `fmax`.
+
+## 2026-12-23 — `flow-orch fix`: one change, one re-run, one verdict
+
+**Decisions.** `fix` is a dry run unless `--execute` is given, needs a new or empty `--work-dir`, and makes exactly one
+attempt. The original run is only read. Fixes are a registry keyed by message id (`fixes.py`), the comparison is pure
+(`verify.py`), and the Docker code moved from `scripts/make_fixture.py` to `runner/`. Logs do not record the original
+make settings, so the re-run uses the image's `config.mk` plus any `VAR=value` given.
+
+**The fix.** FLW-0024 and GPL-0301 lower `CORE_UTILIZATION` to `U*50/D`, rounded down to a multiple of 5, where `U` is
+the logged utilization and `D` the last logged design area percentage before the failing stage. The target is 50%
+because design area grows during the flow (gcd: 57% to 75% on nangate45, 50% to 95% on sky130hd), so aiming for 60%
+would probably fail on sky130hd.
+
+**Real runs.** Image `openroad/orfs:latest`, both as expected, originals unchanged.
+
+| Original | Change | make | Verdict |
+| --- | --- | --- | --- |
+| nangate45 gcd high util (FLW-0024) | 95 -> 45 | status 0, 33 s | original failure gone, run still fails on setup timing from `4_1_cts` |
+| sky130hd gcd high util (GPL-0301) | 95 -> 35 | status 0, 50 s | original failure gone, run still fails on setup timing, already negative at floorplan |
+
+A 3 s timeout gave INCONCLUSIVE (exit 3), and SIGINT, SIGTERM, SIGHUP and SIGQUIT gave exit 130. No container was left after any of them.
+
+**Limits.**
+
+1. The 50% target rests on one design on two platforms.
+2. The same-design check is partial: it does not cover `PLACE_DENSITY_LB_ADDON`, routing settings or the image version.
+3. It could give a false INCONCLUSIVE if floorplan metrics vary with utilization on other designs.
+4. Designs whose log directory uses an ORFS design nickname come out INCONCLUSIVE.
+5. SIGKILL, and any signal other than SIGINT, SIGTERM, SIGHUP and SIGQUIT, can leave a container running. Of those
+   four, one already ignored at start stays ignored and does not stop the run.
+6. `FIXED` is shown only by synthetic tests.
+
+**Next steps.**
+
+1. A real run that ends in `FIXED`, on a design that meets timing.
+2. A catalog entry for GPL-0301.
+3. Hold-violation and DRC-violation fixtures, and let `diagnose` report them.

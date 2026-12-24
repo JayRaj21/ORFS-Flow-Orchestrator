@@ -128,6 +128,11 @@ def _json_measurements(stage: Stage) -> list[Measurement]:
     ]
 
 
+def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path, Path]:
+    return (flow_dir / "logs" / platform / design / tag,
+            flow_dir / "reports" / platform / design / tag)
+
+
 def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Path) -> Run:
     run = Run(platform, design, tag, Path(logs_dir), Path(reports_dir))
     run.stages = discover_stages(run.logs_dir)

@@ -6,6 +6,7 @@ Tests pick up new fixtures without code changes.
 
 ## Make one
 
+The script needs the package installed (`pip install -e .`).
 Run the flow in Docker, with optional `VAR=value` make settings:
 
 ```

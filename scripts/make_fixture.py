@@ -14,14 +14,12 @@ import sys
 import time
 from pathlib import Path
 
+from flow_orchestrator.runner.docker import (DEFAULT_IMAGE, NAME_RE, ORFS, docker_command, image_id,
+                                             parse_make_vars)
+
 PLATFORMS = ("nangate45", "asap7")
-NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-VAR_RE = re.compile(r"^[A-Z][A-Z0-9_]*=.*$")
-RESERVED_VARS = {"DESIGN_CONFIG", "FLOW_HOME", "WORK_HOME", "PLATFORM", "DESIGN_NAME"}
 REF_RE = re.compile(r"/(?:logs|results|reports|objects)/([^/\s]+)/([^/\s]+)/([^/\s'\"]+)")
 EXCLUDED_REPORT_SUFFIXES = {".webp", ".png", ".jpg", ".jpeg", ".gif", ".gds", ".gz", ".odb", ".def"}
-ORFS = "/OpenROAD-flow-scripts"
-DEFAULT_IMAGE = "openroad/orfs:latest"
 CONTAINER_PATHS = ("/work", ORFS)
 HOME_RE = re.compile(r"\\?/(?:home|Users)\\?/[^/\\\s'\"]+")
 
@@ -30,35 +28,8 @@ class FixtureError(Exception):
     pass
 
 
-def parse_make_vars(args: list[str]) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for a in args:
-        if not VAR_RE.match(a):
-            raise ValueError(f"not a VAR=value argument: {a!r}")
-        k, v = a.split("=", 1)
-        if k in RESERVED_VARS:
-            raise ValueError(f"{k} is set by this script and cannot be overridden")
-        out[k] = v
-    return out
-
-
 def tag_of(make_vars: dict[str, str]) -> str:
     return make_vars.get("FLOW_VARIANT", "base")
-
-
-def docker_command(workdir: Path, platform: str, design: str, make_vars: dict[str, str],
-                   image: str, uid: int, gid: int) -> list[str]:
-    make = ["make", f"DESIGN_CONFIG=./designs/{platform}/{design}/config.mk",
-            *[f"{k}={v}" for k, v in make_vars.items()]]
-    return [
-        "docker", "run", "--rm", "-u", f"{uid}:{gid}",
-        "-e", f"FLOW_HOME={ORFS}/flow/", "-e", "WORK_HOME=/work",
-        "-e", f"YOSYS_EXE={ORFS}/tools/install/yosys/bin/yosys",
-        "-e", f"OPENROAD_EXE={ORFS}/tools/install/OpenROAD/bin/openroad",
-        "-e", "KLAYOUT_CMD=/usr/bin/klayout",
-        "-v", f"{workdir}:/work", image,
-        "bash", "-c", f"cd {ORFS}/flow && {shlex.join(make)}",
-    ]
 
 
 def run_flow(workdir: Path, cmd: list[str]) -> tuple[int, int]:
@@ -83,15 +54,6 @@ def read_run_status(workdir: Path) -> tuple[int | None, int | None]:
     if not m:
         raise FixtureError(f"unparseable {f.name}")
     return int(m.group(1)), int(m.group(2))
-
-
-def image_id(image: str) -> str | None:
-    try:
-        r = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image],
-                           capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return r.stdout.strip() or None if r.returncode == 0 else None
 
 
 def _subdirs(d: Path) -> set[str]:

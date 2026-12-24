@@ -5,7 +5,7 @@
 Finds the first stage where an OpenROAD-flow-scripts (ORFS) run goes wrong, from RTL to GDS, and quotes the log lines that show it.
 For known message ids it adds a hint: the kind of problem, likely causes and what to try.
 
-**Status:** early. Diagnosis only: it reads the logs and metrics of every stage but never changes a run or applies fixes.
+**Status:** early. It reads the logs and metrics of every stage, and for two error ids it can propose one change, re-run the flow and compare.
 Only errors and setup timing are judged so far, and it can point to an earlier stage for three error ids.
 
 ## Example
@@ -57,6 +57,24 @@ flow-orch catalog [--markdown | --compact]
 - It may add a `REPAIR GAVE UP AT` block quoting what `repair_timing` logged before RSZ-0062. It can appear twice: for the reported stage and for the stage where slack turned negative.
 - `stages` prints setup and hold slack and TNS, setup clock skew, routing DRC violations and antenna-violating nets at each stage that records them. It flags slack turning negative; negative TNS, minimum clock period or clock skew growing by more than `--threshold` percent (skew is compared by size, ignoring sign); nonzero skew after a previous value of exactly zero ("appeared"); and any DRC or antenna violation. It is a report and gives no verdict, so it exits 0 (2 if there are no logs).
 - `catalog` lists every known id with its sources, `--markdown` prints the full table and `--compact` prints the table below.
+
+## Fix and re-run
+
+```
+flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-dir /path/to/new-dir
+              [--tag base] [--image openroad/orfs:latest] [--timeout 1800] [--execute] [VAR=value ...]
+```
+
+- It diagnoses the run and proposes one change. Without `--execute` it only prints the proposal and the Docker command: nothing is run or written, and Docker is not called.
+- With `--execute` it runs the flow once, in Docker, in `--work-dir` (which must be new or empty), compares the two runs and prints a verdict. The image must already be present; it is never pulled.
+- The original run is only read, never mounted or modified. Work directories are never deleted.
+- Fixes exist for FLW-0024 and GPL-0301 only: a lower `CORE_UTILIZATION`, aiming for about 50% design area before placement.
+- The settings the original run used are not known from its logs. The re-run uses the image's `designs/<platform>/<design>/config.mk`, so pass any non-default settings as `VAR=value`. Your own config files are not supported.
+- The check that both runs are the same design is partial: it compares instance area and setup slack at floorplan only.
+- `VAR=value` is evaluated by make inside the container: `$(shell ...)` in a value runs there, with write access to the work directory and with network access. Write a literal `$` as `$$`. Do not pass values from others unchecked.
+- A timeout, Ctrl-C, SIGTERM, SIGHUP or SIGQUIT removes the container. A signal that was already ignored at start (as SIGHUP is under `nohup`) stays ignored and does not stop the run. Other signals, SIGKILL included, are not handled and may leave it running (`docker ps --filter name=flow-orch-`).
+- `FIXED` means the original error is gone, no error is logged and no setup timing failure is found. A run can lose the original error and still fail, and the verdict says so.
+- Exit code: 0 = dry run with a proposal, fixed, or no failure in the original; 1 = not fixed, or the original failure is gone but the run still fails; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = inconclusive; 4 = no known fix applies; 130 = interrupted.
 
 ## How it decides
 
