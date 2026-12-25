@@ -1,0 +1,297 @@
+"""What diagnose says about a run, as lines for the terminal and as one HTML page."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from html import escape
+
+from . import catalog, causes, fixes, timing, trend, verify
+from .diagnosis import Diagnosis, cut_lines, hold_lines, ok_lines, ok_status
+from .fixresult import Results, Tried
+from .model import Run
+
+MARKER = "<!doctype html><!-- flow-orch report -->"
+_SHOWN = 5  # evidence messages
+_TEXT_LIMIT = 400
+_JUDGED = ("Judged: logged errors, unfinished steps, setup and hold timing. "
+           "DRC and antenna counts are listed, not judged.")
+_STYLE = """
+body { font: 15px/1.4 system-ui, sans-serif; max-width: 62em; margin: 1.5em auto; padding: 0 1em; }
+h1 { font-size: 1.2em; margin-bottom: 0; }
+h2 { font-size: 1.05em; margin: 1.2em 0 .4em; }
+p, ul { margin: .3em 0; }
+.status { font-size: 1.5em; font-weight: bold; }
+.note { color: #666; font-size: .9em; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: .9em; }
+th, td { border-bottom: 1px solid #ccc; padding: .15em .6em; text-align: right; }
+th:first-child, td:first-child, th:last-child, td:last-child { text-align: left; }
+details, .line { margin: .3em 0; }
+details div { margin-left: 1.5em; }
+"""
+
+
+@dataclass(frozen=True)
+class Summary:
+    status: str
+    exit_code: int  # as diagnose
+    head: list[str]
+    messages: list[str] = field(default_factory=list)
+    detail: list[str] = field(default_factory=list)
+
+
+def _message_lines(run: Run, dx: Diagnosis) -> list[str]:
+    out = []
+    logged = {f.stage for f in dx.evidence}
+    if dx.onset is not None and dx.first_failure not in logged:
+        neither = dx.onset != dx.first_failure and dx.onset not in logged
+        where = f"{dx.first_failure} or {dx.onset}" if neither else dx.first_failure
+        out.append(f"  no known timing-related message was logged at {where}")
+    seen = set()
+    for f in dx.evidence[:_SHOWN]:
+        out.append(f"  [{f.severity.name} {f.code}] {f.message}  ({f.source.name}:{f.line})")
+        e = catalog.lookup(f.code, f.severity)
+        if e is not None and f.code not in seen:
+            seen.add(f.code)
+            out += [f"      {line}" for line in catalog.hint_lines(e)]
+    return out
+
+
+def _detail_lines(run: Run, dx: Diagnosis) -> list[str]:
+    out = timing.explain_lines(run, dx)
+    for link in causes.find_links(run, dx):
+        out += causes.link_lines(link)
+    for r in causes.find_repairs(run, dx):
+        out += causes.repair_lines(r)
+    return out
+
+
+def summarize(run: Run, dx: Diagnosis) -> Summary:
+    head = cut_lines(dx.cut) if dx.cut else []
+    if dx.first_failure is None:
+        if dx.cut:
+            return Summary("INCOMPLETE", 3, head)
+        if dx.unverified:
+            return Summary("NOT VERIFIED", 3, [f"NOT VERIFIED: {dx.unverified}"])
+        return Summary(ok_status(run), 0, ok_lines(run, dx))
+    status = "INCOMPLETE, FAILURE FOUND" if dx.cut else "FAILURE FOUND"
+    head = [*head, f"FIRST FAILURE: {dx.first_failure} — {dx.reason}", *hold_lines(run, dx)]
+    return Summary(status, 1, head, _message_lines(run, dx), _detail_lines(run, dx))
+
+
+def _rerun_counts(t: Tried) -> str:
+    counts = _counts(trend.stage_rows(t.rerun))
+    return f"Not judged, but check: the re-run has {' and '.join(counts)}." if counts else ""
+
+
+def _mismatched(t: Tried) -> bool:
+    return t.verdict.headline.endswith("probably a missing VAR=value")
+
+
+def _tried_line(t: Tried, arrow: str) -> str:
+    what = f"{t.variable} {arrow}"
+    if t.timed_out:
+        return f"{what} timed out before it could be judged: run fix again with a longer --timeout."
+    if t.verdict.synth_differs:
+        return (f"{what} was not evaluated: {t.verdict.headline}. Pass the missing VAR=value or --design-config "
+                f"and run fix again before trying another change.")
+    if _mismatched(t):
+        return (f"{what} was not evaluated: {t.verdict.headline}. Pass the missing VAR=value or --design-config "
+                f"and run fix again.")
+    if t.verdict.kind == "still_fails":
+        failure = t.verdict.headline.split(": ", 1)[1]
+        kept = f"Keep {t.variable}={t.value}: it removed the original error, but the run still fails: {failure}."
+        return " ".join(filter(None, [kept, _rerun_counts(t)]))
+    if t.verdict.kind == "inconclusive":
+        return f"{what} was not evaluated: {t.verdict.headline}"
+    if t.verdict.kind == "worse_elsewhere":
+        return f"{what} was tried and is not one to keep as it is. {t.verdict.headline}"
+    return f"{what} was already tried: see Fix results below."
+
+
+def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, refusal: str | None) -> list[str]:
+    fixed = next((t for t in tried.values() if t.verdict.kind == "fixed"), None)
+    if fixed:
+        rest = _rerun_counts(fixed) or "Nothing further to try."
+        return [f"FIXED on a re-run: keep {fixed.variable}={fixed.value}. {rest}"]
+    proposal = fixes.propose(run, dx)
+    if proposal:
+        change = proposal[1]
+        proposed = [(change, f"{change.old} -> {change.new}")]
+    else:
+        proposed = [(c, f"-> {c.new}") for c in fixes.propose_timing(run, dx)]
+    blocked = any(t.verdict.synth_differs for t in tried.values())
+    timed_out = any(t.timed_out for t in tried.values())
+    mismatched = any(_mismatched(t) for t in tried.values())
+    out, untried = [], False
+    for change, arrow in proposed:
+        if t := tried.get(f"{change.variable} -> {change.new}"):
+            out.append(_tried_line(t, arrow))
+        elif not blocked:
+            untried = True
+            out.append(f"Try {change.variable} {arrow}. (inferred) {change.why}")
+    if not (untried or blocked or timed_out or mismatched):
+        return out
+    if refusal:
+        return [*out, f"No fix command is given, because fix refuses this run: {refusal}"]
+    out.append(f"{command} --timeout SECONDS" if timed_out else command)
+    out.append("Without --execute this only prints the plan. For your own design add --design-config.")
+    out.append(fixes.SETTINGS_NOTE)
+    if not proposal and (missing := verify.missing_synth(run)):
+        out.append(f"--execute will refuse: the original run has no readable {' or '.join(missing)}.")
+    return out
+
+
+def _code_hints(dx: Diagnosis, removed: str | None) -> list[str]:
+    out = {}
+    for f in dx.evidence[:_SHOWN]:
+        e = catalog.lookup(f.code, f.severity)
+        if e is not None and e.fixes and f.code != removed:
+            out[f.code] = f"{f.code}: {catalog.try_text(e)}"
+    return list(out.values())
+
+
+def _counts(rows: list[trend.Row]) -> list[str]:
+    out = []
+    for name, what in (("drc", "routing DRC violation(s)"), ("antenna", "net(s) with antenna violations")):
+        measured = [r for r in rows if getattr(r, name) is not None]
+        if measured and (count := getattr(measured[-1], name)):
+            out.append(f"{count:.0f} {what} at {measured[-1].stage}")
+    return out
+
+
+def actions(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], results: Results | None,
+            command: str, refusal: str | None) -> list[str]:
+    out = []
+    if dx.cut:
+        log = next(s.log for s in run.stages if s.id == dx.cut.stage)
+        out.append(f"If {dx.cut.stage} is still running, wait for it. Otherwise check the end of {log} "
+                   f"and run the flow again.")
+    elif summary.status == "NOT VERIFIED":
+        out.append("Complete what is missing, then make this report again.")
+    elif summary.status == "OK SO FAR":
+        out.append("Finish the flow, then make this report again.")
+    elif summary.status == "OK":
+        out.append("Nothing to fix among the things judged.")
+    if dx.first_failure is not None:
+        tried = {t.label: t for t in results.tried if t.verdict} if results else {}
+        settled = any(t.verdict.kind == "fixed" or t.verdict.synth_differs for t in tried.values())
+        gone = any(t.verdict.kind == "still_fails" for t in tried.values())
+        removed = fixes.propose(run, dx)[0].code if gone else None
+        found = _changes(run, dx, tried, command, refusal) + ([] if settled else _code_hints(dx, removed))
+        out += found or ["No known fix applies. See the detail below."]
+    return out + [f"Not judged, but check: {count}." for count in _counts(rows)]
+
+
+def _text(value: str, limit: int | None = _TEXT_LIMIT) -> str:
+    """All text that does not come from this module goes through here."""
+    value = "".join(c if c.isprintable() else "\ufffd" for c in value)
+    if limit and len(value) > limit:
+        half = limit // 2
+        value = f"{value[:half]}... ({len(value) - 2 * half} characters) ...{value[-half:]}"
+    return escape(value, quote=True)
+
+
+def _action(action: str) -> str:
+    # a cut command cannot be run
+    return f"<li>{_text(action, None if action.startswith('flow-orch ') else _TEXT_LIMIT)}</li>"
+
+
+def _line(line: str) -> str:
+    return f'<div class="line">{_text(line.strip())}</div>'
+
+
+def _details(summary: str, body: list[str]) -> str:
+    if not body:
+        return _line(summary)
+    return f"<details><summary>{_text(summary.strip())}</summary>{''.join(map(_line, body))}</details>"
+
+
+def _blocks(lines: list[str], indent: int) -> list[str]:
+    """A line indented at most `indent` spaces heads a block; deeper lines are its body."""
+    blocks: list[tuple[str, list[str]]] = []
+    for line in lines:
+        if blocks and len(line) - len(line.lstrip(" ")) > indent:
+            blocks[-1][1].append(line)
+        else:
+            blocks.append((line, []))
+    return [_details(head, body) for head, body in blocks]
+
+
+def _row(cells: tuple[str, ...], tag: str = "td") -> str:
+    return "<tr>" + "".join(f"<{tag}>{_text(c)}</{tag}>" for c in cells) + "</tr>"
+
+
+def _table(run: Run, dx: Diagnosis, rows: list[trend.Row]) -> list[str]:
+    headers, cells = trend.table_cells(rows)
+    by_stage = {c[0]: c for c in cells}
+    cut = dx.cut.stage if dx.cut else None
+    body, quiet = [], []
+    for stage in run.stages:
+        row = by_stage.get(stage.id)
+        if row is None:
+            if stage.id != cut:
+                quiet.append(stage.id)
+                continue
+            row = (stage.id, *["-"] * (len(headers) - 2), "")
+        marks = [mark for mark, at in (("FIRST FAILURE", dx.first_failure), ("INCOMPLETE", cut)) if at == stage.id]
+        last = ": ".join(x for x in (", ".join(marks), row[-1]) if x)
+        body.append(_row((*row[:-1], last)))
+    out = ["<h2>Stages</h2>"]
+    if not rows:
+        out += [_line(line) for line in trend.table_lines(rows)]
+    if body:
+        out.append(f'<div class="scroll"><table>{_row(headers, "th")}{"".join(body)}</table></div>')
+        out.append('<p class="note">Slack and skew are in the platform\'s time unit.</p>')
+    if quiet:
+        names = ", ".join(quiet)
+        out.append(f'<p class="note">{_text(f"Measured nothing and logged no error: {names}")}</p>')
+    return out
+
+
+def _fix_results(results: Results) -> list[str]:
+    out = ["<h2>Fix results</h2>"]
+    if results.problem:
+        return [*out, _line(f"Fix results not shown: {results.problem}")]
+    out.append('<p class="note">Judged again from the re-run logs.</p>')
+    for t in results.tried:
+        if t.verdict is None:
+            out.append(_line(f"{t.label}: not shown: {t.problem}"))
+            continue
+        out.append(_line(t.label))
+        out.append(_line(f"VERDICT: {t.verdict.headline}"))
+        if t.verdict.notes:
+            worse = [note for note in t.verdict.notes if note.endswith(" WORSE")]
+            out.append(_details("; ".join(["Notes", *worse]), list(t.verdict.notes)))
+    if not results.finished:
+        out.append(_line(f"The fix run did not finish: {len(results.tried)} of {results.planned} planned "
+                         f"tries recorded, so there is no BEST."))
+    if results.best:
+        out.append(_line(results.best))
+    return out
+
+
+def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], actions: list[str],
+            results: Results | None, source: str, made: str) -> str:
+    name = f"{run.platform}/{run.design}/{run.tag}"
+    out = [MARKER,
+           '<html lang="en"><head><meta charset="utf-8">',
+           '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">',
+           f"<title>{_text(f'{name}: {summary.status}')}</title><style>{_STYLE}</style></head><body>",
+           f"<h1>{_text(name)}</h1>",
+           f'<p class="status">{_text(summary.status)}</p>',
+           *map(_line, summary.head),
+           f'<p class="note">{_JUDGED}</p>',
+           "<h2>What to do</h2>",
+           f"<ul>{''.join(map(_action, actions))}</ul>"]
+    if results:
+        out += _fix_results(results)
+    out += _table(run, dx, rows)
+    out += ["<h2>Detail</h2>",
+            _line(f"{name}: {len(run.stages)} stages, {len(run.findings)} findings"),
+            *_blocks(summary.messages, 2)]
+    if len(dx.evidence) > _SHOWN:
+        out.append(_line(f"{_SHOWN} of {len(dx.evidence)} messages shown"))
+    out += _blocks(summary.detail, 0)
+    out += [f'<p class="note">{_text(f"Made {made} from {source}")}</p>', "</body></html>"]
+    return "\n".join(out) + "\n"

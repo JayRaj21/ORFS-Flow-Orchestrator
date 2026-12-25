@@ -234,6 +234,23 @@ def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tupl
     return compared, differs
 
 
+def best_line(tried: list[tuple[TimingChange, Verdict, Run]]) -> str:
+    best, drawbacks = None, []
+    for change, verdict, rerun in tried:
+        text = f"{change.variable} -> {change.new}: {verdict.headline}"
+        if verdict.kind == "worse_elsewhere":
+            drawbacks.append(text)
+        if verdict.kind in ("fixed", "improved"):
+            rank = (verdict.kind == "fixed", rerun.metric(FINAL_STAGE, _SLACK))
+            if best is None or rank > best[0]:
+                best = rank, text
+    if best:
+        return f"BEST: {best[1]}"
+    if drawbacks:
+        return f"BEST: no change without a drawback; {'; '.join(drawbacks)}"
+    return "BEST: none of the changes clearly helped"
+
+
 def judge_timing(original: Run, change: TimingChange, rerun: Run, status: int | None,
                  timed_out: bool) -> Verdict:
     if timed_out:

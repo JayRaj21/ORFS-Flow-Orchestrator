@@ -98,18 +98,24 @@ def stage_rows(run: Run, threshold: float = DEFAULT_THRESHOLD) -> list[Row]:
     return rows
 
 
-def table_lines(rows: list[Row]) -> list[str]:
-    if not rows:
-        return ["no stage measured anything or logged an error"]
-    head = ("stage", "setup WS", "setup TNS", "hold WS", "hold TNS", "skew", "DRC", "antenna")
+def table_cells(rows: list[Row]) -> tuple[tuple[str, ...], list[tuple[str, ...]]]:
+    headers = ("stage", "setup WS", "setup TNS", "hold WS", "hold TNS", "skew", "DRC", "antenna", "got worse")
     cells = [(r.stage,
               *("-" if x is None else f"{x:.4g}"
                 for x in (r.setup_ws, r.setup_tns, r.hold_ws, r.hold_tns, r.skew)),
-              *("-" if x is None else f"{x:.0f}" for x in (r.drc, r.antenna))) for r in rows]
-    widths = [max(len(c[i]) for c in [head, *cells]) for i in range(len(head))]
+              *("-" if x is None else f"{x:.0f}" for x in (r.drc, r.antenna)),
+              "; ".join(r.flags)) for r in rows]
+    return headers, cells
 
-    def line(c, tail):
-        cols = [c[0].ljust(widths[0])] + [x.rjust(w) for x, w in zip(c[1:], widths[1:])]
-        return "  ".join(cols + ([tail] if tail else []))
 
-    return [line(head, "got worse")] + [line(c, "; ".join(r.flags)) for c, r in zip(cells, rows)]
+def table_lines(rows: list[Row]) -> list[str]:
+    if not rows:
+        return ["no stage measured anything or logged an error"]
+    headers, cells = table_cells(rows)
+    widths = [max(len(c[i]) for c in [headers, *cells]) for i in range(len(headers) - 1)]
+
+    def line(c):
+        cols = [c[0].ljust(widths[0])] + [x.rjust(w) for x, w in zip(c[1:-1], widths[1:])]
+        return "  ".join(cols + ([c[-1]] if c[-1] else []))
+
+    return [line(c) for c in [headers, *cells]]

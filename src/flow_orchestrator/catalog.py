@@ -266,12 +266,16 @@ def _md(i: Item) -> str:
     return f"*(inferred)* {i.text}" if i.inferred else i.text
 
 
+def try_text(e: Entry) -> str:
+    return "; ".join(_fixes(e, _plain))
+
+
 def hint_lines(e: Entry) -> list[str]:
     return [
         f"category: {e.category}",
         f"meaning: {e.meaning}",
         f"likely cause: {'; '.join(_causes(e, _plain))}",
-        f"what to try: {'; '.join(_fixes(e, _plain))}",
+        f"what to try: {try_text(e)}",
     ]
 
 

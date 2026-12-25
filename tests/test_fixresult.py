@@ -1,0 +1,292 @@
+import json
+import re
+import shutil
+
+import pytest
+from fakedocker import fake_docker  # noqa: F401
+
+from flow_orchestrator import fixresult
+from flow_orchestrator.cli import main
+from flow_orchestrator.ingest import run_dirs
+from flow_orchestrator.runner import docker
+from test_fix_cli import B, C, HIGH, _argv, _prepared, _timing_argv, _two_tries
+from test_report import Page, _report
+
+SHOWN = ("VERDICT: ", "BEST: ")
+
+
+def _fix(capsys, argv):
+    code = main(argv)
+    return code, capsys.readouterr().out
+
+
+def _page(tmp_path, flow, work, **ident):
+    out = tmp_path / "report.html"
+    assert _report(flow, out, "--fix-dir", str(work), "--force", **ident) == 0
+    return Page(out.read_text())
+
+
+def _results(lines):
+    return [x for x in lines if x.startswith(SHOWN)]
+
+
+def _error_fix(tmp_path, monkeypatch, capsys, slack=0.1, *extra):
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(HIGH / "logs", flow / "logs")
+    monkeypatch.setenv("FAKE_SRC", str(_prepared(tmp_path, slack)))
+    _, out = _fix(capsys, _argv(work, "--execute", *extra, flow=flow))
+    return flow, work, out
+
+
+def _timing_fix(tmp_path, monkeypatch, capsys):
+    flow, work = _two_tries(tmp_path, monkeypatch, -0.015, -0.005), tmp_path / "work"
+    _, out = _fix(capsys, _timing_argv(work, flow, "--execute"))
+    return flow, work, out
+
+
+@pytest.mark.parametrize("slack", [None, 0.1])
+def test_error_fix(tmp_path, fake_docker, monkeypatch, capsys, slack):
+    flow, work, out = _error_fix(tmp_path, monkeypatch, capsys, slack)
+    data = json.loads((work / "fix_result.json").read_text())
+    assert [(r["variable"], r["value"], r["dir"]) for r in data["runs"]] == [("CORE_UTILIZATION", "45", ".")]
+    page = _page(tmp_path, flow, work)
+    assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 1
+    assert "judged again from the re-run logs" in page.text.lower()
+    if slack is None:
+        assert "Keep CORE_UTILIZATION=45: it removed the original error" in page.text
+    else:
+        assert "keep CORE_UTILIZATION=45. Nothing further to try." in page.text
+    assert "--work-dir NEW_DIR" not in page.text and "did not finish" not in page.text
+    assert "FAILURE FOUND" in page.chunks
+
+
+def test_two_try_timing_fix(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work, out = _timing_fix(tmp_path, monkeypatch, capsys)
+    page = _page(tmp_path, flow, work, d="aes")
+    assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 3
+    assert json.loads((work / "fix_result.json").read_text())["finished"] is True
+
+
+def test_timeout(tmp_path, fake_docker, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_MODE", "hang")
+    work = tmp_path / "work"
+    _fix(capsys, _argv(work, "--execute", "--timeout", "1"))
+    page = _page(tmp_path, HIGH, work)
+    assert "VERDICT: INCONCLUSIVE: the re-run timed out" in page.chunks
+    assert "run fix again with a longer --timeout" in page.text and "already tried" not in page.text
+    assert any(x.startswith("flow-orch fix ") and x.endswith("--work-dir NEW_DIR --timeout SECONDS")
+               for x in page.chunks)
+
+
+def test_interrupted_second_try(tmp_path, fake_docker, monkeypatch, capsys):
+    real = docker.run_container
+
+    def interrupt_second(work_dir, *args):
+        if work_dir.name.startswith("try2"):
+            raise KeyboardInterrupt
+        return real(work_dir, *args)
+
+    monkeypatch.setattr(docker, "run_container", interrupt_second)
+    flow, work, out = _timing_fix(tmp_path, monkeypatch, capsys)
+    page = _page(tmp_path, flow, work, d="aes")
+    assert _results(page.chunks)[0] == _results(out.splitlines())[0]
+    assert f"{B} -> 0" in page.chunks and f"{C} -> 0" not in page.chunks
+    assert not [x for x in out.splitlines() + page.chunks if x.startswith("BEST")]
+    assert "The fix run did not finish: 1 of 2 planned tries recorded, so there is no BEST." in page.chunks
+    assert f"Try {C} -> 0." in page.text
+
+
+def _not_shown(tmp_path, capsys, flow, work, reason, **ident):
+    capsys.readouterr()
+    page = _page(tmp_path, flow, work, **ident)
+    assert f"Fix results not shown: {reason}" in page.chunks and not _results(page.chunks)
+    assert f"Fix results not shown: {reason}" in capsys.readouterr().err
+
+
+def test_worse_elsewhere(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work = _two_tries(tmp_path, monkeypatch, 0.01, 0.01), tmp_path / "work"
+    for name in (f"try1_{B}", f"try2_{C}"):
+        path = run_dirs(tmp_path / "sources" / name, "nangate45", "aes", "base")[0] / "5_2_route.json"
+        data = json.loads(path.read_text())
+        data["detailedroute__route__drc_errors"] = 7
+        path.write_text(json.dumps(data))
+    _fix(capsys, _timing_argv(work, flow, "--execute"))
+    page = _page(tmp_path, flow, work, d="aes")
+    assert f"{B} -> 0 was tried and is not one to keep as it is. TIMING MET, BUT WORSE ELSEWHERE: " in page.text
+    assert "keep REMOVE" not in page.text and "keep SKIP" not in page.text
+
+
+def test_area_growth_is_visible(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work = _two_tries(tmp_path, monkeypatch, 0.01, 0.01), tmp_path / "work"
+    path = run_dirs(tmp_path / "sources" / f"try1_{B}", "nangate45", "aes", "base")[0] / "6_report.json"
+    data = json.loads(path.read_text())
+    data.update({k: v * 2 for k, v in data.items() if k.endswith("design__instance__area")})
+    path.write_text(json.dumps(data))
+    _fix(capsys, _timing_argv(work, flow, "--execute"))
+    _page(tmp_path, flow, work, d="aes")
+    summaries = re.findall("<summary>(.*?)</summary>", (tmp_path / "report.html").read_text())
+    assert any(x.startswith("Notes; area: ") and x.endswith(" WORSE") for x in summaries)
+
+
+def test_synth_differs(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work = _two_tries(tmp_path, monkeypatch, 0.01, 0.01), tmp_path / "work"
+    (tmp_path / "sources" / f"try1_{B}" / "results" / "nangate45" / "aes" / "base" / "1_synth.sdc").write_text("x\n")
+    _fix(capsys, _timing_argv(work, flow, "--execute"))
+    page = _page(tmp_path, flow, work, d="aes")
+    assert "Pass the missing VAR=value or --design-config and run fix again" in page.text
+    assert f"Try {C}" not in page.text and "--work-dir NEW_DIR" in page.text
+
+
+def test_other_inconclusive(tmp_path, fake_docker, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_STATUS", "2")
+    flow, work, _ = _error_fix(tmp_path, monkeypatch, capsys)
+    page = _page(tmp_path, flow, work)
+    assert "CORE_UTILIZATION 95 -> 45 was not evaluated: INCONCLUSIVE: make exited with status 2" in page.text
+    assert "already tried" not in page.text
+
+
+def test_original_changed(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work, _ = _error_fix(tmp_path, monkeypatch, capsys)
+    with open(run_dirs(flow, "nangate45", "gcd", "base")[0] / "2_1_floorplan.log", "a") as f:
+        f.write("more\n")
+    _not_shown(tmp_path, capsys, flow, work, "the original run's files changed since the fix run")
+
+
+def test_other_tag(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work, _ = _error_fix(tmp_path, monkeypatch, capsys)
+    logs = run_dirs(flow, "nangate45", "gcd", "base")[0]
+    shutil.copytree(logs, logs.with_name("v2"))
+    _not_shown(tmp_path, capsys, flow, work, "they are for nangate45/gcd/base, not this run", t="v2")
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_rerun_changed_or_gone(tmp_path, fake_docker, monkeypatch, capsys, remove):
+    flow, work, _ = _timing_fix(tmp_path, monkeypatch, capsys)
+    second = work / f"try2_{C}"
+    if remove:
+        shutil.rmtree(second)
+    else:
+        (run_dirs(second, "nangate45", "aes", "base")[0] / "6_report.json").write_text("{}")
+    page = _page(tmp_path, flow, work, d="aes")
+    assert f"{C} -> 0: not shown: the re-run files changed or are gone" in page.chunks
+    assert [x.split(":")[0] for x in _results(page.chunks)] == ["VERDICT"]
+
+
+def test_change_no_longer_proposed(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work, _ = _error_fix(tmp_path, monkeypatch, capsys)
+    result = work / "fix_result.json"
+    data = json.loads(result.read_text())
+    data["runs"][0]["value"] = "40"
+    result.write_text(json.dumps(data))
+    page = _page(tmp_path, flow, work)
+    assert "CORE_UTILIZATION -> 40: not shown: this change is no longer proposed for the original run" in page.chunks
+    assert not _results(page.chunks)
+
+
+def _with_run(**changes):
+    run = {"variable": "A", "value": "1", "dir": ".", "status": 0, "timed_out": False, "rerun": "0" * 64}
+    return json.dumps({"format": 1, "platform": "nangate45", "design": "gcd", "tag": "base", "original": "",
+                       "planned": 1, "finished": True, "runs": [{**run, **changes}]})
+
+
+@pytest.mark.parametrize("content", [
+    None, "{", "[]", "[" * 60000, " " * 70000, '{"format": 2}', _with_run(dir="../x"), _with_run(dir="try1_B"),
+    _with_run(variable="../x", dir="try1_../x"), _with_run(status="0"), _with_run(rerun="x"),
+])
+def test_unusable_fix_dir(tmp_path, capsys, content):
+    if content is not None:
+        (tmp_path / "fix_result.json").write_text(content)
+    out = tmp_path / "report.html"
+    assert _report(HIGH, out, "--fix-dir", str(tmp_path)) == 2
+    assert "error: " in capsys.readouterr().err and not out.exists()
+
+
+def test_planted_symlink_is_replaced(tmp_path, fake_docker, monkeypatch, capsys):
+    victim = tmp_path / "victim"
+    victim.write_text("keep")
+    real = docker.run_container
+
+    def plant(work_dir, *args):
+        outcome = real(work_dir, *args)
+        (work_dir / "fix_result.json").symlink_to(victim)
+        return outcome
+
+    monkeypatch.setattr(docker, "run_container", plant)
+    _, work, _ = _error_fix(tmp_path, monkeypatch, capsys)
+    assert victim.read_text() == "keep" and not (work / "fix_result.json").is_symlink()
+
+
+def test_write_failure_only_warns(tmp_path, fake_docker, monkeypatch, capsys):
+    def fails(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(fixresult, "save", fails)
+    monkeypatch.setenv("FAKE_SRC", str(_prepared(tmp_path, 0.1)))
+    assert main(_argv(tmp_path / "work", "--execute")) == 0
+    captured = capsys.readouterr()
+    assert "VERDICT: FIXED" in captured.out and "fix_result" not in captured.out
+    assert captured.err == "warning: could not write fix_result.json: disk full\n"
+
+
+def test_dry_run_writes_nothing(tmp_path, capsys):
+    assert main(_argv(tmp_path / "work")) == 0
+    assert not (tmp_path / "work").exists()
+
+
+def _edit_json(run, design, name, values):
+    path = run_dirs(run, "nangate45", design, "base")[0] / name
+    path.write_text(json.dumps({**json.loads(path.read_text()), **values}))
+
+
+DIRTY = {"detailedroute__route__drc_errors": 3, "detailedroute__antenna__violating__nets": 2}
+DIRTY_TEXT = ("Not judged, but check: the re-run has 3 routing DRC violation(s) at 5_2_route "
+              "and 2 net(s) with antenna violations at 5_2_route.")
+
+
+@pytest.mark.parametrize("slack,advice", [
+    (0.1, "FIXED on a re-run: keep CORE_UTILIZATION=45. "),
+    (-1.0, "Keep CORE_UTILIZATION=45: it removed the original error, but the run still fails: setup timing at "),
+])
+def test_kept_change_states_rerun_counts(tmp_path, fake_docker, monkeypatch, capsys, slack, advice):
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(HIGH / "logs", flow / "logs")
+    prepared = _prepared(tmp_path, slack)
+    _edit_json(prepared, "gcd", "5_2_route.json", DIRTY)
+    monkeypatch.setenv("FAKE_SRC", str(prepared))
+    _fix(capsys, _argv(work, "--execute", flow=flow))
+    page = _page(tmp_path, flow, work)
+    line = next(x for x in page.chunks if x.startswith(advice))
+    assert line.endswith(DIRTY_TEXT)
+    assert "Nothing further to try" not in page.text
+
+
+def test_still_fails_advice(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work, _ = _error_fix(tmp_path, monkeypatch, capsys, -1.0)
+    page = _page(tmp_path, flow, work)
+    assert any(x.startswith("Keep CORE_UTILIZATION=45: it removed the original error, but the run still fails: "
+                            "setup timing at ") for x in page.chunks)
+    assert not [x for x in page.chunks if x.startswith("FLW-0024: ")]
+    assert "already tried" not in page.text and "--work-dir NEW_DIR" not in page.text
+
+
+def _assert_rerun_advice(page):
+    line = next(x for x in page.chunks if "probably a missing VAR=value. " in x and " was not evaluated: " in x)
+    assert line.endswith("Pass the missing VAR=value or --design-config and run fix again.")
+    assert any(x.startswith("flow-orch fix ") and x.endswith("--work-dir NEW_DIR") for x in page.chunks)
+
+
+def test_utilization_mismatch(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(HIGH / "logs", flow / "logs")
+    prepared = _prepared(tmp_path, 0.1)
+    _edit_json(prepared, "gcd", "2_1_floorplan.json", {"floorplan__design__instance__area": 1})
+    monkeypatch.setenv("FAKE_SRC", str(prepared))
+    _fix(capsys, _argv(work, "--execute", flow=flow))
+    _assert_rerun_advice(_page(tmp_path, flow, work))
+
+
+def test_timing_mismatch(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work = _two_tries(tmp_path, monkeypatch, -0.015, -0.005), tmp_path / "work"
+    _edit_json(tmp_path / "sources" / f"try2_{C}", "aes", "2_1_floorplan.json", {"floorplan__design__io": 1})
+    _fix(capsys, _timing_argv(work, flow, "--execute"))
+    _assert_rerun_advice(_page(tmp_path, flow, work, d="aes"))

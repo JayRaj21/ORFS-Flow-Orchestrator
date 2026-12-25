@@ -56,7 +56,7 @@ _OBS_PATTERNS += (
 )
 _STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version"}
 
-_REPORTS = {
+REPORTS = {
     "2_1_floorplan": "2_floorplan_final.rpt",
     "3_3_place_gp": "3_global_place.rpt",
     "3_4_place_resized": "3_resizer.rpt",
@@ -367,9 +367,9 @@ def _parse_report(stage: str, source: Path, text: str) -> list[SetupPath]:
 def _report_paths(run: Run) -> list[SetupPath]:
     paths = []
     for st in run.stages:
-        if st.id not in _REPORTS:
+        if st.id not in REPORTS:
             continue
-        report = run.reports_dir / _REPORTS[st.id]
+        report = run.reports_dir / REPORTS[st.id]
         try:
             if not report.is_file():
                 continue
@@ -412,3 +412,11 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
     # logs_dir is <flow>/logs/<platform>/<design>/<tag>
     run.synth = _synth_digests(run.logs_dir.parent.parent.parent.parent / "results" / platform / design / tag)
     return run
+
+
+def ingest_rerun(work_dir: Path, platform: str, design: str, tag: str) -> Run:
+    """The Run a re-run left in its work directory, empty if it wrote no logs."""
+    logs, reports = run_dirs(work_dir, platform, design, tag)
+    if logs.is_dir():
+        return ingest(platform, design, tag, logs, reports)
+    return Run(platform, design, tag, logs, reports)

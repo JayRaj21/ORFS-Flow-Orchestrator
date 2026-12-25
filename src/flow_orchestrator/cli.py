@@ -1,20 +1,22 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import functools
 import os
 import shlex
+import shutil
 import sys
+import time
 import uuid
 from pathlib import Path
 
-from . import catalog, causes, designfiles, fixes, timing, trend, verify
-from .diagnosis import Diagnosis, cut_lines, first_failure, hold_lines, ok_lines
-from .ingest import ingest, run_dirs
+from . import catalog, designfiles, fixes, fixresult, report, timing, trend, verify
+from .diagnosis import Diagnosis, cut_lines, first_failure, ok_lines
+from .ingest import ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Run, Severity
 from .runner import docker
 
-_SETTINGS_NOTE = ("Settings the original run used are not known from its logs; "
-                  "pass any non-default ones as VAR=value.")
 _MAKE_CONTROL_VARS = {"MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKEFILES", "MAKE", "SHELL"}
 _VERDICT_EXIT = {"fixed": 0, "still_fails": 1, "not_fixed": 1, "inconclusive": 3}
 _NOT_CHANGED = "The clock period and I/O delays are not changed."
@@ -82,10 +84,7 @@ def _run_and_ingest(a, work_dir: Path, cmd: list[str], container: str) -> tuple[
             print(f"MAKE: timed out after {outcome.seconds} seconds")
         else:
             print(f"MAKE: status {outcome.status}, {outcome.seconds} seconds")
-        logs, reports = run_dirs(work_dir, a.platform, a.design, a.tag)
-        if logs.is_dir():
-            return outcome, ingest(a.platform, a.design, a.tag, logs, reports)
-        return outcome, Run(a.platform, a.design, a.tag, logs, reports)
+        return outcome, ingest_rerun(work_dir, a.platform, a.design, a.tag)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return None
@@ -100,6 +99,34 @@ def _command(a, work_dir: Path, make_vars: dict[str, str],
 
 def _print_command(work_dir: Path, cmd: list[str]) -> None:
     print(f"COMMAND: {shlex.join(['mkdir', '-p', str(work_dir)])} && {shlex.join(cmd)}")
+
+
+def _original_fingerprint(run: Run) -> str | None:
+    try:
+        return fixresult.fingerprint(run)
+    except OSError as e:
+        print(f"warning: {fixresult.RESULT_NAME} will not be written: {e}", file=sys.stderr)
+        return None
+
+
+def _save(top: Path, run: Run, original_fp: str, runs: list[dict], planned: int, finished: bool) -> None:
+    try:
+        fixresult.save(top, run, original_fp, runs, planned, finished)
+    except OSError as e:
+        print(f"warning: could not write {fixresult.RESULT_NAME}: {e}", file=sys.stderr)
+
+
+def _record(top: Path, run: Run, original_fp: str | None, runs: list[dict], change: fixes.Change | fixes.TimingChange,
+            directory: str, outcome: docker.Outcome, rerun: Run, planned: int, finished: bool) -> None:
+    if original_fp is None:
+        return
+    try:
+        runs.append({"variable": change.variable, "value": change.new, "dir": directory, "status": outcome.status,
+                     "timed_out": outcome.timed_out, "rerun": fixresult.fingerprint(rerun)})
+    except OSError as e:
+        print(f"warning: could not write {fixresult.RESULT_NAME}: {e}", file=sys.stderr)
+        return
+    _save(top, run, original_fp, runs, planned, finished)
 
 
 def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], make_vars: dict[str, str],
@@ -142,7 +169,7 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
             print(f"  observed {o.source.name}:{o.line}: {o.text}")
         print(f"  (inferred) {change.why}")
         _print_command(work_dir, cmd)
-    print(_SETTINGS_NOTE)
+    print(fixes.SETTINGS_NOTE)
     if user:
         _print_design(user, reports)
     print(f"Up to {len(tries)} run{'s' if len(tries) > 1 else ''}, one after another, "
@@ -158,26 +185,22 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
     if missing:
         return 4
 
-    kinds, best, drawbacks = [], None, []
+    tried, records = [], []
     try:
         if _image(a) is None:
             return 2
+        original_fp = _original_fingerprint(run)
         for n, (change, work_dir, container, cmd) in enumerate(tries, 1):
             ran = _run_and_ingest(a, work_dir, cmd, container)
             if ran is None:
-                if not kinds:
+                if not tried:
                     return 2
                 break
             outcome, rerun = ran
             verdict = verify.judge_timing(run, change, rerun, outcome.status, outcome.timed_out)
             _print_verdict(verdict)
-            kinds.append(verdict.kind)
-            if verdict.kind == "worse_elsewhere":
-                drawbacks.append(f"{change.variable} -> {change.new}: {verdict.headline}")
-            if verdict.kind in ("fixed", "improved"):
-                rank = (verdict.kind == "fixed", rerun.metric(FINAL_STAGE, "timing__setup__ws"))
-                if best is None or rank > best[0]:
-                    best = rank, f"{change.variable} -> {change.new}: {verdict.headline}"
+            tried.append((change, verdict, rerun))
+            _record(top, run, original_fp, records, change, work_dir.name, outcome, rerun, len(tries), False)
             if verdict.kind == "fixed":
                 break
             if verdict.synth_differs and n < len(tries):
@@ -186,12 +209,10 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 130
-    if best:
-        print(f"BEST: {best[1]}")
-    elif drawbacks:
-        print(f"BEST: no change without a drawback; {'; '.join(drawbacks)}")
-    else:
-        print("BEST: none of the changes clearly helped")
+    print(verify.best_line(tried))
+    if records:
+        _save(top, run, original_fp, records, len(tries), len(records) == len(tried))
+    kinds = [verdict.kind for _, verdict, _ in tried]
     if "fixed" in kinds:
         return 0
     return 3 if all(k == "inconclusive" for k in kinds) else 1
@@ -203,11 +224,18 @@ def _print_verdict(verdict: verify.Verdict) -> None:
         print(f"  {note}")
 
 
-def _fix(a) -> int:
+def _name_refusal(a) -> str | None:
+    """Why fix does not accept the run's names, if it does not."""
     for label in ("platform", "design", "tag"):
         if not docker.NAME_RE.match(getattr(a, label)):
-            print(f"--{label} must match [A-Za-z0-9_-]+: {getattr(a, label)!r}", file=sys.stderr)
-            return 2
+            return f"--{label} must match [A-Za-z0-9_-]+: {getattr(a, label)!r}"
+    return None
+
+
+def _fix(a) -> int:
+    if refusal := _name_refusal(a):
+        print(refusal, file=sys.stderr)
+        return 2
     try:
         make_vars = docker.parse_make_vars(a.make_vars)
     except ValueError as e:
@@ -259,7 +287,7 @@ def _fix(a) -> int:
             print("NO KNOWN FIX APPLIES")
             return 4
         return 0
-    proposal = None if dx.cut else fixes.propose(run, dx)
+    proposal = fixes.propose(run, dx)
     if proposal is None:
         changes = fixes.propose_timing(run, dx)
         if changes:
@@ -297,7 +325,7 @@ def _fix(a) -> int:
     for o in change.observed:
         print(f"  observed {o.source.name}:{o.line}: {o.text}")
     print(f"  (inferred) {change.why}")
-    print(_SETTINGS_NOTE)
+    print(fixes.SETTINGS_NOTE)
     if user:
         _print_design(user, [report])
     _print_command(work_dir, cmd)
@@ -308,6 +336,7 @@ def _fix(a) -> int:
     try:
         if _image(a) is None:
             return 2
+        original_fp = _original_fingerprint(run)
         ran = _run_and_ingest(a, work_dir, cmd, container)
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
@@ -317,7 +346,95 @@ def _fix(a) -> int:
     outcome, rerun = ran
     verdict = verify.judge(run, target, change, rerun, outcome.status, outcome.timed_out)
     _print_verdict(verdict)
+    _record(work_dir, run, original_fp, [], change, ".", outcome, rerun, 1, True)
     return _VERDICT_EXIT[verdict.kind]
+
+
+def _refusal(output: Path, force: bool) -> str | None:
+    """Why the report must not be written to output, if it must not."""
+    if output.suffix != ".html":
+        return f"the output name must end in .html: {output}"
+    if not output.parent.is_dir():
+        return f"no such directory: {output.parent}"
+    if output.is_symlink():
+        return f"the output is a symlink: {output}"
+    if not output.exists():
+        return None
+    if not force:
+        return f"{output} exists; add --force to replace an earlier report"
+    marker = report.MARKER.encode()
+    if output.is_file():
+        with open(output, "rb") as f:
+            if f.read(len(marker)) == marker:
+                return None
+    return f"{output} is not a flow-orch report and is not replaced"
+
+
+def _publish(tmp: Path, output: Path, force: bool) -> None:
+    if force:
+        if refusal := _refusal(output, force):
+            raise OSError(refusal)
+        os.replace(tmp, output)
+        return
+    try:
+        try:
+            os.link(tmp, output)
+        except OSError as e:
+            if e.errno not in (errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS):
+                raise
+            _copy_new(tmp, output)
+    except FileExistsError:
+        raise OSError(f"{output} was created while the report was being made and is not replaced") from None
+
+
+def _copy_new(source: Path, output: Path) -> None:
+    """For filesystems without hard links."""
+    with open(source, "rb") as src:
+        dst = open(output, "xb")
+        try:
+            with dst:
+                shutil.copyfileobj(src, dst)
+        except BaseException:
+            output.unlink()
+            raise
+
+
+def _report(a) -> int:
+    try:
+        refusal = _refusal(a.output, a.force)
+        if refusal:
+            print(f"error: {refusal}", file=sys.stderr)
+            return 2
+        logs, reports = run_dirs(a.flow_dir, a.platform, a.design, a.tag)
+        run = ingest(a.platform, a.design, a.tag, logs, reports) if logs.is_dir() else None
+        if run is None or not run.stages:
+            print(f"no logs at {logs}", file=sys.stderr)
+            return 2
+        results = None
+        if a.fix_dir is not None:
+            try:
+                results = fixresult.load(a.fix_dir, run)
+            except ValueError as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 2
+        dx = first_failure(run)
+        summary = report.summarize(run, dx)
+        rows = trend.stage_rows(run)
+        tag = [] if a.tag == "base" else ["--tag", a.tag]
+        command = shlex.join(["flow-orch", "fix", "--flow-dir", str(a.flow_dir), "--platform", a.platform,
+                              "--design", a.design, *tag, "--work-dir", "NEW_DIR"])
+        todo = report.actions(run, dx, summary, rows, results, command, _name_refusal(a))
+        page = report.to_html(run, dx, summary, rows, todo, results, str(a.flow_dir),
+                              time.strftime("%Y-%m-%d %H:%M"))
+        fixresult.write_atomic(a.output, page, functools.partial(_publish, force=a.force))
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if results and results.problem:
+        print(f"Fix results not shown: {results.problem}", file=sys.stderr)
+    print(f"{a.platform}/{a.design}/{a.tag}: {summary.head[0]}")
+    print(f"REPORT: {a.output}")
+    return 0
 
 
 def main(argv=None) -> int:
@@ -332,6 +449,10 @@ def main(argv=None) -> int:
     s = sub.add_parser("stages", parents=[run_args], help="timing, skew, DRC and antenna at every stage, and where they got worse")
     s.add_argument("--threshold", type=float, default=trend.DEFAULT_THRESHOLD,
                    help="percent growth in TNS, minimum period or clock skew that gets flagged (default: %(default)s)")
+    r = sub.add_parser("report", parents=[run_args], help="write one readable HTML page about a run")
+    r.add_argument("-o", "--output", type=Path, required=True, metavar="FILE.html")
+    r.add_argument("--force", action="store_true", help="replace an earlier report at that path")
+    r.add_argument("--fix-dir", type=Path, help="work directory of a fix --execute run, to include its results")
     f = sub.add_parser("fix", parents=[run_args], help="propose one change for a failed run and, with --execute, re-run and judge it")
     f.add_argument("--work-dir", type=Path, required=True, help="new or empty directory for the re-run")
     f.add_argument("--image", default=docker.DEFAULT_IMAGE, help="default: %(default)s")
@@ -359,6 +480,8 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "fix":
         return _fix(a)
+    if a.cmd == "report":
+        return _report(a)
 
     logs, reports = run_dirs(a.flow_dir, a.platform, a.design, a.tag)
     if not logs.is_dir():
@@ -373,42 +496,8 @@ def main(argv=None) -> int:
     if not run.stages:
         print(f"no logs at {logs}", file=sys.stderr)
         return 2
-    dx = first_failure(run)
+    summary = report.summarize(run, first_failure(run))
     print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, {len(run.findings)} findings")
-    if dx.cut:
-        for line in cut_lines(dx.cut):
-            print(line)
-    if dx.first_failure is None:
-        if dx.cut:
-            return 3
-        if dx.unverified:
-            print(f"NOT VERIFIED: {dx.unverified}")
-            return 3
-        for line in ok_lines(run, dx):
-            print(line)
-        return 0
-    print(f"FIRST FAILURE: {dx.first_failure} — {dx.reason}")
-    for line in hold_lines(run, dx):
+    for line in (*summary.head, *summary.messages, *summary.detail):
         print(line)
-    logged = {f.stage for f in dx.evidence}
-    if dx.onset is not None and dx.first_failure not in logged:
-        neither = dx.onset != dx.first_failure and dx.onset not in logged
-        where = f"{dx.first_failure} or {dx.onset}" if neither else dx.first_failure
-        print(f"  no known timing-related message was logged at {where}")
-    seen = set()
-    for f in dx.evidence[:5]:
-        print(f"  [{f.severity.name} {f.code}] {f.message}  ({f.source.name}:{f.line})")
-        e = catalog.lookup(f.code, f.severity)
-        if e is not None and f.code not in seen:
-            seen.add(f.code)
-            for line in catalog.hint_lines(e):
-                print(f"      {line}")
-    for line in timing.explain_lines(run, dx):
-        print(line)
-    for link in causes.find_links(run, dx):
-        for line in causes.link_lines(link):
-            print(line)
-    for r in causes.find_repairs(run, dx):
-        for line in causes.repair_lines(r):
-            print(line)
-    return 1
+    return summary.exit_code
