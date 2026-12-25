@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from .diagnosis import Diagnosis
 from .model import FINAL_STAGE, Finding, Observation, Run, Severity
 
+SETTINGS_NOTE = ("Settings the original run used are not known from its logs; "
+                 "pass any non-default ones as VAR=value.")
 _TARGET_UTILIZATION = 50
 _REPEATED_METRICS = ("timing__setup__ws", "timing__setup__tns", "design__instance__area", "design__io")
 
@@ -52,6 +54,8 @@ FIXES: dict[str, Callable[[Run, Finding], Change | None]] = {
 
 
 def propose(run: Run, dx: Diagnosis) -> tuple[Finding, Change] | None:
+    if dx.cut:
+        return None
     for f in dx.evidence:
         if f.severity != Severity.ERROR or f.code not in FIXES:
             continue

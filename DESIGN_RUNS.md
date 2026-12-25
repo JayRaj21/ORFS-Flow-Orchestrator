@@ -850,3 +850,16 @@ base and changed runs of aes and gcd, so `SKIP_INCREMENTAL_REPAIR` requires them
 5. Runs can take longer: ibex went from 731 s to 1204 s.
 6. For `REMOVE_ABC_BUFFERS`, differences in placement, CTS or routing settings between the original run and the re-run
    cannot be detected.
+
+## 2026-12-25 — `report`, one HTML page per run
+
+**Decisions.** `diagnose` and the page are built from the same summary, so the page cannot say something else.
+`fix --execute` records facts only (status, timeout and file digests) in `fix_result.json`; `report` judges the
+re-runs again with the same code, and shows nothing as a verdict if the original or a re-run changed. Log text is
+escaped, stripped of non-printing characters and, past 400 characters, cut in the middle (suggested commands are not). An existing output is replaced only if it is
+an earlier report.
+
+**Limits.**
+
+1. The digests notice changed files, not a deliberately forged `fix_result.json`.
+2. Fix results are found only through `--fix-dir`.

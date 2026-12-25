@@ -124,14 +124,19 @@ def why_unverified(run: Run) -> str | None:
     return "; ".join(missing) or None
 
 
+def ok_status(run: Run) -> str:
+    """"OK" or "OK SO FAR", for a run with no failure."""
+    return "OK" if {FINAL_STAGE, _MERGE_STAGE} <= {s.id for s in run.stages} else "OK SO FAR"
+
+
 def ok_lines(run: Run, dx: Diagnosis) -> list[str]:
-    ids = {s.id for s in run.stages}
-    if FINAL_STAGE in ids:
-        if _MERGE_STAGE in ids:
-            return [f"OK: {dx.reason}"]
-        return [f"OK SO FAR: {dx.reason}",
+    status = ok_status(run)
+    if status == "OK":
+        return [f"OK: {dx.reason}"]
+    if any(s.id == FINAL_STAGE for s in run.stages):
+        return [f"{status}: {dx.reason}",
                 f"  there is no {_MERGE_STAGE} log: the GDS merge was not run, or the flow was stopped before it"]
-    return [f"OK SO FAR: {dx.reason}",
+    return [f"{status}: {dx.reason}",
             f"  the logs reach only the {run.stages[-1].phase} phase and there is no {FINAL_STAGE} log: "
             f"the flow was stopped there or interrupted between steps"]
 

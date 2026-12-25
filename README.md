@@ -62,6 +62,20 @@ flow-orch catalog [--markdown | --compact]
 - `stages` prints setup and hold slack and TNS, setup clock skew, routing DRC violations and antenna-violating nets at each stage that records them. It flags slack turning negative; negative TNS, minimum clock period or clock skew growing by more than `--threshold` percent (skew is compared by size, ignoring sign); nonzero skew after a previous value of exactly zero ("appeared"); and any DRC or antenna violation. It is a report and gives no verdict, so it exits 0 (2 if there are no logs).
 - `catalog` lists every known id with its sources, `--markdown` prints the full table and `--compact` prints the table below.
 
+## Report
+
+```
+flow-orch report --flow-dir /path/to/flow --platform nangate45 --design gcd -o report.html
+                 [--tag base] [--force] [--fix-dir /path/to/fix-work-dir]
+```
+
+- It writes one HTML page about a run: the verdict, what to do, a stage table and the rest of `diagnose` collapsed. The page has no script and loads nothing.
+- DRC and antenna counts are listed, not judged.
+- The output name must end in `.html`. `--force` replaces an earlier report, never any other file.
+- `--fix-dir` adds the results of a `fix --execute` run, judged again from its logs. They are left out, with the reason, if the original run or a re-run changed since. The verdict at the top is always the original's.
+- `fix --execute` now writes `fix_result.json` in `--work-dir` for this.
+- Exit code: 0 = page written, whatever the verdict; 2 = nothing written (no logs, refused output, unusable `--fix-dir`, or a read or write error).
+
 ## Fix and re-run
 
 ```
