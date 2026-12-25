@@ -6,7 +6,7 @@ Finds the first stage where an OpenROAD-flow-scripts (ORFS) run goes wrong, from
 For known message ids it adds a hint: the kind of problem, likely causes and what to try.
 
 **Status:** early. It reads the logs and metrics of every stage, and for two error ids, and for some setup timing failures, it can propose a change, re-run the flow and compare.
-Only errors, cut-off steps and setup and hold timing are judged so far, and it can point to an earlier stage for three error ids.
+Only errors, cut-off steps, setup and hold timing, and routing DRC and antenna violations left after detailed routing are judged so far, and it can point to an earlier stage for three error ids.
 
 ## Example
 
@@ -51,9 +51,10 @@ flow-orch catalog [--markdown | --compact]
 
 - It reads an ORFS `flow/` directory laid out as `logs/<platform>/<design>/<tag>/`; `--tag` defaults to `base`.
 - It prints the first failing stage and up to five log lines that show it, with a hint once per known id.
+- It fails a run whose final detailed-routing DRC or antenna count is above zero, and, for counts from `5_2_route`, names `5_route_drc.rpt` or `drt_antennas.log` in the reports directory, where the violations are listed. With a setup or hold failure it adds `ALSO FAILS ROUTING`.
 - For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block quoting earlier log lines (file:line, whitespace collapsed).
-- It prints `INCOMPLETE:` when a step did not finish or did not succeed without logging an error it recognises. When no failure is found but the logs stop before `6_report`, or there is no `6_1_merge` log, it prints `OK SO FAR:` instead of `OK:`. A run that reached `6_report` gets `NOT VERIFIED:` instead when a phase between others has no logs, `6_report` has no setup slack, or it has no hold slack although earlier stages measured it.
-- Exit code: 0 = no failure found (`OK` or `OK SO FAR`), 1 = error, setup or hold failure found (also if a step was cut off), 2 = no logs found at that path, 3 = no failure was found but a step was cut off or the run could not be verified.
+- It prints `INCOMPLETE:` when a step did not finish or did not succeed without logging an error it recognises. When no failure is found but the logs stop before `6_report`, or there is no `6_1_merge` log, it prints `OK SO FAR:` instead of `OK:`. A run that reached `6_report` gets `NOT VERIFIED:` instead when a phase between others has no logs, `6_report` has no setup slack, or it has no hold slack although earlier stages measured it. It also gets `NOT VERIFIED:` when it has route-phase logs but no final routing DRC or antenna count was recorded (detailed routing was skipped, or an ORFS version that does not record them).
+- Exit code: 0 = no failure found (`OK` or `OK SO FAR`), 1 = error, setup, hold, routing DRC or antenna failure found (also if a step was cut off), 2 = no logs found at that path, 3 = no failure was found but a step was cut off or the run could not be verified.
 - A timing failure lists only messages catalogued as timing. When the reported stage has none, it says `no known timing-related message was logged at <stage>`; if the stage where slack turned negative is a different one and has none either, both are named (`at <stage> or <onset>`).
 - When setup timing fails it may add a `WORST SETUP PATH AT <final stage>` block: the size of the miss, the path's start and end, how arrival and required time add up, the largest cell delays, and related slacks. It comes from that stage's report and is shown only if its slack agrees with the stage's metric.
 - When slack is negative at every stage that measured it (and at least two did), it also adds a `FAILS FROM THE START` block (worst slack, TNS and violating endpoints, early and final, and final TNS divided by the final violating endpoint count) and a second path block for the first of those stages. TNS can leave out pins that the violation count includes, so that quotient is not an average miss.
@@ -70,7 +71,7 @@ flow-orch report --flow-dir /path/to/flow --platform nangate45 --design gcd -o r
 ```
 
 - It writes one HTML page about a run: the verdict, what to do, a stage table and the rest of `diagnose` collapsed. The page has no script and loads nothing.
-- DRC and antenna counts are listed, not judged.
+- Routing DRC and antenna violations left after detailed routing are judged; KLayout DRC (`make drc`) is not.
 - The output name must end in `.html`. `--force` replaces an earlier report, never any other file.
 - `--fix-dir` adds the results of a `fix --execute` run, judged again from its logs. They are left out, with the reason, if the original run or a re-run changed since. The verdict at the top is always the original's.
 - `fix --execute` now writes `fix_result.json` in `--work-dir` for this.
@@ -107,23 +108,26 @@ flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-
 - `VAR=value` is evaluated by make inside the container: `$(shell ...)` in a value runs there, with write access to the work directory and with network access. Write a literal `$` as `$$`. Do not pass values from others unchecked.
 - A `config.mk` given with `--design-config` is code. With `--execute` it runs in the container as your user id: it can read everything mounted, write the work directory and use the network. A dry run only reads it as text.
 - A timeout, Ctrl-C, SIGTERM, SIGHUP or SIGQUIT removes the container. A signal that was already ignored at start (as SIGHUP is under `nohup`) stays ignored and does not stop the run. Other signals, SIGKILL included, are not handled and may leave it running (`docker ps --filter name=flow-orch-`).
-- `FIXED` means the original failure is gone, no error is logged, setup and hold slack were measured at `6_report` and no setup or hold timing failure is found. A run can lose the original error and still fail, and the verdict says so.
+- `FIXED` means the original failure is gone, no error is logged, setup and hold slack were measured at `6_report`, the final routing DRC and antenna counts were recorded, no step is cut off and no setup, hold, routing DRC or antenna failure is found. A run can lose the original error and still fail, and the verdict says so.
 - Timing verdicts, each with setup WS and TNS, hold WS, area, routed DRC and antenna nets as `original -> re-run`:
-  - `FIXED`: final setup slack is not negative and hold is clean.
+  - `FIXED`: final setup slack is not negative, hold is clean and no routing DRC or antenna violation is left.
   - `TIMING MET, BUT WORSE ELSEWHERE`: the same, but routed DRC or antenna violations went up.
-  - `IMPROVED, STILL FAILS`: setup WS gained at least 5% of the original miss and TNS is at most 5% worse.
+  - `IMPROVED, STILL FAILS`: setup WS gained at least 5% of the original miss and TNS is at most 5% worse; or setup timing is met and nothing got worse, but routing DRC or antenna violations are left.
   - `SETUP BETTER, BUT WORSE ELSEWHERE`: setup gained that much, but hold turned negative or more negative, or routed DRC or antenna violations went up.
   - `NO CLEAR IMPROVEMENT`, `NOT FIXED` (the re-run logged an error) and `INCONCLUSIVE` (which includes a run with timing met whose routed DRC or antenna count was not measured in both runs).
-- Exit code: 0 = dry run with a proposal, any run `FIXED`, or an original reported `OK` or `OK SO FAR`; 1 = at least one conclusive run and none `FIXED`; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = every run inconclusive; 4 = no known fix applies (including hold-only failures, an original that did not reach `6_report`, one that is cut off or `NOT VERIFIED`, and with `--execute` a timing failure whose original lacks a constraints or netlist file); 130 = interrupted.
+- Exit code: 0 = dry run with a proposal, any run `FIXED`, or an original reported `OK` or `OK SO FAR`; 1 = at least one conclusive run and none `FIXED`; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = every run inconclusive; 4 = no known fix applies (including hold-only and routing-only failures, an original that did not reach `6_report`, one that is cut off or `NOT VERIFIED`, and with `--execute` a timing failure whose original lacks a constraints or netlist file); 130 = interrupted.
 
 ## How it decides
 
 - Logged errors win, and the earliest stage with an error is reported.
-- With no errors only the final stage's setup slack matters. Early negative slack that recovers is ignored.
+- With no errors, setup is judged by the final stage's slack only. Early negative slack that recovers is ignored.
 - If it is negative, a later stage is reported when the violation at least doubled in that one stage, the minimum clock period went up by at least 1%, and every later stage, including the final one, stayed worse than the value before that step. If several steps qualify, the largest drop in slack wins. Otherwise the stage where slack turned negative and stayed negative is reported.
 - When a later stage is reported, the reason still names the stage where slack turned negative.
 - An earlier stage is named only from numbers that earlier logs print, and only if every required line is found.
 - With no errors, hold fails if the last measured hold slack is negative and was measured at CTS or later. The earliest stage from CTS on from which hold stayed negative is reported. A setup failure is reported first, with `ALSO FAILS HOLD`.
+- With no errors, routing fails if `detailedroute__route__drc_errors` or `detailedroute__antenna__violating__nets` is above zero. Each is taken from the last step that recorded it; in a step after `5_2_route` (a hook that routes again) it counts without that prefix too. These are the final counts: per-iteration and global-route counts are not judged, and of repeated antenna values the last one is used. It fails also if the run stopped after routing, but the counts of a step that was cut off are ignored.
+- The order of precedence is logged error, setup, hold, routing. With a logged error routing is not judged.
+- KLayout DRC (`make drc`) is a separate step that records no metric and is not judged.
 - A step is cut off if only ORFS's temporary log was left, or its log lacks the `Elapsed time` line or the result table that ORFS adds after success. That a step was killed is always an inference. Yosys steps are judged by the table only when another Yosys step has it, since ORFS added it to them later.
 - With a logged error, a cut-off step is reported only if it ran before the step with the error, and then `fix` proposes nothing.
 - It never reads make variables.

@@ -1,0 +1,5 @@
+{
+  "first_failure": "5_2_route",
+  "reason_contains": "left 9 routing DRC violation(s)",
+  "note": "gcd with a 2.0 ns clock and detailed routing stopped after one optimization iteration (DETAILED_ROUTE_END_ITERATION=1). No errors and timing is met, exit status 0, but detailedroute__route__drc_errors is 9 (48 at iteration 0) and the final antenna count is 0."
+}

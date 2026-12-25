@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .diagnosis import first_failure, format_hold, why_unverified
+from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, first_failure, format_hold, routing_counts, unmeasured_routing,
+                        why_unverified)
 from .fixes import Change, TimingChange
 from .ingest import LATE_SDCS, SYNTH_FILES
 from .model import FINAL_STAGE, Finding, Run, Severity
@@ -15,15 +16,13 @@ _HOLD_SLACK = "timing__hold__ws"
 _REL_TOL = 1e-6
 _GONE = "ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS"
 _AREA = "design__instance__area"
-_DRC = "route__drc_errors"
-_ANTENNA = "antenna__violating__nets"
 _REPORTED = (
     ("setup WS", FINAL_STAGE, _SLACK),
     ("setup TNS", FINAL_STAGE, "timing__setup__tns"),
     ("hold WS", FINAL_STAGE, _HOLD_SLACK),
     ("area", FINAL_STAGE, _AREA),
-    ("routed DRC", "5_2_route", _DRC),
-    ("antenna nets", "5_2_route", _ANTENNA),
+    ("routed DRC", "5_2_route", DRC_COUNT),
+    ("antenna nets", "5_2_route", ANTENNA_COUNT),
 )
 _MIN_GAIN = 0.05  # share of the original setup miss
 _MAX_TNS_GROWTH = 0.05
@@ -111,6 +110,7 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
         return _inconclusive("no setup slack was recorded at any finish stage", *notes)
 
     dx = first_failure(rerun)
+    also_routing = f"the re-run also fails routing: {dx.routing}"
     if dx.hold is not None and dx.onset is None:
         before = original.metric(dx.first_failure, _HOLD_SLACK)
         if before is not None and before < 0:
@@ -118,11 +118,17 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
                     f"({format_hold(before)}), so this was there before the change")
         else:
             note = _cannot_show(target)
+        if dx.routing is not None:
+            notes.append(also_routing)
         return Verdict("still_fails", f"{_GONE}: hold timing at {dx.first_failure}: {dx.reason}",
                        (*notes, note))
+    if dx.routing is not None and dx.onset is None:
+        return Verdict("still_fails", f"{_GONE}: {dx.routing}", (*notes, _cannot_show(target)))
     if dx.first_failure is not None:
         if dx.hold is not None:
             notes.append(f"the re-run also fails hold: {dx.hold}")
+        if dx.routing is not None:
+            notes.append(also_routing)
         before = original.metric(dx.onset, _SLACK)
         if before is not None and before < 0:
             note = (f"the original run already had negative setup slack at {dx.onset} ({before:.3f}), "
@@ -136,8 +142,12 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
     if (rerun.metric(FINAL_STAGE, _SLACK) is None or rerun.recorded(FINAL_STAGE, _HOLD_SLACK) is None
             or _hold_lost(rerun)):
         return _inconclusive(f"setup and hold slack were not both measured at {FINAL_STAGE}", *notes)
-    return Verdict("fixed", f"FIXED: {target.code} is gone and no error, setup or hold timing failure was found",
-                   tuple(notes))
+    if dx.cut:
+        return _inconclusive(f"a step of the re-run did not finish or did not succeed: {dx.cut.stage}", *notes)
+    if unmeasured := unmeasured_routing(rerun):
+        return _inconclusive(f"the re-run is not verified: {unmeasured}", *notes)
+    return Verdict("fixed", f"FIXED: {target.code} is gone and no error, setup, hold, routing DRC or antenna "
+                            f"failure was found", tuple(notes))
 
 
 def _missing_synth_files(run: Run) -> list[str]:
@@ -163,7 +173,7 @@ def _worse(suffix: str, a: float | None, b: float | None) -> bool:
         return False
     if suffix == _HOLD_SLACK:
         return b < 0 and b < a
-    if suffix in (_DRC, _ANTENNA):
+    if suffix in (DRC_COUNT, ANTENNA_COUNT):
         return b > a
     return suffix == _AREA and b > a * (1 + _MAX_AREA_GROWTH)
 
@@ -171,15 +181,22 @@ def _worse(suffix: str, a: float | None, b: float | None) -> bool:
 def _value(suffix: str, value: float | None) -> str:
     if value is None:
         return "-"
-    if suffix in (_DRC, _ANTENNA):
+    if suffix in (DRC_COUNT, ANTENNA_COUNT):
         return f"{value:.0f}"
     return f"{value:.1f}" if suffix == _AREA else format_hold(value)
+
+
+def _reported(run: Run, stage: str, suffix: str) -> float | None:
+    if suffix not in (DRC_COUNT, ANTENNA_COUNT):
+        return run.metric(stage, suffix)
+    count = routing_counts(run)[suffix]
+    return None if count is None else count[1]
 
 
 def _metric_lines(original: Run, rerun: Run) -> list[str]:
     out = []
     for label, stage, suffix in _REPORTED:
-        a, b = original.metric(stage, suffix), rerun.metric(stage, suffix)
+        a, b = (_reported(run, stage, suffix) for run in (original, rerun))
         line = f"{label}: {_value(suffix, a)} -> {_value(suffix, b)}"
         if suffix == _AREA and a and b is not None:
             line += f" ({(b / a - 1) * 100:+.1f}%)"
@@ -192,17 +209,17 @@ def _metric_lines(original: Run, rerun: Run) -> list[str]:
 def _worse_elsewhere(original: Run, rerun: Run) -> list[str]:
     out = []
     for label, stage, suffix in _REPORTED:
-        a, b = original.metric(stage, suffix), rerun.metric(stage, suffix)
-        if suffix in (_HOLD_SLACK, _DRC, _ANTENNA) and _worse(suffix, a, b):
+        a, b = (_reported(run, stage, suffix) for run in (original, rerun))
+        if suffix in (_HOLD_SLACK, DRC_COUNT, ANTENNA_COUNT) and _worse(suffix, a, b):
             out.append(f"{label} {_value(suffix, a)} -> {_value(suffix, b)}")
     return out
 
 
 def _unmeasured_routing(original: Run, rerun: Run) -> list[str]:
     return [f"{label} was not measured at {stage} in {where}"
-            for label, stage, suffix in _REPORTED if suffix in (_DRC, _ANTENNA)
+            for label, stage, suffix in _REPORTED if suffix in (DRC_COUNT, ANTENNA_COUNT)
             for run, where in ((original, "the original run"), (rerun, "the re-run"))
-            if run.metric(stage, suffix) is None]
+            if _reported(run, stage, suffix) is None]
 
 
 def _observed_values(run: Run, kind: str) -> list:
@@ -314,17 +331,21 @@ def judge_timing(original: Run, change: TimingChange, rerun: Run, status: int | 
     if new >= 0 and dx.hold is None:
         if worse:
             return Verdict("worse_elsewhere", f"TIMING MET, BUT WORSE ELSEWHERE: {', '.join(worse)}", notes)
+        if dx.routing:
+            return Verdict("improved", f"IMPROVED, STILL FAILS: setup timing is met ({slacks}), but {dx.routing}",
+                           notes)
         if unmeasured := _unmeasured_routing(original, rerun):
             return _inconclusive("setup timing is met, but routing results cannot be compared",
                                  *unmeasured, *notes)
         return Verdict("fixed", f"FIXED: setup timing is met ({slacks})", notes)
+    also_routing = f", and it also fails routing: {dx.routing}" if dx.routing else ""
     gain = new - old
     old_tns, new_tns = (run.metric(FINAL_STAGE, "timing__setup__tns") for run in (original, rerun))
     if not (gain >= _MIN_GAIN * -old and old_tns is not None and new_tns is not None
             and new_tns >= old_tns - _MAX_TNS_GROWTH * abs(old_tns)):
-        return Verdict("not_improved", "NO CLEAR IMPROVEMENT", notes)
+        return Verdict("not_improved", f"NO CLEAR IMPROVEMENT{also_routing}", notes)
     measured = f"setup {slacks} ({gain:+.3f}, {gain / -old * 100:.1f}% of the miss)"
     if worse:
         return Verdict("worse_elsewhere", f"SETUP BETTER, BUT WORSE ELSEWHERE: {', '.join(worse)}; {measured}",
                        notes)
-    return Verdict("improved", f"IMPROVED, STILL FAILS: {measured}", notes)
+    return Verdict("improved", f"IMPROVED, STILL FAILS: {measured}{also_routing}", notes)

@@ -9,13 +9,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
 from . import catalog
-from .ingest import has_finished_log, run_by_synth_sh, writes_table
+from .ingest import ANTENNA_REPORT, DRC_REPORT, has_finished_log, run_by_synth_sh, writes_table
 from .model import FINAL_STAGE, PHASES, Finding, Run, Severity, Stage
 
 MATERIAL_RATIO = 2.0
 MATERIAL_PERIOD_GROWTH = 0.01
 _SETUP = "timing__setup__ws"
 _HOLD = "timing__hold__ws"
+DRC_COUNT = "route__drc_errors"
+ANTENNA_COUNT = "antenna__violating__nets"
+_ROUTE_STAGE = "5_2_route"
+_ROUTE_PREFIX = "detailedroute__"
 _MERGE_STAGE = "6_1_merge"
 # these have no step number, so they sort before steps that run earlier
 _RUN_ORDER = {"1_synth": (1, 3, ""), FINAL_STAGE: (6, 1, "6_1_fill~")}
@@ -37,6 +41,7 @@ class Diagnosis:
     evidence: list[Finding] = field(default_factory=list)
     onset: str | None = None  # setup failures only: Stage.id where slack turned negative for good
     hold: str | None = None  # why hold fails, whether or not setup also does
+    routing: str | None = None  # why routing fails, whether or not timing also does
     cut: CutOff | None = None
     unverified: str | None = None  # why a run without a failure still cannot be called OK
 
@@ -72,19 +77,24 @@ def _run_order(stage: Stage) -> tuple:
     return _RUN_ORDER.get(stage.id, stage.order)
 
 
-def cut_off(run: Run, before: Stage | None = None) -> CutOff | None:
+def _unfinished_stages(run: Run) -> list[Stage]:
     judged = [s for s in run.stages if s.log_end is not None]
     any_footer = any(s.log_end in ("no_table", "done") for s in judged)
     has_table = {run_by_synth_sh(s.id) for s in judged if s.log_end == "done" and writes_table(s.id)}
 
     def unfinished(s: Stage) -> bool:
+        if s.log_end == "tmp":
+            return True
         if s.log_end == "no_footer":
             return any_footer or len(judged) < 2
         return s.log_end == "no_table" and run_by_synth_sh(s.id) in has_table
 
-    candidates = [s for s in judged if before is None or _run_order(s) < _run_order(before)]
-    stage = (next((s for s in candidates if s.log_end == "tmp"), None)
-             or next(filter(unfinished, candidates), None))
+    return list(filter(unfinished, judged))
+
+
+def cut_off(run: Run, before: Stage | None = None) -> CutOff | None:
+    candidates = [s for s in _unfinished_stages(run) if before is None or _run_order(s) < _run_order(before)]
+    stage = next((s for s in candidates if s.log_end == "tmp"), candidates[0] if candidates else None)
     if stage is None:
         return None
     return CutOff(stage.id, stage.log_end, not has_finished_log(stage),
@@ -184,6 +194,60 @@ def hold_lines(run: Run, dx: Diagnosis) -> list[str]:
     return out
 
 
+def routing_counts(run: Run) -> dict[str, tuple[str, float] | None]:
+    """(stage, count) of the latest final measurement of each routing count, or None."""
+    cut = {s.id for s in _unfinished_stages(run)}
+    out: dict[str, tuple[str, float] | None] = {DRC_COUNT: None, ANTENNA_COUNT: None}
+    routed = False
+    for st in sorted(run.stages, key=_run_order):
+        # a hook that routes again in a later step records its counts without the detailed routing prefix
+        later, routed = routed, routed or st.id == _ROUTE_STAGE
+        if st.id in cut:
+            continue
+        for m in run.measurements:
+            if m.stage != st.id or m.name.startswith("globalroute__"):
+                continue
+            if not (later or m.name.startswith(_ROUTE_PREFIX)):
+                continue
+            for suffix in out:
+                if m.name.endswith(suffix):
+                    out[suffix] = st.id, m.value
+    return out
+
+
+def _routing_failure(run: Run) -> tuple[str, str] | None:
+    """(stage, reason) if detailed routing left violations."""
+    left: dict[str, list[str]] = {}
+    counts = routing_counts(run)
+    for suffix, what in ((DRC_COUNT, "routing DRC violation(s)"), (ANTENNA_COUNT, "net(s) with antenna violations")):
+        if counts[suffix] is not None and counts[suffix][1] > 0:
+            stage, n = counts[suffix]
+            left.setdefault(stage, []).append(f"{n:.0f} {what}")
+    if not left:
+        return None
+    stages = [s.id for s in sorted(run.stages, key=_run_order) if s.id in left]
+    return stages[0], " and ".join(f"detailed routing at {s} left {' and '.join(left[s])}" for s in stages)
+
+
+def unmeasured_routing(run: Run) -> str | None:
+    counts = routing_counts(run)
+    missing = [name for name, suffix in (("routing DRC", DRC_COUNT), ("antenna", ANTENNA_COUNT))
+               if counts[suffix] is None]
+    if not missing:
+        return None
+    return f"no {' or '.join(missing)} count was recorded after detailed routing"
+
+
+def routing_lines(run: Run, dx: Diagnosis) -> list[str]:
+    if dx.routing is None:
+        return []
+    out = [] if dx.reason == dx.routing else [f"ALSO FAILS ROUTING: {dx.routing}"]
+    counts = routing_counts(run)
+    files = " and ".join(name for suffix, name in ((DRC_COUNT, DRC_REPORT), (ANTENNA_COUNT, ANTENNA_REPORT))
+                         if counts[suffix] is not None and counts[suffix][0] == _ROUTE_STAGE and counts[suffix][1])
+    return [*out, f"  listed in {files} in the reports directory"] if files else out
+
+
 def first_failure(run: Run) -> Diagnosis:
     for st in run.stages:  # flow order
         errors = [f for f in run.findings if f.stage == st.id and f.severity == Severity.ERROR]
@@ -200,9 +264,18 @@ def first_failure(run: Run) -> Diagnosis:
         if dx.first_failure is None:
             dx = Diagnosis(stage, reason)
         dx.hold = reason
-    dx.cut = cut_off(run)
+    cut = cut_off(run)
+    routing = _routing_failure(run)
+    if routing is not None:
+        stage, reason = routing
+        if dx.first_failure is None:
+            dx = Diagnosis(stage, reason)
+        dx.routing = reason
+    dx.cut = cut
     if dx.first_failure is None:
-        dx.unverified = why_unverified(run)
+        routed = any(s.id == FINAL_STAGE for s in run.stages) and any(s.phase == "route" for s in run.stages)
+        unmeasured = unmeasured_routing(run) if routed else None
+        dx.unverified = "; ".join(filter(None, (why_unverified(run), unmeasured))) or None
     return dx
 
 

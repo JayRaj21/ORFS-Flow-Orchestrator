@@ -863,3 +863,38 @@ an earlier report.
 
 1. The digests notice changed files, not a deliberately forged `fix_result.json`.
 2. Fix results are found only through `--fix-dir`.
+
+## 2026-12-25 — Routing DRC and antenna violations fail a run
+
+**Evidence.** `5_2_route.json` records `detailedroute__route__drc_errors` and
+`detailedroute__antenna__violating__nets`; ORFS `util/genRuleFile.py` uses both. Per-iteration keys end in `__iter:N`.
+`scripts/detail_route.tcl` checks antennas in a repair loop and once more at the end, so the antenna key appears
+several times in one file and the last value is the final one.
+
+A step after detailed routing records them without that prefix: nangate45 gcd with a `PRE_FILLCELL_TCL` hook that
+routes again put `route__drc_errors: 10` in `5_3_fillcell.json`.
+
+**Decisions.** Each count is read from the last step that recorded it: with the `detailedroute__` prefix, or with any
+prefix but `globalroute__` in a step after `5_2_route`. A step that was cut off is skipped. Either one above zero fails the run, after
+logged errors, setup and hold in precedence. A run that reached `6_report` with route logs but without a count is
+`NOT VERIFIED`. Global-route antenna counts are not final and are not judged. No fix is proposed for routing.
+
+**Real runs** (`openroad/orfs:latest`; the longer periods are in copies of the SDC):
+
+1. nangate45 gcd, 2.0 ns, `DETAILED_ROUTE_END_ITERATION=1`: 9 DRC violations, exit 1. Stored as `nangate45_gcd_drc`.
+2. sky130hd riscv32i, 12.0 ns, `SKIP_ANTENNA_REPAIR_POST_DRT=1`: 3 antenna nets, exit 1. With its own 6.0 ns the
+   same setting also gave 3 nets, reported under `ALSO FAILS ROUTING` after the setup failure.
+3. Run 1 with `SKIP_DETAILED_ROUTE=1`: neither count recorded, `NOT VERIFIED`, exit 3.
+4. Run 1 with default routing: both counts 0, `OK`, exit 0.
+5. `fix --execute` on gcd with `CORE_UTILIZATION=95`: with `DETAILED_ROUTE_END_ITERATION=1` the original error went
+   and 21 DRC violations were left, exit 1; without it, `FIXED`, exit 0.
+
+`diagnose` printed the same for every earlier stored run before and after the change.
+
+**Limits.**
+
+1. An antenna count of 0 may mean nothing on a platform without antenna rules.
+2. A hook that changes the routing after detailed routing is seen only if it records the counts again (for example
+   by running `detailed_route` and `check_antennas`). The `listed in` line names only files for counts recorded at
+   `5_2_route`, so a count from a later step names none.
+3. KLayout DRC (`make drc`) records no metric and is not judged.

@@ -141,12 +141,15 @@ def test_unconstrained(tmp_path):
     assert "1e+39" not in page.text and "1e39" not in page.text
 
 
-def test_counts_are_listed_but_not_judged(tmp_path):
+@pytest.mark.parametrize("error", [False, True])
+def test_counts_are_listed_but_not_judged(tmp_path, error):
     files = {"5_2_route.json": {"detailedroute__route__drc_errors": 3}, "6_report.json": _finish(0.5),
              "6_1_merge.log": FOOTER}
+    if error:
+        files["6_report.log"] = "[ERROR XYZ-0001] boom\n" + FOOTER
     page = _page(_flow(tmp_path, files), tmp_path)
-    assert "OK" in page.chunks
-    assert "Not judged, but check: 3 routing DRC violation(s) at 5_2_route." in page.text
+    assert "FAILURE FOUND" in page.chunks
+    assert ("Not judged, but check: 3 routing DRC violation(s) at 5_2_route." in page.text) == error
 
 
 def test_proposed_changes(tmp_path):

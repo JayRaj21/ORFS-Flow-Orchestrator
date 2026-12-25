@@ -65,6 +65,8 @@ REPORTS = {
     "5_1_grt": "5_global_route.rpt",
     "6_report": "6_finish.rpt",
 }
+DRC_REPORT = "5_route_drc.rpt"  # these two are not in REPORTS, which fix fingerprints
+ANTENNA_REPORT = "drt_antennas.log"
 SYNTH_FILES = ("1_synth.sdc", "1_2_yosys.v")  # the constraints and the netlist synthesis wrote
 LATE_SDCS = ("6_final.sdc", "6_1_fill.sdc", "5_route.sdc", "5_1_grt.sdc", "4_cts.sdc", "3_place.sdc",
              "2_floorplan.sdc", "2_1_floorplan.sdc")  # constraints written after synthesis, latest first

@@ -6,15 +6,15 @@ from dataclasses import dataclass, field
 from html import escape
 
 from . import catalog, causes, fixes, timing, trend, verify
-from .diagnosis import Diagnosis, cut_lines, hold_lines, ok_lines, ok_status
+from .diagnosis import Diagnosis, cut_lines, first_failure, hold_lines, ok_lines, ok_status, routing_lines
 from .fixresult import Results, Tried
 from .model import Run
 
 MARKER = "<!doctype html><!-- flow-orch report -->"
 _SHOWN = 5  # evidence messages
 _TEXT_LIMIT = 400
-_JUDGED = ("Judged: logged errors, unfinished steps, setup and hold timing. "
-           "DRC and antenna counts are listed, not judged.")
+_JUDGED = ("Judged: logged errors, unfinished steps, setup and hold timing, and routing DRC and antenna violations "
+           "left after detailed routing. KLayout DRC (make drc) is not judged.")
 _STYLE = """
 body { font: 15px/1.4 system-ui, sans-serif; max-width: 62em; margin: 1.5em auto; padding: 0 1em; }
 h1 { font-size: 1.2em; margin-bottom: 0; }
@@ -75,11 +75,13 @@ def summarize(run: Run, dx: Diagnosis) -> Summary:
             return Summary("NOT VERIFIED", 3, [f"NOT VERIFIED: {dx.unverified}"])
         return Summary(ok_status(run), 0, ok_lines(run, dx))
     status = "INCOMPLETE, FAILURE FOUND" if dx.cut else "FAILURE FOUND"
-    head = [*head, f"FIRST FAILURE: {dx.first_failure} — {dx.reason}", *hold_lines(run, dx)]
+    head = [*head, f"FIRST FAILURE: {dx.first_failure} — {dx.reason}", *hold_lines(run, dx), *routing_lines(run, dx)]
     return Summary(status, 1, head, _message_lines(run, dx), _detail_lines(run, dx))
 
 
 def _rerun_counts(t: Tried) -> str:
+    if routing := first_failure(t.rerun).routing:
+        return "" if routing in t.verdict.headline else f"It also fails routing: {routing}."
     counts = _counts(trend.stage_rows(t.rerun))
     return f"Not judged, but check: the re-run has {' and '.join(counts)}." if counts else ""
 
@@ -112,8 +114,7 @@ def _tried_line(t: Tried, arrow: str) -> str:
 def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, refusal: str | None) -> list[str]:
     fixed = next((t for t in tried.values() if t.verdict.kind == "fixed"), None)
     if fixed:
-        rest = _rerun_counts(fixed) or "Nothing further to try."
-        return [f"FIXED on a re-run: keep {fixed.variable}={fixed.value}. {rest}"]
+        return [f"FIXED on a re-run: keep {fixed.variable}={fixed.value}. Nothing further to try."]
     proposal = fixes.propose(run, dx)
     if proposal:
         change = proposal[1]
@@ -180,7 +181,8 @@ def actions(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], re
         removed = fixes.propose(run, dx)[0].code if gone else None
         found = _changes(run, dx, tried, command, refusal) + ([] if settled else _code_hints(dx, removed))
         out += found or ["No known fix applies. See the detail below."]
-    return out + [f"Not judged, but check: {count}." for count in _counts(rows)]
+    unjudged = _counts(rows) if dx.routing is None else []
+    return out + [f"Not judged, but check: {count}." for count in unjudged]
 
 
 def _text(value: str, limit: int | None = _TEXT_LIMIT) -> str:
