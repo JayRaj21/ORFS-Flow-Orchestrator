@@ -30,7 +30,8 @@ Only `nangate45` and `asap7` are accepted.
 - `note`: free prose, ignored.
 
 Any other key fails the test.
-Write it by hand from the raw `timing__setup__ws` and `timing__fmax` values.
+Write it by hand from the raw `timing__setup__ws` and `timing__fmax` values, or, for a routing failure, from
+`detailedroute__route__drc_errors` and `detailedroute__antenna__violating__nets`.
 
 ## Good to know
 

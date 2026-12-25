@@ -239,15 +239,15 @@ def _edit_json(run, design, name, values):
 
 
 DIRTY = {"detailedroute__route__drc_errors": 3, "detailedroute__antenna__violating__nets": 2}
-DIRTY_TEXT = ("Not judged, but check: the re-run has 3 routing DRC violation(s) at 5_2_route "
-              "and 2 net(s) with antenna violations at 5_2_route.")
+DIRTY_TEXT = "detailed routing at 5_2_route left 3 routing DRC violation(s) and 2 net(s) with antenna violations."
+KEPT = "Keep CORE_UTILIZATION=45: it removed the original error, but the run still fails: "
 
 
-@pytest.mark.parametrize("slack,advice", [
-    (0.1, "FIXED on a re-run: keep CORE_UTILIZATION=45. "),
-    (-1.0, "Keep CORE_UTILIZATION=45: it removed the original error, but the run still fails: setup timing at "),
+@pytest.mark.parametrize("slack,advice,end", [
+    (0.1, KEPT + "detailed routing at ", DIRTY_TEXT),
+    (-1.0, KEPT + "setup timing at ", f"It also fails routing: {DIRTY_TEXT}"),
 ])
-def test_kept_change_states_rerun_counts(tmp_path, fake_docker, monkeypatch, capsys, slack, advice):
+def test_kept_change_states_rerun_counts(tmp_path, fake_docker, monkeypatch, capsys, slack, advice, end):
     flow, work = tmp_path / "flow", tmp_path / "work"
     shutil.copytree(HIGH / "logs", flow / "logs")
     prepared = _prepared(tmp_path, slack)
@@ -256,8 +256,8 @@ def test_kept_change_states_rerun_counts(tmp_path, fake_docker, monkeypatch, cap
     _fix(capsys, _argv(work, "--execute", flow=flow))
     page = _page(tmp_path, flow, work)
     line = next(x for x in page.chunks if x.startswith(advice))
-    assert line.endswith(DIRTY_TEXT)
-    assert "Nothing further to try" not in page.text
+    assert line.endswith(end) and line.count("detailed routing at") == 1
+    assert "Nothing further to try" not in page.text and "Not judged, but check" not in page.text
 
 
 def test_still_fails_advice(tmp_path, fake_docker, monkeypatch, capsys):
