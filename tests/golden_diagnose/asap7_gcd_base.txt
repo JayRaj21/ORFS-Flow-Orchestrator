@@ -1,0 +1,31 @@
+asap7/gcd/base: 20 stages, 15 findings
+FIRST FAILURE: 2_1_floorplan — setup worst slack is negative from 2_1_floorplan (-131.470) through the final measured stage 6_report (-81.247)
+  [WARNING RSZ-0062] Unable to repair all setup violations.  (2_1_floorplan.log:85)
+      category: timing
+      meaning: After repair_timing, the worst setup slack is still below the target margin, so some setup violations remain.
+      likely cause: Paths stay slower than the constraints allow, given the SDC clock period, the setup slack margin, the netlist and the placement
+      what to try: No documented fix
+FAILS FROM THE START: setup slack is negative at all 7 stages that measured it
+  setup WS: -131.470 at 2_1_floorplan, -81.247 at 6_report (best: -70.364 at 4_1_cts)
+  setup TNS: -2010.490 at 2_1_floorplan, -1402.570 at 6_report
+  violating endpoints: 18 at 3_4_place_resized, 24 at 6_report
+  setup TNS divided by violating endpoint count at 6_report: -58.440 (worst slack -81.247)
+WORST SETUP PATH AT 6_report (6_finish.rpt:83): register to register, misses by 81.25, 26% of the 310.00 between its clock edges
+  from dpath.a_reg.out[7]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  to dpath.a_reg.out[11]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  arrival 432.71 = clock to startpoint 39.27 + clock-to-output 42.22 + 351.22 through 17 cells and their wires
+  required 351.47 = clock edge 310.00 + clock network 36.07 + clock reconvergence pessimism 2.86 + library setup time 2.54
+  largest cell delays: _629_ (HAxp5_ASAP7_75t_R) 32.78, fanout 2; _640_ (HAxp5_ASAP7_75t_R) 30.86, fanout 2; _379_ (OA211x2_ASAP7_75t_R) 25.98, fanout 3
+  2 of the 17 cells have "buf" in their type name; together 43.15
+WORST SETUP PATH AT 2_1_floorplan (2_floorplan_final.rpt:62): register to register, misses by 131.47, 42% of the 310.00 between its clock edges
+  from dpath.b_reg.out[8]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  to dpath.a_reg.out[11]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  arrival 432.49 = clock to startpoint 0.00 + clock-to-output 40.83 + 391.66 through 16 cells and their wires
+  required 301.03 = clock edge 310.00 + clock network 0.00 - library setup time 8.97
+  largest cell delays: _628_ (HAxp5_ASAP7_75t_R) 69.05, fanout 7; _640_ (HAxp5_ASAP7_75t_R) 53.11, fanout 5; _371_ (OR2x2_ASAP7_75t_R) 30.17, fanout 4
+  1 of the 16 cells have "buf" in their type name; together 21.80
+REPAIR GAVE UP AT 2_1_floorplan (RSZ-0062): repair_timing at 2_1_floorplan started at WNS -141.886 with 26 violating endpoints and stopped at WNS -131.47 with 18, after growing area +0.2%
+  observed 2_1_floorplan.log:41: 0* | 0 | 0 | 0 | 0 | 0 | +0.0% | -141.886 | -3004.1 | -2170.7 | 26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+  observed 2_1_floorplan.log:81: final | 0 | 3 | 0 | 0 | 11 | +0.2% | -131.470 | -2793.8 | -2010.5 | 18 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
+  observed 2_1_floorplan.log:85: [WARNING RSZ-0062] Unable to repair all setup violations.
+exit=1

@@ -1,0 +1,8 @@
+nangate45/gcd/base: 15 stages, 7 findings
+FIRST FAILURE: 5_1_grt — 1 error message(s) logged
+  [ERROR GRT-0116] Global routing finished with congestion. Check the congestion regions in the DRC Viewer.  (5_1_grt.log:264)
+      category: capacity
+      meaning: Global routing finished with congestion (overflow). An error unless congestion is allowed or CUGR is used, when it is warning GRT-0115.
+      likely cause: Routing demand exceeds the available track capacity in some regions; A high ROUTING_LAYER_ADJUSTMENT removes routing capacity (nangate45 sets its own values, so there it has no effect); (inferred) A dense placement, for example a high CORE_UTILIZATION (not stated in the sources)
+      what to try: Lower ROUTING_LAYER_ADJUSTMENT, starting low such as 0.10 and bisecting, as variables.yaml says (no effect on nangate45); Through GLOBAL_ROUTE_ARGS (it replaces the defaults), raise -congestion_iterations, or add -allow_congestion to continue congested; Look at the congestion regions in the DRC Viewer or congestion.rpt, and debug with make global_route_issue
+exit=1

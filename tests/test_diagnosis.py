@@ -135,7 +135,7 @@ def test_cli_exits_1_on_yosys_crash(tmp_path, capsys):
 
 
 def test_cli_exits_0_on_lookalikes(tmp_path, capsys):
-    rc, _ = _cli(tmp_path, _LOOKALIKES, capsys)
+    rc, _ = _cli(tmp_path, _LOOKALIKES + "Elapsed time: 0:00.10[h:]min:sec.\n", capsys)
     assert rc == 0
 
 

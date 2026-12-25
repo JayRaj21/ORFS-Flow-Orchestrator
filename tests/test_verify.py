@@ -1,5 +1,6 @@
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from flow_orchestrator.diagnosis import first_failure
 from flow_orchestrator.fixes import propose
 from flow_orchestrator.ingest import ingest, run_dirs
+from flow_orchestrator.model import Measurement
 from flow_orchestrator.verify import judge
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -191,3 +193,70 @@ def test_non_negative_original_slack_is_not_called_already_negative(logs, tmp_pa
     assert v.kind == "still_fails" and "4_1_cts" in v.headline
     assert v.notes == ("the original run stopped at 3_1_place_gp_skip_io, "
                        "so it cannot show whether this was there before the change",)
+
+
+def test_hold_only_still_fails(logs):
+    _set(logs, "6_report", "timing__setup__ws", 0.1)
+    _set(logs, "6_report", "timing__hold__ws", -0.1)
+    v = _judge(logs)
+    assert v.kind == "still_fails"
+    assert v.headline == ("ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS: hold timing at 6_report: "
+                          "hold worst slack is negative at the final measured stage 6_report (-0.100)")
+    assert v.notes == ("the original run stopped at 3_1_place_gp_skip_io, "
+                       "so it cannot show whether this was there before the change",)
+
+
+def test_setup_and_hold_still_fails(logs):
+    _set(logs, "6_report", "timing__hold__ws", -0.1)
+    v = _judge(logs)
+    assert v.kind == "still_fails" and ": setup timing at " in v.headline
+    assert ("the re-run also fails hold: hold worst slack is negative at the final measured stage "
+            "6_report (-0.100)") in v.notes
+
+
+@pytest.mark.parametrize("suffix", ["timing__setup__ws", "timing__hold__ws"])
+def test_fixed_needs_both_slacks_at_report(logs, suffix):
+    _set(logs, "6_report", "timing__setup__ws", 0.1)
+    assert _judge(logs).kind == "fixed"
+    _set(logs, "6_report", suffix, None)
+    assert _judge(logs).kind == "inconclusive"
+
+
+def test_hold_already_negative_originally(logs):
+    _set(logs, "6_report", "timing__setup__ws", 0.1)
+    _set(logs, "6_report", "timing__hold__ws", -0.1)
+    original = replace(ORIGINAL, measurements=[
+        *ORIGINAL.measurements, Measurement("6_report", "finish__timing__hold__ws", -0.2)])
+    v = judge(original, TARGET, CHANGE, _load(logs.parents[3]), 0, False)
+    assert v.notes == ("the original run already had negative hold slack at 6_report (-0.200), "
+                       "so this was there before the change",)
+
+
+def _unconstrain(logs, *suffixes):
+    for p in logs.glob("*.json"):
+        data = json.loads(p.read_text())
+        p.write_text(json.dumps({k: 1e39 if k.endswith(suffixes) else v for k, v in data.items()}))
+
+
+def test_unconstrained_is_never_fixed(logs):
+    _unconstrain(logs, "timing__setup__ws", "timing__hold__ws")
+    v = _judge(logs)
+    assert v.kind == "inconclusive"
+    assert "e+39" not in " ".join((v.headline, *v.notes))
+
+
+def test_unconstrained_at_report_only_is_never_fixed(logs):
+    _set(logs, "6_report", "timing__setup__ws", 1e39)
+    assert _judge(logs).kind == "inconclusive"
+
+
+def test_no_hold_paths_can_be_fixed(logs):
+    _set(logs, "6_report", "timing__setup__ws", 0.1)
+    _unconstrain(logs, "timing__hold__ws")
+    assert _judge(logs).kind == "fixed"
+
+
+def test_hold_paths_lost_at_report_is_not_fixed(logs):
+    _set(logs, "6_report", "timing__setup__ws", 0.1)
+    _set(logs, "6_report", "timing__hold__ws", 1e39)
+    assert _judge(logs).kind == "inconclusive"

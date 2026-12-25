@@ -84,7 +84,7 @@ def test_entries_are_complete(e):
 
 def test_ids_are_unique():
     ids = [e.id for e in ENTRIES]
-    assert len(ids) == len(set(ids)) == 15
+    assert len(ids) == len(set(ids)) == 16
 
 
 def test_expected_evidence_codes_are_catalogued():
@@ -202,7 +202,7 @@ def _rows(md):
 def test_markdown_tables_well_formed(gen, n):
     md = gen()
     table = [l for l in md.splitlines() if l.startswith("|")]
-    assert len(table) == 2 + 15
+    assert len(table) == 2 + 16
     assert table[0].startswith("| ID |") and set(table[1]) <= set("| -")
     for l in table:
         assert len(re.findall(r"(?<!\\)\|", l)) == n + 1

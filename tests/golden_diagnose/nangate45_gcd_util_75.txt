@@ -1,0 +1,15 @@
+nangate45/gcd/base: 14 stages, 4 findings
+FIRST FAILURE: 4_1_cts — 1 error message(s) logged
+  [ERROR DPL-0038] Utilization greater than 100%, impossible to legalize  (4_1_cts.log:164)
+      category: capacity
+      meaning: Detailed placement gave up: the movable cells plus the fixed cells inside the core need more than 100% of the core area.
+      likely cause: The core is too small for the cell area, counting fixed instances such as macros and tap cells; (inferred) At CTS, buffers added by repair and clock tree synthesis can push an already dense core over 100%
+      what to try: No documented fix; (inferred) Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core
+LIKELY SET EARLIER: 2_1_floorplan (for DPL-0038 at 4_1_cts): core area 824.6 um^2 logged at 2_1_floorplan is unchanged at 4_1_cts, where utilization reached 103.2%
+  observed 2_1_floorplan.log:15: [INFO IFP-0107] Defining die area using utilization: 75.00% and aspect ratio: 1.
+  observed 2_1_floorplan.log:20: [INFO IFP-0102] Core area: 824.600 um^2
+  observed 2_1_floorplan.log:22: [INFO IFP-0104] Effective utilization: 0.804
+  observed 3_5_place_dp.log:11: [INFO DPL-0006] Core area: 824.60 um^2, Instances area: 699.05 um^2, Utilization: 84.8%
+  observed 4_1_cts.log:163: [INFO DPL-0006] Core area: 824.60 um^2, Instances area: 850.67 um^2, Utilization: 103.2%
+  (inferred) The core size fixed at 2_1_floorplan did not change, and cell area added up to 4_1_cts no longer fit in it; both a small core (floorplan sizing) and cell-area growth inside 4_1_cts are likely contributors
+exit=1

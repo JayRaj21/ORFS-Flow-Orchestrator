@@ -2,7 +2,7 @@
 
 The hint appears only for the ids in the table below. Other ids get none.
 "Likely" means likely: a message can have other causes.
-Items marked *(inferred)* are reasoned, not stated in the sources. For TCL-ERROR and YOSYS-ERROR, ids this tool invents, they are general advice.
+Items marked *(inferred)* are reasoned, not stated in the sources. For SCRIPT-ERROR, TCL-ERROR and YOSYS-ERROR, ids this tool invents, they are general advice.
 "No documented fix" means the sources give none.
 Wording and ids can differ between OpenROAD versions; the catalog was read from one pinned OpenROAD version.
 
@@ -17,6 +17,7 @@ Wording and ids can differ between OpenROAD versions; the catalog was read from 
 
 | ID | Category | What it means | Likely causes | What to try |
 | --- | --- | --- | --- | --- |
+| `SCRIPT-ERROR`<br>error | input | A flow script printed [ERROR] with no message id, as ORFS's def2stream.py does. This id is made up by this tool; the text is the script's own. | *(inferred)* For a cell with no matching GDS/OAS cell, the GDS files given to the flow (GDS_FILES, ADDITIONAL_GDS) do not cover every LEF cell<br>*(inferred)* For an orphan cell, a GDS file holds a cell that nothing in the design uses | No documented fix<br>*(inferred)* Check the files the message is about, and the settings that list them |
 | `TCL-ERROR`<br>error | input | A Tcl script stopped with an uncaught error. This id is made up by this tool; the text starts with the script name and line number. | *(inferred)* A setting points at the wrong file, such as an SDC_FILE or PDN_TCL that is not an SDC or power-grid script<br>*(inferred)* A broken command in a Tcl, SDC or config script | No documented fix<br>*(inferred)* Open the script at the line named in the message, and check the setting that points to that file |
 | `YOSYS-ERROR`<br>error | input | Synthesis (Yosys) stopped with an error. This id is made up by this tool; the text after it is Yosys's own and can name the file and line. | *(inferred)* A wrong file in a design setting, such as a non-Verilog file listed in VERILOG_FILES<br>*(inferred)* A syntax or content error in the RTL or another file Yosys reads | No documented fix<br>*(inferred)* Open the file and line named in the message, and check which setting points Yosys at that file |
 | `DRT-0155`<br>error | config | Detailed routing found a global-route guide on a layer outside the range it is allowed to route on. | The guide's layer is outside the allowed routing layers, which ORFS sets from MIN_ROUTING_LAYER and MAX_ROUTING_LAYER<br>*(inferred)* The guide may be for a clock net routed from MIN_CLK_ROUTING_LAYER, which is below a raised MIN_ROUTING_LAYER | No documented fix<br>*(inferred)* Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER |

@@ -14,6 +14,8 @@ from pathlib import Path
 
 # ORFS numbers its stages by phase: 1_* synth, 2_* floorplan, ... 
 PHASES = {1: "synth", 2: "floorplan", 3: "place", 4: "cts", 5: "route", 6: "finish"}
+FINAL_STAGE = "6_report"
+_NO_PATHS = 1e38  # OpenSTA reports the slack of no paths as +/-1e39
 
 
 class Severity(enum.IntEnum):
@@ -29,6 +31,7 @@ class Stage:
     phase: str  # "place", "cts", ...
     log: Path | None = None
     metrics_json: Path | None = None
+    log_end: str | None = None  # "tmp", "no_footer", "no_table", "done"; None: not judged
 
 
 @dataclass(frozen=True)
@@ -110,6 +113,12 @@ class Run:
     paths: list[SetupPath] = field(default_factory=list)
 
     def metric(self, stage_id: str, suffix: str) -> float | None:
+        """The measured value; None if it was not recorded or there were no paths to measure."""
+        value = self.recorded(stage_id, suffix)
+        return None if value is None or abs(value) >= _NO_PATHS else value
+
+    def recorded(self, stage_id: str, suffix: str) -> float | None:
+        """The value as the flow wrote it, including the no-paths sentinel."""
         for m in self.measurements:
             if m.stage == stage_id and m.name.endswith(suffix):
                 return m.value

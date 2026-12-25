@@ -80,6 +80,18 @@ ENTRIES: tuple[Entry, ...] = (
         "Open the file and line named in the message",
     ),
     Entry(
+        "SCRIPT-ERROR", E, "input",
+        "A flow script printed [ERROR] with no message id, as ORFS's def2stream.py does. This id is made up by this tool; the text is the script's own.",
+        (
+            _i("For a cell with no matching GDS/OAS cell, the GDS files given to the flow (GDS_FILES, ADDITIONAL_GDS) do not cover every LEF cell"),
+            _i("For an orphan cell, a GDS file holds a cell that nothing in the design uses"),
+        ),
+        (_i("Check the files the message is about, and the settings that list them"),),
+        "This tool's ingest: [ERROR] lines without a message id; ORFS flow/util/def2stream.py. Not an OpenROAD id",
+        "A flow script printed an error without an id (tool-made id)",
+        "Check the files the message is about",
+    ),
+    Entry(
         "DRT-0155", E, "config",
         "Detailed routing found a global-route guide on a layer outside the range it is allowed to route on.",
         (

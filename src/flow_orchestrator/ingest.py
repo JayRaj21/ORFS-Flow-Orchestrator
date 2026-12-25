@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from .model import (PHASES, Finding, Measurement, Observation, PathCell, PathDetail, Run, SetupPath,
@@ -22,6 +23,7 @@ _STAGE_RE = re.compile(r"^(\d+)(?:_(\d+))?_(.+)$")
 _MSG_RE = re.compile(r"^\[(ERROR|WARNING)\s+([A-Z]+-\d+)\]\s*(.*)$")
 _YOSYS_RE = re.compile(r"^(?:(?P<loc>\S+?:\d[\d.\-]*):\s+)?ERROR:\s*(?P<text>\S.*)$")
 _TCL_RE = re.compile(r"^Error: (?P<text>[^\s,]+, \d+ \S.*)$")
+_SCRIPT_RE = re.compile(r"^\[ERROR\]\s*(?P<text>.*)$")  # ORFS utility scripts give no id
 _ID_RE = re.compile(r"\b[A-Z]+-\d+\b")
 _OBS_PATTERNS = (
     ("IFP-0107", re.compile(r"^\[INFO IFP-0107\] Defining die area using utilization: ([\d.]+)%")),
@@ -36,6 +38,10 @@ _OBS_PATTERNS = (
         r"^\[ERROR DRT-0155\] .*? uses layer (\S+) \(\d+\) that is outside the allowed routing range"
         r" \[(\S+) \(\d+\), (\S+) \(\d+\)\]")),
 )
+_TMP_SUFFIX = ".tmp.log"  # ORFS renames it to .log when the step ends
+_TABLE_RE = re.compile(r"^Log\s.*\bElapsed\b.*Peak Memory")  # ORFS appends it only after success
+_NO_TABLE_RE = re.compile(r"_yosys_metrics$|^6_(1_merge|merge_|drc|lvs|cdl|write_net_rc|write_segment_rc)")
+_SYNTH_SH_RE = re.compile(r"_yosys(_canonicalize)?$")  # synth.sh got the table much later than flow.sh
 _ROW = r"^\s*{}\s*\|(?:[^|]*\|){{5}}\s*([+-][\d.]+)%\s*\|\s*(-?[\d.]+)\s*\|[^|]*\|[^|]*\|\s*(\d+)\s*\|"
 _OBS_PATTERNS += (
     # repair_timing progress table: first row (iteration 0) and the "final" row;
@@ -76,18 +82,51 @@ def discover_stages(logs_dir: Path) -> list[Stage]:
     for p in logs_dir.iterdir():
         if p.suffix not in (".log", ".json"):
             continue
-        m = _STAGE_RE.match(p.stem)
+        sid = p.name.removesuffix(_TMP_SUFFIX) if p.name.endswith(_TMP_SUFFIX) else p.stem
+        m = _STAGE_RE.match(sid)
         if not m:
             continue
         major, minor = int(m.group(1)), int(m.group(2) or 0)
-        sid = p.stem
         old = stages.get(sid)
-        log = p if p.suffix == ".log" else (old.log if old else None)
-        js = p if p.suffix == ".json" else (old.metrics_json if old else None)
+        log = old.log if old else None
+        js = old.metrics_json if old else None
+        if p.suffix == ".json":
+            js = p
+        elif not (log and log.name.endswith(_TMP_SUFFIX)):
+            log = p
+        if log and log.name.endswith(_TMP_SUFFIX):
+            js = None  # the JSON is from an older attempt
         stages[sid] = Stage(
             sid, (major, minor, sid), PHASES.get(major, f"phase{major}"), log, js
         )
     return sorted(stages.values(), key=lambda s: s.order)
+
+
+def writes_table(stage_id: str) -> bool:
+    return not _NO_TABLE_RE.search(stage_id)
+
+
+def run_by_synth_sh(stage_id: str) -> bool:
+    return bool(_SYNTH_SH_RE.search(stage_id))
+
+
+def has_finished_log(stage: Stage) -> bool:
+    return (stage.log.parent / f"{stage.id}.log").is_file()
+
+
+def _log_end(stage: Stage) -> str | None:
+    if not stage.log or stage.id.endswith("_lec_check"):
+        return None
+    if stage.log.name.endswith(_TMP_SUFFIX):
+        return "tmp"
+    footer = table = False
+    with open(stage.log, errors="replace") as f:
+        for line in f:
+            footer = footer or line.startswith("Elapsed time:")
+            table = table or bool(_TABLE_RE.match(line))
+    if not footer:
+        return "no_footer"
+    return "done" if table or not writes_table(stage.id) else "no_table"
 
 
 def _log_findings(stage: Stage) -> list[Finding]:
@@ -109,6 +148,12 @@ def _log_findings(stage: Stage) -> list[Finding]:
                 msg = f"{m['loc']}: {m['text']}" if m["loc"] else m["text"]
                 out.append(
                     Finding(stage.id, Severity.ERROR, "YOSYS-ERROR", msg, stage.log, n)
+                )
+                continue
+            m = _SCRIPT_RE.match(line.rstrip())
+            if m:
+                out.append(
+                    Finding(stage.id, Severity.ERROR, "SCRIPT-ERROR", m["text"], stage.log, n)
                 )
                 continue
             m = _TCL_RE.match(line.rstrip())
@@ -147,13 +192,15 @@ def _json_measurements(stage: Stage) -> list[Measurement]:
         return []
     try:
         data = json.loads(stage.metrics_json.read_text())
-    except (OSError, json.JSONDecodeError):
+        if not isinstance(data, dict):
+            return []
+        return [
+            Measurement(stage.id, k, float(v))
+            for k, v in data.items()
+            if isinstance(v, (int, float)) and not isinstance(v, bool)
+        ]
+    except (OSError, ValueError, OverflowError):
         return []
-    return [
-        Measurement(stage.id, k, float(v))
-        for k, v in data.items()
-        if isinstance(v, (int, float)) and not isinstance(v, bool)
-    ]
 
 
 def _path_row(line: str) -> tuple | None:
@@ -330,7 +377,7 @@ def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path
 
 def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Path) -> Run:
     run = Run(platform, design, tag, Path(logs_dir), Path(reports_dir))
-    run.stages = discover_stages(run.logs_dir)
+    run.stages = [replace(st, log_end=_log_end(st)) for st in discover_stages(run.logs_dir)]
     for st in run.stages:
         run.findings += _log_findings(st)
         run.measurements += _json_measurements(st)

@@ -1,0 +1,15 @@
+{
+  "design": "gcd",
+  "file_count": 20,
+  "make_exit_status": null,
+  "make_vars": {},
+  "mode": "from-workdir",
+  "orfs_image": "openroad/orfs:latest",
+  "orfs_image_id": "sha256:6431578e08ab2e80da445a16236f4301f9977d611153697be3432d923e12e85b",
+  "platform": "nangate45",
+  "scenario": "killed_place",
+  "schema": 1,
+  "tag": "base",
+  "total_bytes": 54834,
+  "wall_clock_seconds": null
+}

@@ -1,0 +1,8 @@
+nangate45/gcd/base: 7 stages, 3 findings
+FIRST FAILURE: 2_4_floorplan_pdn — 1 error message(s) logged
+  [ERROR TCL-ERROR] pdn.tcl, 6 invalid command name "export"  (2_4_floorplan_pdn.log:10)
+      category: input
+      meaning: A Tcl script stopped with an uncaught error. This id is made up by this tool; the text starts with the script name and line number.
+      likely cause: (inferred) A setting points at the wrong file, such as an SDC_FILE or PDN_TCL that is not an SDC or power-grid script; (inferred) A broken command in a Tcl, SDC or config script
+      what to try: No documented fix; (inferred) Open the script at the line named in the message, and check the setting that points to that file
+exit=1

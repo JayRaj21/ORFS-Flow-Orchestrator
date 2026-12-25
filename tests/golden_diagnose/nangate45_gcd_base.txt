@@ -1,0 +1,21 @@
+nangate45/gcd/base: 20 stages, 28 findings
+FIRST FAILURE: 4_1_cts — setup worst slack is negative from 4_1_cts (-0.030) through the final measured stage 6_report (-0.033)
+  [WARNING RSZ-0062] Unable to repair all setup violations.  (4_1_cts.log:164)
+      category: timing
+      meaning: After repair_timing, the worst setup slack is still below the target margin, so some setup violations remain.
+      likely cause: Paths stay slower than the constraints allow, given the SDC clock period, the setup slack margin, the netlist and the placement
+      what to try: No documented fix
+WORST SETUP PATH AT 6_report (6_finish.rpt:86): register to output, misses by 0.03, 7% of the 0.46 between its clock edges
+  from dpath.a_reg.out[9]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  to resp_msg[10] (output port clocked by core_clock)
+  arrival 0.40 = clock to startpoint 0.07 + clock-to-output 0.11 + 0.22 through 10 cells and their wires
+  required 0.37 = clock edge 0.46 + clock network 0.00 - output external delay 0.09 (20% of 0.46)
+  largest cell delays: _571_ (NOR2_X4) 0.04, fanout 3; place75 (BUF_X2) 0.03, fanout 2; _567_ (NOR2_X2) 0.02, fanout 2
+  2 of the 10 cells have "buf" in their type name; together 0.05
+  worst register-to-register path: slack 0.01 (6_finish.rpt:295)
+  (inferred) Without the 0.09 I/O delay this path would meet timing by 0.06
+REPAIR GAVE UP AT 4_1_cts (RSZ-0062): repair_timing at 4_1_cts started at WNS -0.065 with 12 violating endpoints and stopped at WNS -0.03 with 22, after growing area +16.6%
+  observed 4_1_cts.log:85: 0* | 0 | 0 | 0 | 0 | 0 | +0.0% | -0.065 | -1.4 | -0.5 | 12 | resp_msg[14]
+  observed 4_1_cts.log:159: final | 0 | 139 | 22 | 0 | 36 | +16.6% | -0.030 | -0.7 | -0.3 | 22 | resp_msg[14]
+  observed 4_1_cts.log:164: [WARNING RSZ-0062] Unable to repair all setup violations.
+exit=1
