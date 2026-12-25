@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 from . import catalog, causes, designfiles, fixes, timing, trend, verify
-from .diagnosis import first_failure
+from .diagnosis import cut_lines, first_failure, hold_lines, ok_lines
 from .ingest import ingest, run_dirs
 from .model import Run, Severity
 from .runner import docker
@@ -68,10 +68,26 @@ def _fix(a) -> int:
     name = f"{a.platform}/{a.design}/{a.tag}"
     dx = first_failure(run)
     if dx.first_failure is None:
-        print(f"{name}: OK: {dx.reason}")
+        if dx.cut:
+            lines = cut_lines(dx.cut)
+        elif dx.unverified:
+            lines = [f"NOT VERIFIED: {dx.unverified}"]
+        else:
+            lines = ok_lines(run, dx)
+        print(f"{name}: {lines[0]}")
+        for line in lines[1:]:
+            print(line)
+        if dx.cut or dx.unverified:
+            print("NO KNOWN FIX APPLIES")
+            return 4
         return 0
-    proposal = fixes.propose(run, dx)
+    proposal = None if dx.cut else fixes.propose(run, dx)
     if proposal is None:
+        if dx.cut:
+            first, *rest = cut_lines(dx.cut)
+            print(f"{name}: {first}")
+            for line in rest:
+                print(line)
         codes = dict.fromkeys(f"[ERROR {f.code}]" for f in dx.evidence if f.severity == Severity.ERROR)
         print(" ".join([f"{name}: FIRST FAILURE {dx.first_failure}", *codes]))
         print("NO KNOWN FIX APPLIES")
@@ -209,12 +225,26 @@ def main(argv=None) -> int:
         for line in trend.table_lines(trend.stage_rows(run, a.threshold)):
             print(line)
         return 0
+    if not run.stages:
+        print(f"no logs at {logs}", file=sys.stderr)
+        return 2
     dx = first_failure(run)
     print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, {len(run.findings)} findings")
+    if dx.cut:
+        for line in cut_lines(dx.cut):
+            print(line)
     if dx.first_failure is None:
-        print(f"OK: {dx.reason}")
+        if dx.cut:
+            return 3
+        if dx.unverified:
+            print(f"NOT VERIFIED: {dx.unverified}")
+            return 3
+        for line in ok_lines(run, dx):
+            print(line)
         return 0
     print(f"FIRST FAILURE: {dx.first_failure} — {dx.reason}")
+    for line in hold_lines(run, dx):
+        print(line)
     logged = {f.stage for f in dx.evidence}
     if dx.onset is not None and dx.first_failure not in logged:
         neither = dx.onset != dx.first_failure and dx.onset not in logged

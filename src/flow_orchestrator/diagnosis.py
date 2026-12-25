@@ -6,13 +6,28 @@ explanations are anchored to evidence this module already located.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import catalog
-from .model import Finding, Run, Severity
+from .ingest import has_finished_log, run_by_synth_sh, writes_table
+from .model import FINAL_STAGE, PHASES, Finding, Run, Severity, Stage
 
 MATERIAL_RATIO = 2.0
 MATERIAL_PERIOD_GROWTH = 0.01
+_SETUP = "timing__setup__ws"
+_HOLD = "timing__hold__ws"
+_MERGE_STAGE = "6_1_merge"
+# these have no step number, so they sort before steps that run earlier
+_RUN_ORDER = {"1_synth": (1, 3, ""), FINAL_STAGE: (6, 1, "6_1_fill~")}
+_FIRST_HOLD_PHASE = 4  # hold is only repaired at CTS, so earlier negative hold is expected
+
+
+@dataclass(frozen=True)
+class CutOff:
+    stage: str  # Stage.id
+    kind: str  # Stage.log_end: "tmp", "no_footer" or "no_table"
+    only_tmp: bool
+    stale_later: bool  # logs exist that may be left from an earlier run
 
 
 @dataclass
@@ -20,7 +35,10 @@ class Diagnosis:
     first_failure: str | None  # Stage.id, or None if the run looks clean
     reason: str
     evidence: list[Finding] = field(default_factory=list)
-    onset: str | None = None  # timing failures only: Stage.id where slack turned negative for good
+    onset: str | None = None  # setup failures only: Stage.id where slack turned negative for good
+    hold: str | None = None  # why hold fails, whether or not setup also does
+    cut: CutOff | None = None
+    unverified: str | None = None  # why a run without a failure still cannot be called OK
 
 
 def _worsened(run: Run, ws: list[tuple[str, float]], i: int) -> int | None:
@@ -50,14 +68,142 @@ def _timing_findings(run: Run, stage: str) -> list[Finding]:
             and e.category == "timing"]
 
 
+def _run_order(stage: Stage) -> tuple:
+    return _RUN_ORDER.get(stage.id, stage.order)
+
+
+def cut_off(run: Run, before: Stage | None = None) -> CutOff | None:
+    judged = [s for s in run.stages if s.log_end is not None]
+    any_footer = any(s.log_end in ("no_table", "done") for s in judged)
+    has_table = {run_by_synth_sh(s.id) for s in judged if s.log_end == "done" and writes_table(s.id)}
+
+    def unfinished(s: Stage) -> bool:
+        if s.log_end == "no_footer":
+            return any_footer or len(judged) < 2
+        return s.log_end == "no_table" and run_by_synth_sh(s.id) in has_table
+
+    candidates = [s for s in judged if before is None or _run_order(s) < _run_order(before)]
+    stage = (next((s for s in candidates if s.log_end == "tmp"), None)
+             or next(filter(unfinished, candidates), None))
+    if stage is None:
+        return None
+    return CutOff(stage.id, stage.log_end, not has_finished_log(stage),
+                  any(s.order[0] > stage.order[0] for s in run.stages))
+
+
+def cut_lines(cut: CutOff) -> list[str]:
+    s = cut.stage
+    guess = "  (inferred) The step is still running, or it was killed (for example a timeout or out of memory)"
+    if cut.kind == "tmp":
+        only = "only " if cut.only_tmp else ""
+        out = [f"INCOMPLETE: {s} did not finish: {only}{s}.tmp.log exists, which ORFS renames when the step ends",
+               guess]
+    elif cut.kind == "no_footer":
+        out = [f'INCOMPLETE: {s} did not finish: {s}.log has no "Elapsed time" line, '
+               f"which ORFS writes when the step ends", guess]
+    else:
+        out = [f"INCOMPLETE: {s} did not succeed: {s}.log has no result table, "
+               f"which ORFS adds after a successful step",
+               "  (inferred) The step was killed, interrupted, or stopped with an error this tool does not recognise"]
+    if cut.stale_later:
+        out.append("  (inferred) Later logs exist and may be from an earlier run")
+    return out
+
+
+def _unverified(run: Run) -> str | None:
+    if not any(s.id == FINAL_STAGE for s in run.stages):
+        return None
+    present = {s.order[0] for s in run.stages}
+    missing = [f"there are no logs for the {name} phase, although earlier and later phases have logs"
+                for n, name in PHASES.items() if min(present) < n < max(present) and n not in present]
+    if run.metric(FINAL_STAGE, _SETUP) is None:
+        why = "" if run.recorded(FINAL_STAGE, _SETUP) is None else "there are no constrained timing paths, so "
+        missing.append(f"{why}no setup slack was measured at {FINAL_STAGE}")
+    if run.metric(FINAL_STAGE, _HOLD) is None and _hold_slacks(run):
+        missing.append(f"no hold slack was measured at {FINAL_STAGE}, although earlier stages measured it")
+    return "; ".join(missing) or None
+
+
+def ok_lines(run: Run, dx: Diagnosis) -> list[str]:
+    ids = {s.id for s in run.stages}
+    if FINAL_STAGE in ids:
+        if _MERGE_STAGE in ids:
+            return [f"OK: {dx.reason}"]
+        return [f"OK SO FAR: {dx.reason}",
+                f"  there is no {_MERGE_STAGE} log: the GDS merge was not run, or the flow was stopped before it"]
+    return [f"OK SO FAR: {dx.reason}",
+            f"  the logs reach only the {run.stages[-1].phase} phase and there is no {FINAL_STAGE} log: "
+            f"the flow was stopped there or interrupted between steps"]
+
+
+def format_hold(v: float) -> str:
+    text = f"{v:.3f}"
+    return f"{v:.3g}" if text == "-0.000" else text
+
+
+def _hold_slacks(run: Run) -> list[tuple[Stage, float]]:
+    return [(st, v) for st in run.stages if (v := run.metric(st.id, _HOLD)) is not None]
+
+
+def _hold_failure(run: Run) -> tuple[str, str] | None:
+    """(onset stage, reason) if the final measured hold slack is negative at CTS or later."""
+    ws = _hold_slacks(run)
+    if not ws or ws[-1][0].order[0] < _FIRST_HOLD_PHASE or ws[-1][1] >= 0:
+        return None
+    i = len(ws) - 1
+    while i > 0 and ws[i - 1][1] < 0 and ws[i - 1][0].order[0] >= _FIRST_HOLD_PHASE:
+        i -= 1
+    (onset, onset_v), (final, final_v) = ws[i], ws[-1]
+    if onset.id != final.id:
+        reason = (f"hold worst slack is negative from {onset.id} ({format_hold(onset_v)}) "
+                  f"through the final measured stage {final.id} ({format_hold(final_v)})")
+    else:
+        reason = f"hold worst slack is negative at the final measured stage {final.id} ({format_hold(final_v)})"
+    return onset.id, reason
+
+
+def hold_lines(run: Run, dx: Diagnosis) -> list[str]:
+    if dx.hold is None:
+        return []
+    out = [] if dx.onset is None else [f"ALSO FAILS HOLD: {dx.hold}"]
+    final = _hold_slacks(run)[-1][0].id
+    tns = run.metric(final, "timing__hold__tns")
+    count = run.metric(final, "timing__drv__hold_violation_count")
+    numbers = []
+    if tns is not None:
+        numbers.append(f"TNS {format_hold(tns)}")
+    if count is not None:
+        numbers.append(f"{count:.0f} violating endpoints")
+    if numbers:
+        out.append(f"  hold at {final}: {', '.join(numbers)}")
+    return out
+
+
 def first_failure(run: Run) -> Diagnosis:
     for st in run.stages:  # flow order
         errors = [f for f in run.findings if f.stage == st.id and f.severity == Severity.ERROR]
         if errors:
-            return Diagnosis(st.id, f"{len(errors)} error message(s) logged", errors)
+            cut = cut_off(run, st)
+            if cut is not None:
+                cut = replace(cut, stale_later=True)
+            return Diagnosis(st.id, f"{len(errors)} error message(s) logged", errors, cut=cut)
 
+    dx = _setup_failure(run)
+    hold = _hold_failure(run)
+    if hold is not None:
+        stage, reason = hold
+        if dx.first_failure is None:
+            dx = Diagnosis(stage, reason)
+        dx.hold = reason
+    dx.cut = cut_off(run)
+    if dx.first_failure is None:
+        dx.unverified = _unverified(run)
+    return dx
+
+
+def _setup_failure(run: Run) -> Diagnosis:
     ws = [(st.id, v) for st in run.stages
-          if (v := run.metric(st.id, "timing__setup__ws")) is not None]
+          if (v := run.metric(st.id, _SETUP)) is not None]
     if not ws:
         return Diagnosis(None, "no errors and no setup slack measurements found")
 

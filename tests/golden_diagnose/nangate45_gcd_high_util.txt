@@ -1,0 +1,15 @@
+nangate45/gcd/base: 8 stages, 3 findings
+FIRST FAILURE: 3_1_place_gp_skip_io — 1 error message(s) logged
+  [ERROR FLW-0024] Place density exceeds 1.0 (current PLACE_DENSITY_LB_ADDON =  0.20). Please check if the value of  PLACE_DENSITY_LB_ADDON is between 0 and 0.99.  (3_1_place_gp_skip_io.log:11)
+      category: capacity
+      meaning: ORFS refused to start global or macro placement because the computed placement density is above 1.0.
+      likely cause: The computed density (minimum density plus a share of the free space set by PLACE_DENSITY_LB_ADDON, plus 0.01) is above 1.0; (inferred) With the add-on in range this mostly needs a minimum density near 1.0, which a very high CORE_UTILIZATION can produce
+      what to try: The message asks you to check that PLACE_DENSITY_LB_ADDON is between 0 and 0.99; (inferred) Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON, or unset the add-on so PLACE_DENSITY is used
+LIKELY SET EARLIER: 2_1_floorplan (for FLW-0024 at 3_1_place_gp_skip_io): logged design utilization was 100% at 2_1_floorplan and 102% at 2_4_floorplan_pdn, before 3_1_place_gp_skip_io
+  observed 2_1_floorplan.log:15: [INFO IFP-0107] Defining die area using utilization: 95.00% and aspect ratio: 1.
+  observed 2_1_floorplan.log:20: [INFO IFP-0102] Core area: 660.744 um^2
+  observed 2_1_floorplan.log:22: [INFO IFP-0104] Effective utilization: 1.004
+  observed 2_1_floorplan.log:73: Design area 663 um^2 100% utilization.
+  observed 2_4_floorplan_pdn.log:11: Design area 673 um^2 102% utilization.
+  (inferred) A core already logged as full at 2_1_floorplan is a likely cause; 3_1_place_gp_skip_io is where ORFS computes the placement density and refuses it
+exit=1

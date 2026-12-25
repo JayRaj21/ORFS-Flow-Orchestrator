@@ -6,7 +6,7 @@ Finds the first stage where an OpenROAD-flow-scripts (ORFS) run goes wrong, from
 For known message ids it adds a hint: the kind of problem, likely causes and what to try.
 
 **Status:** early. It reads the logs and metrics of every stage, and for two error ids it can propose one change, re-run the flow and compare.
-Only errors and setup timing are judged so far, and it can point to an earlier stage for three error ids.
+Only errors, cut-off steps and setup and hold timing are judged so far, and it can point to an earlier stage for three error ids.
 
 ## Example
 
@@ -52,7 +52,8 @@ flow-orch catalog [--markdown | --compact]
 - It reads an ORFS `flow/` directory laid out as `logs/<platform>/<design>/<tag>/`; `--tag` defaults to `base`.
 - It prints the first failing stage and up to five log lines that show it, with a hint once per known id.
 - For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block quoting earlier log lines (file:line, whitespace collapsed).
-- Exit code: 0 = no failure found, 1 = failure found, 2 = no logs found at that path.
+- It prints `INCOMPLETE:` when a step did not finish or did not succeed without logging an error it recognises. When no failure is found but the logs stop before `6_report`, or there is no `6_1_merge` log, it prints `OK SO FAR:` instead of `OK:`. A run that reached `6_report` gets `NOT VERIFIED:` instead when a phase between others has no logs, `6_report` has no setup slack, or it has no hold slack although earlier stages measured it.
+- Exit code: 0 = no failure found (`OK` or `OK SO FAR`), 1 = error, setup or hold failure found (also if a step was cut off), 2 = no logs found at that path, 3 = no failure was found but a step was cut off or the run could not be verified.
 - A timing failure lists only messages catalogued as timing. When the reported stage has none, it says `no known timing-related message was logged at <stage>`; if the stage where slack turned negative is a different one and has none either, both are named (`at <stage> or <onset>`).
 - When setup timing fails it may add a `WORST SETUP PATH AT <final stage>` block: the size of the miss, the path's start and end, how arrival and required time add up, the largest cell delays, and related slacks. It comes from that stage's report and is shown only if its slack agrees with the stage's metric.
 - When slack is negative at every stage that measured it (and at least two did), it also adds a `FAILS FROM THE START` block (worst slack, TNS and violating endpoints, early and final, and final TNS divided by the final violating endpoint count) and a second path block for the first of those stages. TNS can leave out pins that the violation count includes, so that quotient is not an average miss.
@@ -85,8 +86,8 @@ flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-
 - `VAR=value` is evaluated by make inside the container: `$(shell ...)` in a value runs there, with write access to the work directory and with network access. Write a literal `$` as `$$`. Do not pass values from others unchecked.
 - A `config.mk` given with `--design-config` is code. With `--execute` it runs in the container as your user id: it can read everything mounted, write the work directory and use the network. A dry run only reads it as text.
 - A timeout, Ctrl-C, SIGTERM, SIGHUP or SIGQUIT removes the container. A signal that was already ignored at start (as SIGHUP is under `nohup`) stays ignored and does not stop the run. Other signals, SIGKILL included, are not handled and may leave it running (`docker ps --filter name=flow-orch-`).
-- `FIXED` means the original error is gone, no error is logged and no setup timing failure is found. A run can lose the original error and still fail, and the verdict says so.
-- Exit code: 0 = dry run with a proposal, fixed, or no failure in the original; 1 = not fixed, or the original failure is gone but the run still fails; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = inconclusive; 4 = no known fix applies; 130 = interrupted.
+- `FIXED` means the original error is gone, no error is logged, setup and hold slack were measured at `6_report` and no setup or hold timing failure is found. A run can lose the original error and still fail, and the verdict says so.
+- Exit code: 0 = dry run with a proposal, fixed, or an original reported `OK` or `OK SO FAR`; 1 = not fixed, or the original failure is gone but the run still fails; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = inconclusive; 4 = no known fix applies (including timing failures, and an original that is cut off or `NOT VERIFIED`); 130 = interrupted.
 
 ## How it decides
 
@@ -95,17 +96,21 @@ flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-
 - If it is negative, a later stage is reported when the violation at least doubled in that one stage, the minimum clock period went up by at least 1%, and every later stage, including the final one, stayed worse than the value before that step. If several steps qualify, the largest drop in slack wins. Otherwise the stage where slack turned negative and stayed negative is reported.
 - When a later stage is reported, the reason still names the stage where slack turned negative.
 - An earlier stage is named only from numbers that earlier logs print, and only if every required line is found.
+- With no errors, hold fails if the last measured hold slack is negative and was measured at CTS or later. The earliest stage from CTS on from which hold stayed negative is reported. A setup failure is reported first, with `ALSO FAILS HOLD`.
+- A step is cut off if only ORFS's temporary log was left, or its log lacks the `Elapsed time` line or the result table that ORFS adds after success. That a step was killed is always an inference. Yosys steps are judged by the table only when another Yosys step has it, since ORFS added it to them later.
+- With a logged error, a cut-off step is reported only if it ran before the step with the error, and then `fix` proposes nothing.
 - It never reads make variables.
 
 ## Message reference
 
-- Hints exist only for the 15 ids below; other ids get none. The table shows only the first suggestion for each id; the full lists are in docs/messages.md.
+- Hints exist only for the 16 ids below; other ids get none. The table shows only the first suggestion for each id; the full lists are in docs/messages.md.
 - "Likely" means likely: a message can have other causes. *(inferred)* means reasoned, not stated in the sources. "No documented fix" means the sources give none.
 - Wording and ids can differ between OpenROAD versions; the catalog was read from one pinned OpenROAD version.
 
 <!-- BEGIN message-catalog: generated by flow-orch catalog --compact, do not edit -->
 | ID | Category | Meaning | First thing to try |
 | --- | --- | --- | --- |
+| `SCRIPT-ERROR` error | input | A flow script printed an error without an id (tool-made id) | No documented fix; *(inferred)* Check the files the message is about |
 | `TCL-ERROR` error | input | A Tcl script stopped with an uncaught error (tool-made id) | No documented fix; *(inferred)* Open the script at the line named in the message |
 | `YOSYS-ERROR` error | input | Synthesis (Yosys) stopped with an error (tool-made id) | No documented fix; *(inferred)* Open the file and line named in the message |
 | `DRT-0155` error | config | A global-route guide uses a layer outside the allowed range | No documented fix; *(inferred)* Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER |

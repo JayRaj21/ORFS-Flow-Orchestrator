@@ -1,0 +1,11 @@
+nangate45/aes/base: 20 stages, 22 findings
+FIRST FAILURE: 5_1_grt — setup worst slack is negative from 5_1_grt (-0.023) through the final measured stage 6_report (-0.021)
+  no known timing-related message was logged at 5_1_grt
+WORST SETUP PATH AT 6_report (6_finish.rpt:86): register to register, misses by 0.02, 2% of the 0.82 between its clock edges
+  from u0.w[0][12]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+  to u0.u1.d[4]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+  arrival 1.00 = clock to startpoint 0.20 + clock-to-output 0.10 + 0.70 through 13 cells and their wires
+  required 0.98 = clock edge 0.82 + clock network 0.20 - library setup time 0.04
+  largest cell delays: _21703_ (NOR2_X1) 0.10, fanout 7; _19325_ (XOR2_X1) 0.09, fanout 2; _18138_ (XOR2_X1) 0.08, fanout 2
+  2 of the 13 cells have "buf" in their type name; together 0.06
+exit=1

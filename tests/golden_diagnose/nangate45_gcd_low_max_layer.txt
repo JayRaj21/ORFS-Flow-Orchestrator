@@ -1,0 +1,8 @@
+nangate45/gcd/base: 4 stages, 2 findings
+FIRST FAILURE: 2_1_floorplan — 1 error message(s) logged
+  [ERROR ODB-0137] In argument -clock_layers, min routing layer is greater than max routing layer.  (2_1_floorplan.log:26)
+      category: config
+      meaning: The clock routing layer range is empty: its lowest layer is not below its highest. Equal layers also fail, despite the wording.
+      likely cause: The minimum clock routing layer is the same as or above the maximum clock routing layer; (inferred) On nangate45 the clock range is MIN_CLK_ROUTING_LAYER (metal4) to MAX_ROUTING_LAYER, so a MAX_ROUTING_LAYER of metal4 or below fails
+      what to try: No documented fix; (inferred) Keep MIN_CLK_ROUTING_LAYER strictly below MAX_ROUTING_LAYER: raise MAX_ROUTING_LAYER or lower MIN_CLK_ROUTING_LAYER
+exit=1

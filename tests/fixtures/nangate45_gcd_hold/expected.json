@@ -1,0 +1,5 @@
+{
+  "first_failure": "4_1_cts",
+  "reason_contains": "hold worst slack is negative from 4_1_cts (-0.186) through the final measured stage 6_report (-0.186)",
+  "note": "The SDC was replaced by a copy with clk_period 2.0 and set_clock_uncertainty -hold 0.3 on core_clock, and hold repair was skipped with the make variables in MANIFEST.json. Setup slack is positive at every stage (+1.17 at 6_report); hold slack is negative at every stage (-0.186 at CTS, -0.186 at 6_report). Stages before CTS are not blamed."
+}

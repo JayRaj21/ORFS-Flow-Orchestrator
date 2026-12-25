@@ -758,3 +758,54 @@ verdict was that the original failure is gone, but setup timing still fails at `
 
 Routed DRC and antenna violations were 0. This is not a timing improvement: the fix targets utilization only.
 
+
+## 2026-12-24 — No OK for hold failures or cut-off runs
+
+**Problem.** `diagnose` could print `OK` for a run with negative hold slack, or one whose step was killed.
+
+**Markers,** checked against the image's `flow.sh`, `synth.sh`, `run_command.py` and `genElapsedTime.py`.
+
+| Marker | Written | Means |
+| --- | --- | --- |
+| `<stage>.tmp.log` | while an OpenROAD step runs; renamed when `flow.sh` exits, also on failure | the step did not end |
+| `Elapsed time:` line | by `run_command.py` in a `finally`, so also when only OpenROAD is killed | the step ended, not that it succeeded |
+| `Log ... Elapsed ... Peak Memory` table | only after success | the step succeeded |
+
+`6_1_merge`, `6_merge_*`, `6_drc`, `6_lvs`, `6_cdl`, `6_write_net_rc`, `6_write_segment_rc` and
+`1_2_yosys_metrics` never get the table. `*_lec_check` logs
+have neither marker and are not judged. Yosys steps write straight to `.log`. Metrics JSON is not used as a marker,
+because failing steps have one too. ORFS added the table to `flow.sh` on 2025-07-07 and to `synth.sh` on 2026-05-14,
+so Yosys steps and the others are judged by the table separately.
+
+**Decisions.** A logged error wins, then setup, then hold. Hold counts only if last measured at CTS or later, since it
+is not repaired before that. A run whose logs lack the table everywhere is not judged by the table.\nA run that reached `6_report` is `NOT VERIFIED` if a phase between others has no logs or slack is missing at\n`6_report`. Without a `6_1_merge` log it is `OK SO FAR`. A cut-off step is also reported above an error from a step\nthat runs after it.
+
+**Real runs.** Stored runs were unchanged except the killed riscv32i re-run, which now reports `5_2_route` as
+incomplete above its setup failure, and the stored hung-attempt run under `orfs-runs`, which now reports `5_1_grt` as
+incomplete (a correct detection).
+
+| Experiment (nangate45) | Result |
+| --- | --- |
+| gcd, SIGKILL of openroad only during `3_3_place_gp` | no result table, exit 3 |
+| gcd, container removed at the same point | only the `.tmp.log`, exit 3 |
+| gcd, `make place` to completion | `OK SO FAR`, exit 0 |
+| ibex, 170 MB memory limit | OOM in `3_1_place_gp_skip_io` reported as incomplete; setup also fails there, exit 1 |
+| gcd, 2.0 period, 0.3 hold uncertainty, hold repair skipped | hold fails from `4_1_cts`, setup met, exit 1 |
+
+No hold warning was logged in the last run. The first and last are stored as fixtures.
+
+**Limits.**
+
+1. An OOM in the very first step, or any OOM with an ORFS version without the table, shows as `OK SO FAR`: no
+   other log has the table. A killed first Yosys step that left the `Elapsed time` line is not detected either.
+2. A KLayout failure during the GDS merge still writes the `Elapsed time` line. It is detected only if it printed an
+   `ERROR:` line or an `[ERROR]` line. ORFS's `def2stream.py` messages, which have no id, were the missed case.
+3. A re-run that stops between steps while all the old later logs are still present looks complete.
+4. `diagnose` run between a step's `Elapsed time` line and its table would call it incomplete.
+5. That a step was killed is always inferred.
+6. Missing logs are detected only for a whole phase strictly between two phases that have logs. Deleted leading
+   phases, or deleted logs within a phase, still read `OK`.
+
+**No paths.** OpenSTA reports the slack of no paths as 1e+39. A slack that large counts as not measured and is never
+printed. An unconstrained run that reached `6_report` is `NOT VERIFIED`, and `fix` never calls it `FIXED`. Hold alone
+being unmeasured at every stage, as in a design constrained only by `set_max_delay`, does not stop `OK`.

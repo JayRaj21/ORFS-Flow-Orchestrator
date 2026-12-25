@@ -1,0 +1,5 @@
+{
+  "first_failure": null,
+  "incomplete": "3_3_place_gp",
+  "note": "A real run in which only the openroad process was sent SIGKILL during global placement. ORFS still renamed the log and wrote the Elapsed time line, but added no result table. Setup slack was positive at every stage that had measured it."
+}

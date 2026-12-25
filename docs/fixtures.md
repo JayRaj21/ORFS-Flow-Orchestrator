@@ -26,6 +26,7 @@ Only `nangate45` and `asap7` are accepted.
 - `first_failure` (required): a stage id, or `null`.
 - `reason_contains` (optional): text the diagnosis reason must contain.
 - `evidence_codes` (optional): message ids that must appear in the evidence.
+- `incomplete` (optional): id of the stage that was cut off. Without it no stage may be cut off.
 - `note`: free prose, ignored.
 
 Any other key fails the test.

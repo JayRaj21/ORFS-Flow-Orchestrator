@@ -114,6 +114,7 @@ def test_clean_original(tmp_path, capsys):
     logs = run_dirs(tmp_path / "flow", P, D, "base")[0]
     logs.mkdir(parents=True)
     (logs / "6_report.json").write_text('{"finish__timing__setup__ws": 0.5}')
+    (logs / "6_1_merge.log").write_text("Elapsed time: 0:01.00[h:]min:sec.\n")
     assert main(_argv(tmp_path / "work", "--execute", flow=tmp_path / "flow")) == 0
     assert "OK:" in capsys.readouterr().out
     assert not (tmp_path / "work").exists()
@@ -123,6 +124,35 @@ def test_no_known_fix(tmp_path, capsys):
     assert main(_argv(tmp_path / "work", flow=FIXTURES / "nangate45_gcd_util_75")) == 4
     out = capsys.readouterr().out
     assert "[ERROR DPL-0038]" in out and "NO KNOWN FIX APPLIES" in out
+
+
+def test_cut_off_original(tmp_path, capsys):
+    logs = run_dirs(tmp_path / "flow", P, D, "base")[0]
+    logs.mkdir(parents=True)
+    (logs / "3_3_place_gp.tmp.log").write_text("")
+    assert main(_argv(tmp_path / "work", flow=tmp_path / "flow")) == 4
+    out = capsys.readouterr().out
+    assert out.startswith("nangate45/gcd/base: INCOMPLETE: 3_3_place_gp did not finish: ")
+    assert out.endswith("NO KNOWN FIX APPLIES\n")
+
+
+def test_unverified_original(tmp_path, capsys):
+    logs = run_dirs(tmp_path / "flow", P, D, "base")[0]
+    logs.mkdir(parents=True)
+    (logs / "6_report.json").write_text("{}")
+    assert main(_argv(tmp_path / "work", flow=tmp_path / "flow")) == 4
+    assert capsys.readouterr().out == ("nangate45/gcd/base: NOT VERIFIED: no setup slack was measured at 6_report\n"
+                                       "NO KNOWN FIX APPLIES\n")
+
+
+def test_no_fix_from_evidence_after_a_cut_off(tmp_path, capsys):
+    logs = run_dirs(tmp_path / "flow", P, D, "base")[0]
+    shutil.copytree(HIGH / "logs" / P / D / "base", logs)
+    (logs / "2_2_floorplan_macro.log").rename(logs / "2_2_floorplan_macro.tmp.log")
+    assert main(_argv(tmp_path / "work", flow=tmp_path / "flow")) == 4
+    out = capsys.readouterr().out
+    assert out.startswith("nangate45/gcd/base: INCOMPLETE: 2_2_floorplan_macro ")
+    assert "PROPOSED CHANGE" not in out and out.endswith("NO KNOWN FIX APPLIES\n")
 
 
 @pytest.mark.parametrize("extra", [
