@@ -1,4 +1,5 @@
 import json
+import json
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -6,10 +7,10 @@ from pathlib import Path
 import pytest
 
 from flow_orchestrator.diagnosis import first_failure
-from flow_orchestrator.fixes import propose
+from flow_orchestrator.fixes import TimingChange, incremental_repair, keep_abc_buffers, propose
 from flow_orchestrator.ingest import ingest, run_dirs
 from flow_orchestrator.model import Measurement
-from flow_orchestrator.verify import judge
+from flow_orchestrator.verify import judge, judge_timing
 
 FIXTURES = Path(__file__).parent / "fixtures"
 P, D, T = "nangate45", "gcd", "base"
@@ -260,3 +261,300 @@ def test_hold_paths_lost_at_report_is_not_fixed(logs):
     _set(logs, "6_report", "timing__setup__ws", 0.1)
     _set(logs, "6_report", "timing__hold__ws", 1e39)
     assert _judge(logs).kind == "inconclusive"
+
+
+def _synth(root, sdc="create_clock -period 1\n", netlist="module gcd; endmodule\n"):
+    results = root / "results" / P / D / T
+    results.mkdir(parents=True, exist_ok=True)
+    (results / "1_synth.sdc").write_text(sdc)
+    (results / "1_2_yosys.v").write_text(netlist)
+    (results / "6_final.sdc").write_text(sdc)
+
+
+def _timing_run(tmp_path, name, ws=None, tns=None, hold=None, drc=None, antenna=None, area=None):
+    root = tmp_path / name
+    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", root / "logs")
+    _synth(root)
+    logs = run_dirs(root, P, D, T)[0]
+    for suffix, value in (("timing__setup__ws", ws), ("timing__setup__tns", tns), ("timing__hold__ws", hold),
+                          ("design__instance__area", area)):
+        if value is not None:
+            _set(logs, "6_report", suffix, value)
+    for suffix, value in (("route__drc_errors", drc), ("antenna__violating__nets", antenna)):
+        if value is not None:
+            _set(logs, "5_2_route", suffix, value)
+    return _load(root)
+
+
+def _change(same_obs=("clock_period",), same_metrics=(("2_1_floorplan", "design__io"),), effect="5_1_grt"):
+    return TimingChange("SKIP_INCREMENTAL_REPAIR", "0", "", (), (effect, "repair_cmd", None), same_obs, same_metrics)
+
+
+def _judge_timing(tmp_path, **rerun):
+    original = _timing_run(tmp_path, "original")
+    return judge_timing(original, _change(), _timing_run(tmp_path, "rerun", **rerun), 0, False)
+
+
+@pytest.mark.parametrize("rerun,kind,headline", [
+    (dict(ws=0.010, tns=0), "fixed", "FIXED: setup timing is met (WS -0.033 -> 0.010)"),
+    (dict(ws=0.010, tns=0, drc=3), "worse_elsewhere", "TIMING MET, BUT WORSE ELSEWHERE: routed DRC 0 -> 3"),
+    (dict(ws=0.010, tns=0, antenna=2), "worse_elsewhere", "antenna nets 0 -> 2"),
+    (dict(ws=0.010, tns=0, hold=-0.1), "worse_elsewhere", "SETUP BETTER, BUT WORSE ELSEWHERE: hold WS"),
+    (dict(ws=-0.020, tns=-0.20, drc=1), "worse_elsewhere", "SETUP BETTER, BUT WORSE ELSEWHERE: routed DRC"),
+    (dict(ws=-0.020, tns=-0.20, antenna=1), "worse_elsewhere", "SETUP BETTER, BUT WORSE ELSEWHERE: antenna"),
+    (dict(ws=-0.020, tns=-0.20, area=5000), "improved", "IMPROVED, STILL FAILS"),
+    (dict(ws=-0.020, tns=-0.20), "improved", "39.7% of the miss"),
+    (dict(ws=-0.032, tns=-0.30), "not_improved", "NO CLEAR IMPROVEMENT"),
+    (dict(ws=-0.020, tns=-0.35), "not_improved", "NO CLEAR IMPROVEMENT"),
+])
+def test_judge_timing(tmp_path, rerun, kind, headline):
+    v = _judge_timing(tmp_path, **rerun)
+    assert v.kind == kind and headline in v.headline
+    assert [n.split(":")[0] for n in v.notes] == ["setup WS", "setup TNS", "hold WS", "area", "routed DRC",
+                                                  "antenna nets"]
+    for note, name in zip(v.notes[2:], ("hold", "area", "drc", "antenna")):
+        assert note.endswith("WORSE") == (name in rerun)
+
+
+@pytest.mark.parametrize("new,kind", [(-0.2, "worse_elsewhere"), (-0.1, "improved"), (-0.05, "improved")])
+def test_judge_timing_hold_already_negative(tmp_path, new, kind):
+    original = _timing_run(tmp_path, "original", hold=-0.1)
+    rerun = _timing_run(tmp_path, "rerun", ws=-0.020, tns=-0.20, hold=new)
+    v = judge_timing(original, _change(), rerun, 0, False)
+    assert v.kind == kind and v.notes[2].endswith("WORSE") == (new < -0.1)
+
+
+@pytest.mark.parametrize("side", ["original", "rerun"])
+@pytest.mark.parametrize("suffix,label", [("route__drc_errors", "routed DRC"),
+                                          ("antenna__violating__nets", "antenna nets")])
+def test_judge_timing_unmeasured_routing(tmp_path, side, suffix, label):
+    _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    _set(run_dirs(tmp_path / side, P, D, T)[0], "5_2_route", suffix, None)
+    v = judge_timing(_load(tmp_path / "original"), _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and v.notes[0].startswith(f"{label} was not measured at 5_2_route in ")
+
+
+def test_judge_timing_small_gain_on_a_large_miss(tmp_path):
+    original = _timing_run(tmp_path, "original", ws=-1.810, tns=-166.4)
+    rerun = _timing_run(tmp_path, "rerun", ws=-1.786, tns=-176.9)
+    change = _change(same_metrics=(), effect="2_1_floorplan")
+    assert judge_timing(original, change, rerun, 0, False).kind == "not_improved"
+
+
+@pytest.mark.parametrize("edit,headline", [
+    (("2_1_floorplan", "design__io", 55), "not the same design"),
+    (("2_1_floorplan", "design__io", None), "not the same design"),
+    (("6_report", "timing__setup__ws", None), "not verified"),
+])
+def test_judge_timing_inconclusive(tmp_path, edit, headline):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun")
+    _set(run_dirs(tmp_path / "rerun", P, D, T)[0], *edit)
+    v = judge_timing(original, _change(same_obs=()), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and headline in v.headline
+
+
+def test_judge_timing_hold_never_measured(tmp_path):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    for path in run_dirs(tmp_path / "rerun", P, D, T)[0].glob("*.json"):
+        data = json.loads(path.read_text())
+        path.write_text(json.dumps({k: v for k, v in data.items() if "timing__hold__ws" not in k}))
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "setup and hold slack were not both measured" in v.headline
+
+
+def test_judge_timing_unfinished_step(tmp_path):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    log = run_dirs(tmp_path / "rerun", P, D, T)[0] / "5_2_route.log"
+    log.write_text("".join(x for x in log.read_text().splitlines(True) if not x.startswith("Elapsed time:")))
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "did not finish" in v.headline
+
+
+def test_judge_timing_nothing_compared(tmp_path):
+    original = _timing_run(tmp_path, "original")
+    v = judge_timing(original, _change(same_obs=(), same_metrics=()), original, 0, False)
+    assert v.kind == "inconclusive" and "nothing shows" in v.headline
+
+
+@pytest.mark.parametrize("files", [dict(sdc="create_clock -period 2\n"), dict(netlist="module other; endmodule\n")])
+def test_judge_timing_other_constraints_or_netlist(tmp_path, files):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    _synth(tmp_path / "rerun", **files)
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "not the same design or constraints" in v.headline
+    assert "VAR=value" not in v.headline and v.synth_differs
+    assert ("1_2_yosys.v" if "netlist" in files else "1_synth.sdc") in v.headline
+
+
+@pytest.mark.parametrize("side", ["original", "rerun"])
+@pytest.mark.parametrize("name", ["1_synth.sdc", "1_2_yosys.v"])
+def test_judge_timing_missing_synth_file(tmp_path, side, name):
+    _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    (tmp_path / side / "results" / P / D / T / name).unlink()
+    v = judge_timing(_load(tmp_path / "original"), _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "cannot be compared" in v.headline
+    assert v.notes[0].startswith(f"{name} is missing")
+
+
+def _results(root):
+    return root / "results" / P / D / T
+
+
+@pytest.mark.parametrize("edits,name", [
+    ({"6_final.sdc": "set_clock_uncertainty 0.1\n"}, "6_final.sdc"),
+    ({"6_final.sdc": None, "4_cts.sdc": "set_clock_uncertainty 0.1\n"}, "4_cts.sdc"),
+])
+def test_judge_timing_constraints_added_after_synthesis(tmp_path, edits, name):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    for root in ("original", "rerun"):
+        (_results(tmp_path / root) / "4_cts.sdc").write_text("create_clock -period 1\n")
+    for file, text in edits.items():
+        path = _results(tmp_path / "rerun") / file
+        path.unlink() if text is None else path.write_text(text)
+    if edits["6_final.sdc"] is None:
+        (_results(tmp_path / "original") / "4_cts.sdc").write_text("create_clock -period 1\n")
+    original = _load(tmp_path / "original")
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and not v.synth_differs
+    assert v.notes == (f"{name} differs between the original run and the re-run",)
+
+
+@pytest.mark.parametrize("side", ["original", "rerun"])
+def test_judge_timing_missing_final_sdc(tmp_path, side):
+    _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    (_results(tmp_path / side) / "6_final.sdc").unlink()
+    v = judge_timing(_load(tmp_path / "original"), _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "cannot be compared" in v.headline
+    assert v.notes[0].startswith("6_final.sdc is missing")
+
+
+def test_judge_timing_error_before_any_later_sdc(tmp_path):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun")
+    _log_error(run_dirs(tmp_path / "rerun", P, D, T)[0], "5_2_route", "XYZ-0001")
+    (_results(tmp_path / "rerun") / "6_final.sdc").unlink()
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 2, False)
+    assert v.kind == "not_fixed"
+
+
+def _netlist(source, cell="NAND2_X1"):
+    return (f'(* src = "{source}:1.1-9.10" *)\nmodule gcd;\n  (* src = "{source}:2.3" *)\n'
+            f'  wire a;\n  {cell} u (.A(a));\nendmodule\n')
+
+
+@pytest.mark.parametrize("netlist,kind", [
+    (_netlist("/other/place/gcd.v"), "fixed"),
+    (_netlist("/a/gcd.v", cell="NOR2_X1"), "inconclusive"),
+    (_netlist("/a/gcd.v").replace("  wire a;", '  (* keep = "1" *)\n  wire a;'), "inconclusive"),
+])
+def test_judge_timing_ignores_only_source_paths(tmp_path, netlist, kind):
+    _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    _synth(tmp_path / "original", netlist=_netlist("/a/gcd.v"))
+    _synth(tmp_path / "rerun", netlist=netlist)
+    v = judge_timing(_load(tmp_path / "original"), _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == kind and v.synth_differs == (kind == "inconclusive")
+
+
+def _edit_logs(root, old, new):
+    for log in run_dirs(root, P, D, T)[0].glob("*.log"):
+        log.write_text(log.read_text().replace(old, new))
+
+
+@pytest.mark.parametrize("new,kind", [("OpenROAD 27Q1-1-gabc", "inconclusive"), ("Something 1", "fixed")])
+def test_judge_timing_openroad_version(tmp_path, new, kind):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    _edit_logs(tmp_path / "rerun", "OpenROAD 26Q2-1671-g0a1b0872a0", new)
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == kind and ("OpenROAD versions" in v.headline) == (kind == "inconclusive")
+
+
+def _abc_runs(tmp_path):
+    for name in ("original", "rerun"):
+        _timing_run(tmp_path, name)
+        with open(run_dirs(tmp_path / name, P, D, T)[0] / "2_1_floorplan.log", "a") as f:
+            f.write("[INFO IFP-0107] Defining die area using utilization: 40.00% and aspect ratio: 1.\n"
+                    "[INFO IFP-0102] Core area: 100.0 um^2\n")
+    log = run_dirs(tmp_path / "original", P, D, T)[0] / "2_1_floorplan.log"
+    kept = [x for x in log.read_text().splitlines() if not x.startswith("repair_timing")]
+    log.write_text("\n".join([*kept, "[INFO RSZ-0026] Removed 5 buffers.", ""]))
+    return _load(tmp_path / "original")
+
+
+@pytest.mark.parametrize("old,new", [
+    ("utilization: 40.00%", "utilization: 30.00%"),
+    ("Core area: 100.0", "Core area: 200.0"),
+    ("[INFO IFP-0102] Core area: 100.0 um^2", ""),
+    ('"floorplan__design__io": 54', '"floorplan__design__io": 55'),
+])
+def test_abc_change_compares_the_floorplan(tmp_path, old, new):
+    original = _abc_runs(tmp_path)
+    change = keep_abc_buffers(original)
+    _edit_logs(tmp_path / "rerun", old, new)
+    for path in run_dirs(tmp_path / "rerun", P, D, T)[0].glob("2_1_floorplan.json"):
+        path.write_text(path.read_text().replace(old, new))
+    v = judge_timing(original, change, _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "not the same design" in v.headline
+
+
+@pytest.mark.parametrize("stage,suffix", [("4_1_cts", "timing__setup__ws"), ("3_3_place_gp", "timing__setup__tns"),
+                                          ("3_5_place_dp", "design__instance__area")])
+def test_repair_change_compares_every_earlier_stage(tmp_path, stage, suffix):
+    _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun")
+    log = run_dirs(tmp_path / "original", P, D, T)[0] / "5_1_grt.log"
+    log.write_text("".join(x for x in log.read_text().splitlines(True) if not x.startswith("repair_timing")))
+    original = _load(tmp_path / "original")
+    change = incremental_repair(original)
+    _set(run_dirs(tmp_path / "rerun", P, D, T)[0], stage, suffix, 1234)
+    v = judge_timing(original, change, _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and any(f"{suffix} at {stage}" in n for n in v.notes)
+
+
+@pytest.mark.parametrize("side", ["original", "rerun"])
+def test_judge_timing_line_logged_in_only_one_run(tmp_path, side):
+    _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    _edit_logs(tmp_path / side, "[INFO IFP-0102]", "")
+    change = _change(same_obs=("IFP-0102",))
+    v = judge_timing(_load(tmp_path / "original"), change, _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "not logged" in v.notes[0]
+
+
+def test_repair_change_compares_the_core_area(tmp_path):
+    _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun")
+    log = run_dirs(tmp_path / "original", P, D, T)[0] / "5_1_grt.log"
+    log.write_text("".join(x for x in log.read_text().splitlines(True) if not x.startswith("repair_timing")))
+    original = _load(tmp_path / "original")
+    _edit_logs(tmp_path / "rerun", "1161.888", "2000.000")
+    v = judge_timing(original, incremental_repair(original), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and v.notes[0].startswith("IFP-0102 was ")
+
+
+@pytest.mark.parametrize("effect,status,timed_out,headline", [
+    ("5_1_grt", 0, True, "timed out"),
+    ("3_3_place_gp", 0, False, "did not take effect"),
+    ("5_1_grt", 2, False, "status 2"),
+])
+def test_judge_timing_run_problems(tmp_path, effect, status, timed_out, headline):
+    original = _timing_run(tmp_path, "original")
+    v = judge_timing(original, _change(effect=effect), original, status, timed_out)
+    assert v.kind == "inconclusive" and headline in v.headline
+
+
+def test_judge_timing_logged_error(tmp_path):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun")
+    _log_error(run_dirs(tmp_path / "rerun", P, D, T)[0], "5_2_route", "XYZ-0001")
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 2, False)
+    assert v.headline == "NOT FIXED: the re-run stopped with [ERROR XYZ-0001] at 5_2_route"

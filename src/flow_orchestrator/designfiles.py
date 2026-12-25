@@ -48,6 +48,7 @@ class Report:
     warnings: tuple[str, ...]
     checked: int
     unchecked: tuple[str, ...]
+    blocked: str | None = None  # the error in errors saying an override undoes the change
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,7 @@ class _Makefiles:
         self.limits: set[str] = set()
         self.overridden: dict[str, str] = {}
         self.include_errors: list[str] = []
+        self.blocked: str | None = None
         self.errors: list[str] = []
         self.warnings: list[str] = []
         self.downgrade = False
@@ -703,8 +705,11 @@ class _Makefiles:
             if value is None:
                 self.warnings.append(f"{where}: override {name} may replace the value {make_vars[name]!r}")
             elif value.strip() != make_vars[name]:
-                self.include_errors.append(f"{where}: override {name} gives {_short(value.strip())!r}, so "
-                                           f"{name}={make_vars[name]} would not take effect; remove 'override'")
+                message = (f"{where}: override {name} gives {_short(value.strip())!r}, so "
+                           f"{name}={make_vars[name]} would not take effect; remove 'override'")
+                self.include_errors.append(message)
+                if name == changed:
+                    self.blocked = message
         if "WORK_HOME" in self.overridden:
             self.warnings.append(f"{self.overridden['WORK_HOME']}: override WORK_HOME can send output away "
                                  f"from the work directory")
@@ -730,4 +735,5 @@ def check(user: docker.UserDesign, platform: str, design: str, make_vars: dict[s
     errors, warnings = files.errors, files.warnings
     if files.downgrade:
         errors, warnings = [], warnings + errors
-    return Report(_printable(files.include_errors + errors), _printable(warnings), checked, unchecked)
+    blocked = _printable([files.blocked])[0] if files.blocked else None
+    return Report(_printable(files.include_errors + errors), _printable(warnings), checked, unchecked, blocked)

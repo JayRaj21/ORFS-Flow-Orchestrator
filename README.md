@@ -5,7 +5,7 @@
 Finds the first stage where an OpenROAD-flow-scripts (ORFS) run goes wrong, from RTL to GDS, and quotes the log lines that show it.
 For known message ids it adds a hint: the kind of problem, likely causes and what to try.
 
-**Status:** early. It reads the logs and metrics of every stage, and for two error ids it can propose one change, re-run the flow and compare.
+**Status:** early. It reads the logs and metrics of every stage, and for two error ids, and for some setup timing failures, it can propose a change, re-run the flow and compare.
 Only errors, cut-off steps and setup and hold timing are judged so far, and it can point to an earlier stage for three error ids.
 
 ## Example
@@ -71,23 +71,36 @@ flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-
               [VAR=value ...]
 ```
 
-- It diagnoses the run and proposes one change. Without `--execute` it only prints the proposal and the Docker command: nothing is run or written, and Docker is not called.
-- With `--execute` it runs the flow once, in Docker, in `--work-dir` (which must be new or empty), compares the two runs and prints a verdict. The image must already be present; it is never pulled.
+- It diagnoses the run and proposes one change for an error, or up to two for a setup timing failure. Without `--execute` it only prints the proposal and the Docker command: nothing is run or written, and Docker is not called.
+- With `--execute` it runs the flow in Docker in `--work-dir` (which must be new or empty), compares each re-run with the original and prints a verdict. The image must already be present; it is never pulled.
 - The original run is only read, never writable or modified. Work directories are never deleted.
-- Fixes exist for FLW-0024 and GPL-0301 only: a lower `CORE_UTILIZATION`, aiming for about 50% design area before placement.
+- Fixes exist for FLW-0024 and GPL-0301 (a lower `CORE_UTILIZATION`, aiming for about 50% design area before placement) and for setup timing failures with no logged error (below).
+- For setup timing it tries, in this order, whichever of these apply:
+  - `SKIP_INCREMENTAL_REPAIR=0`, when `5_1_grt` finished without logging a `repair_timing` command.
+  - `REMOVE_ABC_BUFFERS=0`, when `2_1_floorplan` logged RSZ-0026 (buffers removed) and no `repair_timing` command. ORFS marks this variable as deprecated.
+- The clock period and I/O delays are never changed.
+- A timing re-run is only judged if it wrote the same constraints and netlist as the original. In `results/<platform>/<design>/<tag>/`, `1_synth.sdc`, `1_2_yosys.v` (ignoring its `src` attributes, which record where the source files were) and the latest SDC both runs wrote after synthesis (normally `6_final.sdc`) must be identical. With `--execute`, an original without them is refused before any container starts; a dry run says so. The netlist records the Yosys version, so an original made with another version gives `INCONCLUSIVE`. If `1_synth.sdc` or the netlist differs after the first run, the second is not started.
+- A variable the fix would change may be passed as `VAR=value` with the original run's value. Each run replaces only its own variable and keeps the others.
+- With two candidates, `--execute` can run the flow twice, one run after the other: `--timeout` applies to each run, each uses `<work-dir>/try1_<VAR>` or `try2_<VAR>`, the changes are not combined, and it stops after the first `FIXED`. The last line, `BEST:`, names the change that helped most, if any did, or else any that helped setup timing but made something else worse. If the second run cannot be started, the first one still counts.
 - The settings the original run used are not known from its logs. Without `--design-config` the re-run uses the image's `designs/<platform>/<design>/config.mk`, so pass any non-default settings as `VAR=value`.
 - `--design-config` re-runs your own design: your `config.mk` and the files it names are mounted read-only. Two layouts work without more flags:
   - `<home>/<platform>/<name>/config.mk` (as in ORFS): `<home>` is used as `$(DESIGN_HOME)`.
   - Anything else: the directory of `config.mk` is used.
 - `--design-home DIR` sets what `$(DESIGN_HOME)` means (use it instead of `DESIGN_HOME=...`). `--make-dir DIR` is the directory your original `make` ran in, if it was not ORFS `flow/`; it must be inside a mounted directory. `--mount-dir DIR` (repeatable) mounts a directory that is referenced by absolute path. These three need `--design-config`.
 - With `--design-config`, `--design` only names the log directory (`DESIGN_NICKNAME`, else `DESIGN_NAME`). If the config gives another name or platform, the command is refused.
-- Before building the command it reads your makefiles as text and checks the files they name. A missing or unmounted Verilog file, SDC file or include stops it (exit 2); other problems are warnings. An `override` that would undo the change or the run's names also stops it. The check is partial, and `FILES:` says what was not checked.
-- The check that both runs are the same design is partial: it compares instance area and setup slack at floorplan only.
+- Before building the command it reads your makefiles as text and checks the files they name. A missing or unmounted Verilog file, SDC file or include stops it (exit 2); other problems are warnings. An `override` that would undo the change or the run's names also stops it; for timing fixes, only that change is skipped, with a note, unless none is left. The check is partial, and `FILES:` says what was not checked.
+- The check that both runs are the same design is partial: for the utilization fix it compares instance area and setup slack at floorplan only; for the timing fixes it compares the synthesis constraints, netlist and final constraints files, the OpenROAD version where logged, and the clock period, floorplan utilization and core area lines where logged, plus the I/O count at floorplan for `REMOVE_ABC_BUFFERS`, or setup slack, TNS, instance area and I/O count at every stage before `5_1_grt` for `SKIP_INCREMENTAL_REPAIR`. For `REMOVE_ABC_BUFFERS`, differences in placement, CTS or routing settings between the original run and the re-run cannot be detected.
 - `VAR=value` is evaluated by make inside the container: `$(shell ...)` in a value runs there, with write access to the work directory and with network access. Write a literal `$` as `$$`. Do not pass values from others unchecked.
 - A `config.mk` given with `--design-config` is code. With `--execute` it runs in the container as your user id: it can read everything mounted, write the work directory and use the network. A dry run only reads it as text.
 - A timeout, Ctrl-C, SIGTERM, SIGHUP or SIGQUIT removes the container. A signal that was already ignored at start (as SIGHUP is under `nohup`) stays ignored and does not stop the run. Other signals, SIGKILL included, are not handled and may leave it running (`docker ps --filter name=flow-orch-`).
-- `FIXED` means the original error is gone, no error is logged, setup and hold slack were measured at `6_report` and no setup or hold timing failure is found. A run can lose the original error and still fail, and the verdict says so.
-- Exit code: 0 = dry run with a proposal, fixed, or an original reported `OK` or `OK SO FAR`; 1 = not fixed, or the original failure is gone but the run still fails; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = inconclusive; 4 = no known fix applies (including timing failures, and an original that is cut off or `NOT VERIFIED`); 130 = interrupted.
+- `FIXED` means the original failure is gone, no error is logged, setup and hold slack were measured at `6_report` and no setup or hold timing failure is found. A run can lose the original error and still fail, and the verdict says so.
+- Timing verdicts, each with setup WS and TNS, hold WS, area, routed DRC and antenna nets as `original -> re-run`:
+  - `FIXED`: final setup slack is not negative and hold is clean.
+  - `TIMING MET, BUT WORSE ELSEWHERE`: the same, but routed DRC or antenna violations went up.
+  - `IMPROVED, STILL FAILS`: setup WS gained at least 5% of the original miss and TNS is at most 5% worse.
+  - `SETUP BETTER, BUT WORSE ELSEWHERE`: setup gained that much, but hold turned negative or more negative, or routed DRC or antenna violations went up.
+  - `NO CLEAR IMPROVEMENT`, `NOT FIXED` (the re-run logged an error) and `INCONCLUSIVE` (which includes a run with timing met whose routed DRC or antenna count was not measured in both runs).
+- Exit code: 0 = dry run with a proposal, any run `FIXED`, or an original reported `OK` or `OK SO FAR`; 1 = at least one conclusive run and none `FIXED`; 2 = bad arguments, no logs, unsafe work directory, or Docker or image missing; 3 = every run inconclusive; 4 = no known fix applies (including hold-only failures, an original that did not reach `6_report`, one that is cut off or `NOT VERIFIED`, and with `--execute` a timing failure whose original lacks a constraints or netlist file); 130 = interrupted.
 
 ## How it decides
 

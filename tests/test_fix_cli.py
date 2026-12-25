@@ -298,3 +298,230 @@ def test_design_config_check_crash(tmp_path, fake_docker, monkeypatch, capsys):
     monkeypatch.setattr(designfiles, "check", crash)
     assert main(_argv(tmp_path / "work", "--design-config", str(design / "config.mk"))) == 2
     assert "could not check the makefiles: RuntimeError: boom" in capsys.readouterr().err
+
+
+AES = FIXTURES / "nangate45_aes_base"
+B, C = "SKIP_INCREMENTAL_REPAIR", "REMOVE_ABC_BUFFERS"
+
+
+def _aes(root, repair_at_grt=False, abc_removed=False, ws=None, drc=None):
+    results = root / "results" / P / "aes" / "base"
+    results.mkdir(parents=True)
+    (results / "1_synth.sdc").write_text("create_clock\n")
+    (results / "1_2_yosys.v").write_text("module aes; endmodule\n")
+    (results / "6_final.sdc").write_text("create_clock\n")
+    shutil.copytree(AES / "logs", root / "logs")
+    shutil.copytree(AES / "reports", root / "reports")
+    logs = run_dirs(root, P, "aes", "base")[0]
+    if repair_at_grt:
+        with open(logs / "5_1_grt.log", "a") as f:
+            f.write("repair_timing -setup_margin 0 -verbose\n")
+    if abc_removed:
+        floorplan = logs / "2_1_floorplan.log"
+        kept = [x for x in floorplan.read_text().splitlines() if not x.startswith("repair_timing")]
+        floorplan.write_text("\n".join([*kept, "[INFO RSZ-0026] Removed 5 buffers.", ""]))
+    if ws is not None:
+        path = logs / "6_report.json"
+        data = json.loads(path.read_text())
+        data.update({k: ws for k in data if k.endswith("timing__setup__ws")})
+        data.update({k: 0 for k in data if k.endswith("timing__setup__tns")})
+        path.write_text(json.dumps(data))
+    if drc is not None:
+        path = logs / "5_2_route.json"
+        data = json.loads(path.read_text())
+        data["detailedroute__route__drc_errors"] = drc
+        path.write_text(json.dumps(data))
+    return root
+
+
+def _two_tries(tmp_path, monkeypatch, first_ws, second_ws):
+    original = _aes(tmp_path / "original", abc_removed=True)
+    sources = tmp_path / "sources"
+    _aes(sources / f"try1_{B}", repair_at_grt=True, abc_removed=True, ws=first_ws)
+    _aes(sources / f"try2_{C}", ws=second_ws)
+    monkeypatch.setenv("FAKE_SRC", str(sources))
+    return original
+
+
+def _timing_argv(work, flow, *extra):
+    return ["fix", "--flow-dir", str(flow), "--platform", P, "--design", "aes", "--work-dir", str(work), *extra]
+
+
+def _runs(state):
+    return [c for c in (state / "calls").read_text().splitlines() if c.startswith("run")]
+
+
+def test_timing_dry_run(tmp_path, fake_docker, capsys):
+    work = tmp_path / "work"
+    assert main(_timing_argv(work, AES)) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("nangate45/aes/base: FIRST FAILURE 5_1_grt: ")
+    assert f"TRY 1 of 1: {B} -> 0\n  (inferred) " in out and f"{B}=0" in out
+    assert "The clock period and I/O delays are not changed." in out
+    assert f"COMMAND: mkdir -p {work.resolve()}/try1_{B} && docker run" in out
+    assert "Up to 1 run, one after another, at most 1800 seconds each" in out
+    assert out.endswith("DRY RUN: nothing was run; add --execute to run it\n")
+    assert not work.exists() and not (fake_docker / "calls").exists()
+
+
+def test_timing_two_tries_in_order(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, -0.015, -0.005)
+    before = _snapshot(original)
+    work = tmp_path / "work"
+    assert main(_timing_argv(work, original, "--execute")) == 1
+    out = capsys.readouterr().out
+    assert out.index(f"TRY 1 of 2: {B} -> 0") < out.index(f"TRY 2 of 2: {C} -> 0")
+    assert "observed 2_1_floorplan.log:" in out and out.count("VERDICT: IMPROVED, STILL FAILS") == 2
+    assert out.splitlines()[-1].startswith(f"BEST: {C} -> 0: IMPROVED")
+    assert len(_runs(fake_docker)) == 2 and len(set(_runs(fake_docker))) == 2
+    assert (work / f"try1_{B}" / "make.out").is_file() and (work / f"try2_{C}" / "make.out").is_file()
+    assert _snapshot(original) == before
+
+
+def test_timing_stops_after_fixed(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, 0.01, 0.01)
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 0
+    out = capsys.readouterr().out
+    assert f"BEST: {B} -> 0: FIXED" in out and len(_runs(fake_docker)) == 1
+    assert not (tmp_path / "work" / f"try2_{C}").exists()
+
+
+def test_timing_first_times_out(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, 0.01, 0.01)
+    monkeypatch.setenv("FAKE_HANG", f"try1_{B}")
+    assert main(_timing_argv(tmp_path / "work", original, "--execute", "--timeout", "1")) == 0
+    out = capsys.readouterr().out
+    assert "VERDICT: INCONCLUSIVE: the re-run timed out" in out and f"BEST: {C} -> 0: FIXED" in out
+
+
+def test_timing_both_inconclusive(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, 0.01, 0.01)
+    monkeypatch.setenv("FAKE_STATUS", "2")
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 3
+    assert capsys.readouterr().out.endswith("BEST: none of the changes clearly helped\n")
+
+
+def test_timing_interrupted(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, 0.01, 0.01)
+    calls = []
+
+    def interrupt(*args):
+        calls.append(args)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(docker, "run_container", interrupt)
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 130
+    assert len(calls) == 1 and "BEST" not in capsys.readouterr().out
+
+
+def _aes_design(tmp_path):
+    design = _user_design(tmp_path)
+    config = design / "config.mk"
+    config.write_text(config.read_text().replace(f"DESIGN_NAME = {D}", "DESIGN_NAME = aes"))
+    return config
+
+
+def test_timing_design_config(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, -0.015, 0.01)
+    config = _aes_design(tmp_path)
+    assert main(_timing_argv(tmp_path / "work", original, "--execute", "--design-config", str(config))) == 0
+    out = capsys.readouterr().out
+    assert out.count("DESIGN CONFIG: ") == 1 and f"BEST: {C} -> 0: FIXED" in out
+
+
+@pytest.mark.parametrize("blocked,kept", [(B, C), (C, B)])
+def test_timing_design_config_override_skips_one_change(tmp_path, fake_docker, monkeypatch, capsys, blocked, kept):
+    original = _aes(tmp_path / "original", abc_removed=True)
+    _aes(tmp_path / "source", repair_at_grt=kept == B, abc_removed=kept == B, ws=0.01)
+    monkeypatch.setenv("FAKE_SRC", str(tmp_path / "source"))
+    config = _aes_design(tmp_path)
+    with open(config, "a") as f:
+        f.write(f"override {blocked} = 1\n")
+    assert main(_timing_argv(tmp_path / "work", original, "--execute", "--design-config", str(config))) == 0
+    out = capsys.readouterr().out
+    assert f"NOTE: skipping {blocked} -> 0: " in out and "would not take effect" in out
+    assert f"TRY 1 of 1: {kept} -> 0" in out and len(_runs(fake_docker)) == 1
+    assert (tmp_path / "work" / f"try1_{kept}" / "make.out").is_file()
+
+
+def test_timing_design_config_override_of_every_change(tmp_path, fake_docker, capsys):
+    original = _aes(tmp_path / "original", abc_removed=True)
+    config = _aes_design(tmp_path)
+    with open(config, "a") as f:
+        f.write(f"override {B} = 1\noverride {C} = 1\n")
+    assert main(_timing_argv(tmp_path / "work", original, "--execute", "--design-config", str(config))) == 2
+    assert capsys.readouterr().err.count("would not take effect") == 2
+    assert not (fake_docker / "calls").exists() and not (tmp_path / "work").exists()
+
+
+def test_timing_variables_passed_by_user_are_kept(tmp_path, capsys):
+    original = _aes(tmp_path / "original", abc_removed=True)
+    assert main(_timing_argv(tmp_path / "work", original, f"{B}=1", f"{C}=1")) == 0
+    commands = [x for x in capsys.readouterr().out.splitlines() if x.startswith("COMMAND: ")]
+    assert f"{B}=0" in commands[0] and f"{C}=1" in commands[0] and f"{B}=1" not in commands[0]
+    assert f"{C}=0" in commands[1] and f"{B}=1" in commands[1] and f"{C}=1" not in commands[1]
+
+
+@pytest.mark.parametrize("name,runs", [("1_synth.sdc", 1), ("1_2_yosys.v", 1), ("6_final.sdc", 2)])
+def test_timing_stops_when_synthesis_differs(tmp_path, fake_docker, monkeypatch, capsys, name, runs):
+    original = _two_tries(tmp_path, monkeypatch, 0.01, 0.01)
+    (original / "results" / P / "aes" / "base" / name).write_text("other\n")
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 3
+    out = capsys.readouterr().out
+    assert len(_runs(fake_docker)) == runs and f"{name} differs" in out
+    assert ("so it is not run" in out) == (runs == 1)
+    assert ("VAR=value\n  " in out) == (name == "6_final.sdc")
+
+
+def test_timing_without_a_candidate(tmp_path, capsys):
+    assert main(_argv(tmp_path / "work", flow=FIXTURES / "nangate45_gcd_base")) == 4
+    assert capsys.readouterr().out == ("nangate45/gcd/base: FIRST FAILURE 4_1_cts\nNO KNOWN FIX APPLIES\n")
+
+
+def test_timing_without_synth_results(tmp_path, fake_docker, capsys):
+    note = "NOTE: the original run has no readable 1_synth.sdc or 1_2_yosys.v or 6_final.sdc in "
+    assert main(_timing_argv(tmp_path / "work", AES)) == 0
+    out = capsys.readouterr().out
+    assert note in out and "TRY 1 of 1" in out
+    assert main(_timing_argv(tmp_path / "work", AES, "--execute")) == 4
+    assert note in capsys.readouterr().out
+    assert not (fake_docker / "calls").exists() and not (tmp_path / "work").exists()
+
+
+@pytest.mark.parametrize("first_ws,status", [(-0.015, 1), (0.01, 0)])
+def test_timing_second_run_cannot_start(tmp_path, fake_docker, monkeypatch, capsys, first_ws, status):
+    original = _two_tries(tmp_path, monkeypatch, first_ws, 0.01)
+    real = docker.run_container
+
+    def second_fails(work_dir, *args):
+        if work_dir.name.startswith("try2"):
+            raise OSError("no space")
+        return real(work_dir, *args)
+
+    monkeypatch.setattr(docker, "run_container", second_fails)
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == status
+    captured = capsys.readouterr()
+    assert f"BEST: {B} -> 0: " in captured.out
+    assert ("no space" in captured.err) == (status == 1)
+
+
+def test_timing_first_run_cannot_start(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, 0.01, 0.01)
+
+    def fails(*args):
+        raise OSError("no space")
+
+    monkeypatch.setattr(docker, "run_container", fails)
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 2
+    assert "BEST" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("ws,headline", [(0.01, "TIMING MET, BUT WORSE ELSEWHERE"),
+                                         (-0.005, "SETUP BETTER, BUT WORSE ELSEWHERE")])
+def test_timing_best_names_drawbacks(tmp_path, fake_docker, monkeypatch, capsys, ws, headline):
+    original = _aes(tmp_path / "original")
+    _aes(tmp_path / "source", repair_at_grt=True, ws=ws, drc=3)
+    monkeypatch.setenv("FAKE_SRC", str(tmp_path / "source"))
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 1
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith(f"BEST: no change without a drawback; {B} -> 0: {headline}: routed DRC 0 -> 3")
