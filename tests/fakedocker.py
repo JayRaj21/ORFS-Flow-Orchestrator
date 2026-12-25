@@ -25,8 +25,10 @@ elif args[0] == "run":
     if mode.startswith("orphan"):
         os.kill(os.getpid(), signal.SIGKILL)
     if os.environ.get("FAKE_SRC"):
-        shutil.copytree(os.environ["FAKE_SRC"], work, dirs_exist_ok=True)
-    if mode in ("hang", "stuck"):
+        source = Path(os.environ["FAKE_SRC"])
+        per_try = source / Path(work).name
+        shutil.copytree(per_try if per_try.is_dir() else source, work, dirs_exist_ok=True)
+    if mode in ("hang", "stuck") or os.environ.get("FAKE_HANG") == Path(work).name:
         time.sleep(60)
     (state / name).unlink()
     sys.exit(int(os.environ.get("FAKE_STATUS", "0")))
@@ -55,6 +57,6 @@ def fake_docker(tmp_path, monkeypatch):
     exe.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir), prepend=":")
     monkeypatch.setenv("FAKE_STATE", str(state))
-    for var in ("FAKE_MODE", "FAKE_SRC", "FAKE_STATUS"):
+    for var in ("FAKE_MODE", "FAKE_SRC", "FAKE_STATUS", "FAKE_HANG"):
         monkeypatch.delenv(var, raising=False)
     return state

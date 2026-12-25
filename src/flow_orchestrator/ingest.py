@@ -10,6 +10,7 @@ Stage metrics still come from the JSON; report text supplies setup path detail o
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -37,6 +38,10 @@ _OBS_PATTERNS = (
     ("DRT-0155", re.compile(
         r"^\[ERROR DRT-0155\] .*? uses layer (\S+) \(\d+\) that is outside the allowed routing range"
         r" \[(\S+) \(\d+\), (\S+) \(\d+\)\]")),
+    ("repair_cmd", re.compile(r"^repair_timing (-.*)$")),
+    ("clock_period", re.compile(r"^Setting clock period to (\S+)")),
+    ("RSZ-0026", re.compile(r"^\[INFO RSZ-0026\] Removed (\d+) buffers")),
+    ("openroad_version", re.compile(r"^OpenROAD (v?\d\S*)")),
 )
 _TMP_SUFFIX = ".tmp.log"  # ORFS renames it to .log when the step ends
 _TABLE_RE = re.compile(r"^Log\s.*\bElapsed\b.*Peak Memory")  # ORFS appends it only after success
@@ -49,7 +54,7 @@ _OBS_PATTERNS += (
     ("repair_start", re.compile(_ROW.format(r"0[*+]?"))),
     ("repair_final", re.compile(_ROW.format("final"))),
 )
-_STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155"}
+_STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version"}
 
 _REPORTS = {
     "2_1_floorplan": "2_floorplan_final.rpt",
@@ -60,6 +65,12 @@ _REPORTS = {
     "5_1_grt": "5_global_route.rpt",
     "6_report": "6_finish.rpt",
 }
+SYNTH_FILES = ("1_synth.sdc", "1_2_yosys.v")  # the constraints and the netlist synthesis wrote
+LATE_SDCS = ("6_final.sdc", "6_1_fill.sdc", "5_route.sdc", "5_1_grt.sdc", "4_cts.sdc", "3_place.sdc",
+             "2_floorplan.sdc", "2_1_floorplan.sdc")  # constraints written after synthesis, latest first
+# the netlist records where each source file was
+_SRC_ATTR = rb'\(\* src = "[^"\\\n]*(?:\\.[^"\\\n]*)*" \*\)'
+_SRC_ATTR_RE = re.compile(rb"(?m)^[ \t]*" + _SRC_ATTR + rb"\r?\n|" + _SRC_ATTR + rb" ?")
 _REPORT_LIMIT = 8 * 1024 * 1024
 _LINE_LIMIT = 4096
 _SECTIONS = {"report_checks -path_delay max": "max", "report_checks -path_delay max reg to reg": "reg_to_reg"}
@@ -370,6 +381,21 @@ def _report_paths(run: Run) -> list[SetupPath]:
     return paths
 
 
+def _synth_digests(results_dir: Path) -> dict[str, str]:
+    out = {}
+    for name in (*SYNTH_FILES, *LATE_SDCS):
+        path = results_dir / name
+        try:
+            if path.is_file():
+                data = path.read_bytes()
+                if name.endswith(".v"):
+                    data = _SRC_ATTR_RE.sub(b"", data)
+                out[name] = hashlib.sha256(data).hexdigest()
+        except OSError:
+            continue
+    return out
+
+
 def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path, Path]:
     return (flow_dir / "logs" / platform / design / tag,
             flow_dir / "reports" / platform / design / tag)
@@ -383,4 +409,6 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
         run.measurements += _json_measurements(st)
         run.observations += _log_observations(st)
     run.paths = _report_paths(run)
+    # logs_dir is <flow>/logs/<platform>/<design>/<tag>
+    run.synth = _synth_digests(run.logs_dir.parent.parent.parent.parent / "results" / platform / design / tag)
     return run

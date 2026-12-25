@@ -1,9 +1,10 @@
+import shutil
 from pathlib import Path
 
 import pytest
 
 from flow_orchestrator.diagnosis import first_failure
-from flow_orchestrator.fixes import propose
+from flow_orchestrator.fixes import TIMING_FIXES, incremental_repair, keep_abc_buffers, propose, propose_timing
 from flow_orchestrator.ingest import ingest, run_dirs
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -67,3 +68,70 @@ def test_lines_after_failing_stage_do_not_count(tmp_path):
 
 def test_other_error_has_no_fix():
     assert _propose(_fixture("nangate45_gcd_util_75")) is None
+
+
+def _load(root):
+    platform, design, tag = next(root.glob("logs/*/*/*")).parts[-3:]
+    logs, reports = run_dirs(root, platform, design, tag)
+    return ingest(platform, design, tag, logs, reports)
+
+
+def _timing(root):
+    run = _load(root)
+    return propose_timing(run, first_failure(run))
+
+
+def test_timing_fixes_set_only_these_variables():
+    assert list(TIMING_FIXES) == ["SKIP_INCREMENTAL_REPAIR", "REMOVE_ABC_BUFFERS"]
+
+
+def test_incremental_repair_is_proposed():
+    changes = _timing(FIXTURES / "nangate45_aes_base")
+    assert [(c.variable, c.new) for c in changes] == [("SKIP_INCREMENTAL_REPAIR", "0")]
+
+
+@pytest.mark.parametrize("name", ["nangate45_gcd_base", "asap7_gcd_base", "nangate45_ibex_tight_clock",
+                                  "nangate45_gcd_hold", "nangate45_gcd_util_75"])
+def test_no_timing_fix(name):
+    assert _timing(FIXTURES / name) == []
+
+
+def _aes_log(tmp_path, stage):
+    shutil.copytree(FIXTURES / "nangate45_aes_base", tmp_path / "run")
+    return run_dirs(tmp_path / "run", "nangate45", "aes", "base")[0] / f"{stage}.log"
+
+
+def test_unfinished_route_stage_gives_no_incremental_repair(tmp_path):
+    log = _aes_log(tmp_path, "5_1_grt")
+    log.write_text("".join(x for x in log.read_text().splitlines(True) if not x.startswith("Elapsed time:")))
+    assert incremental_repair(_load(tmp_path / "run")) is None
+
+
+def test_repair_at_floorplan_gives_no_abc_fix(tmp_path):
+    log = _aes_log(tmp_path, "2_1_floorplan")
+    with open(log, "a") as f:
+        f.write("[INFO RSZ-0026] Removed 5 buffers.\n")
+    run = _load(tmp_path / "run")
+    assert any(o.kind == "repair_cmd" and o.stage == "2_1_floorplan" for o in run.observations)
+    assert keep_abc_buffers(run) is None
+
+
+def test_logged_error_stops_timing_fixes(tmp_path):
+    with open(_aes_log(tmp_path, "5_2_route"), "a") as f:
+        f.write("[ERROR XYZ-0001] broken\n")
+    assert _timing(tmp_path / "run") == []
+
+
+def test_cut_off_run_gets_no_timing_fixes(tmp_path):
+    log = _aes_log(tmp_path, "5_2_route")
+    log.write_text("".join(x for x in log.read_text().splitlines(True) if not x.startswith("Elapsed time:")))
+    run = _load(tmp_path / "run")
+    assert first_failure(run).cut is not None and incremental_repair(run) is not None
+    assert propose_timing(run, first_failure(run)) == []
+
+
+def test_logged_error_stops_timing_fixes_whatever_the_diagnosis(tmp_path):
+    clean = _load(FIXTURES / "nangate45_aes_base")
+    with open(_aes_log(tmp_path, "5_2_route"), "a") as f:
+        f.write("[ERROR XYZ-0001] broken\n")
+    assert propose_timing(_load(tmp_path / "run"), first_failure(clean)) == []

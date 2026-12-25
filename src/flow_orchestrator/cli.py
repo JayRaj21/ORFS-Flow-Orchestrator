@@ -8,21 +8,199 @@ import uuid
 from pathlib import Path
 
 from . import catalog, causes, designfiles, fixes, timing, trend, verify
-from .diagnosis import cut_lines, first_failure, hold_lines, ok_lines
+from .diagnosis import Diagnosis, cut_lines, first_failure, hold_lines, ok_lines
 from .ingest import ingest, run_dirs
-from .model import Run, Severity
+from .model import FINAL_STAGE, Run, Severity
 from .runner import docker
 
 _SETTINGS_NOTE = ("Settings the original run used are not known from its logs; "
                   "pass any non-default ones as VAR=value.")
 _MAKE_CONTROL_VARS = {"MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKEFILES", "MAKE", "SHELL"}
 _VERDICT_EXIT = {"fixed": 0, "still_fails": 1, "not_fixed": 1, "inconclusive": 3}
+_NOT_CHANGED = "The clock period and I/O delays are not changed."
 
 
 def _positive_int(value: str) -> int:
     if not value.isdecimal() or int(value) < 1:
         raise argparse.ArgumentTypeError(f"must be a positive whole number: {value!r}")
     return int(value)
+
+
+def _work_dir(a, user: docker.UserDesign | None) -> Path | None:
+    # each level may be a symlink that leads outside flow_dir
+    outputs = [a.flow_dir.joinpath(*parts[:n])
+               for parts in ((top, a.platform, a.design, a.tag)
+                             for top in ("logs", "results", "reports", "objects"))
+               for n in range(1, len(parts) + 1)]
+    try:
+        return docker.check_work_dir(a.work_dir, [a.flow_dir, *outputs], user.mounts if user else ())
+    except (ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return None
+
+
+def _check_design(a, user: docker.UserDesign, make_vars: dict[str, str],
+                  variable: str) -> designfiles.Report | None:
+    try:
+        report = designfiles.check(user, a.platform, a.design, make_vars, variable)
+    except Exception as e:
+        print(f"error: could not check the makefiles: {type(e).__name__}: {e}", file=sys.stderr)
+        return None
+    errors = [m for m in report.errors if m != report.blocked]
+    if errors:
+        for message in report.errors:
+            print(f"error: {message}", file=sys.stderr)
+        return None
+    return report
+
+
+def _print_design(user: docker.UserDesign, reports: list[designfiles.Report]) -> None:
+    print(f"DESIGN CONFIG: {user.config}")
+    for source, destination in docker.mount_pairs(user):
+        print(f"MOUNTED READ-ONLY: {source} -> {destination}")
+    for message in dict.fromkeys(m for r in reports for m in r.warnings):
+        print(f"WARNING: {message}")
+    report = reports[0]
+    names = f" ({', '.join(report.unchecked)})" if report.unchecked else ""
+    print(f"FILES: {report.checked} checked, {len(report.unchecked)} not checked{names}")
+
+
+def _image(a) -> str | None:
+    image = docker.image_id(a.image)
+    if image is None:
+        print(f"error: Docker is not available or image {a.image} is not present", file=sys.stderr)
+    else:
+        print(f"IMAGE: {image}")
+    return image
+
+
+def _run_and_ingest(a, work_dir: Path, cmd: list[str], container: str) -> tuple[docker.Outcome, Run] | None:
+    print(f"WORK DIR: {work_dir}", flush=True)
+    try:
+        outcome = docker.run_container(work_dir, cmd, container, a.timeout)
+        if outcome.timed_out:
+            print(f"MAKE: timed out after {outcome.seconds} seconds")
+        else:
+            print(f"MAKE: status {outcome.status}, {outcome.seconds} seconds")
+        logs, reports = run_dirs(work_dir, a.platform, a.design, a.tag)
+        if logs.is_dir():
+            return outcome, ingest(a.platform, a.design, a.tag, logs, reports)
+        return outcome, Run(a.platform, a.design, a.tag, logs, reports)
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return None
+
+
+def _command(a, work_dir: Path, make_vars: dict[str, str],
+             user: docker.UserDesign | None) -> tuple[str, list[str]]:
+    container = f"flow-orch-{uuid.uuid4().hex[:12]}"
+    return container, docker.docker_command(work_dir, a.platform, a.design, make_vars, a.image,
+                                            os.getuid(), os.getgid(), name=container, user=user)
+
+
+def _print_command(work_dir: Path, cmd: list[str]) -> None:
+    print(f"COMMAND: {shlex.join(['mkdir', '-p', str(work_dir)])} && {shlex.join(cmd)}")
+
+
+def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], make_vars: dict[str, str],
+                user: docker.UserDesign | None) -> int:
+    top = _work_dir(a, user)
+    if top is None:
+        return 2
+    if a.tag != "base" or user:
+        make_vars["FLOW_VARIANT"] = a.tag
+    tries, reports, blocked = [], [], []
+    for change in changes:
+        changed = {**make_vars, change.variable: change.new}
+        if user:
+            report = _check_design(a, user, changed, change.variable)
+            if report is None:
+                return 2
+            if report.blocked:
+                blocked.append((change, report.blocked))
+                continue
+            reports.append(report)
+        n = len(tries) + 1
+        work_dir = top / f"try{n}_{change.variable}"
+        tries.append((change, work_dir, *_command(a, work_dir, changed, user)))
+    if not tries:
+        for _, message in blocked:
+            print(f"error: {message}", file=sys.stderr)
+        return 2
+
+    print(f"{a.platform}/{a.design}/{a.tag}: FIRST FAILURE {dx.first_failure}: {dx.reason}")
+    path = timing.worst_path(run, FINAL_STAGE)
+    if path is not None and path.detail is not None:
+        for line in timing.io_lines(path):
+            print(line)
+    print(_NOT_CHANGED)
+    for change, message in blocked:
+        print(f"NOTE: skipping {change.variable} -> {change.new}: {message}")
+    for n, (change, work_dir, _, cmd) in enumerate(tries, 1):
+        print(f"TRY {n} of {len(tries)}: {change.variable} -> {change.new}")
+        for o in change.observed:
+            print(f"  observed {o.source.name}:{o.line}: {o.text}")
+        print(f"  (inferred) {change.why}")
+        _print_command(work_dir, cmd)
+    print(_SETTINGS_NOTE)
+    if user:
+        _print_design(user, reports)
+    print(f"Up to {len(tries)} run{'s' if len(tries) > 1 else ''}, one after another, "
+          f"at most {a.timeout} seconds each")
+    missing = verify.missing_synth(run)
+    if missing:
+        results = a.flow_dir / "results" / a.platform / a.design / a.tag
+        print(f"NOTE: the original run has no readable {' or '.join(missing)} in {results}, so a re-run "
+              f"cannot be shown to have the same constraints and netlist; --execute will not run it")
+    if not a.execute:
+        print("DRY RUN: nothing was run; add --execute to run it")
+        return 0
+    if missing:
+        return 4
+
+    kinds, best, drawbacks = [], None, []
+    try:
+        if _image(a) is None:
+            return 2
+        for n, (change, work_dir, container, cmd) in enumerate(tries, 1):
+            ran = _run_and_ingest(a, work_dir, cmd, container)
+            if ran is None:
+                if not kinds:
+                    return 2
+                break
+            outcome, rerun = ran
+            verdict = verify.judge_timing(run, change, rerun, outcome.status, outcome.timed_out)
+            _print_verdict(verdict)
+            kinds.append(verdict.kind)
+            if verdict.kind == "worse_elsewhere":
+                drawbacks.append(f"{change.variable} -> {change.new}: {verdict.headline}")
+            if verdict.kind in ("fixed", "improved"):
+                rank = (verdict.kind == "fixed", rerun.metric(FINAL_STAGE, "timing__setup__ws"))
+                if best is None or rank > best[0]:
+                    best = rank, f"{change.variable} -> {change.new}: {verdict.headline}"
+            if verdict.kind == "fixed":
+                break
+            if verdict.synth_differs and n < len(tries):
+                print("NOTE: the next change acts after synthesis too, so it is not run")
+                break
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    if best:
+        print(f"BEST: {best[1]}")
+    elif drawbacks:
+        print(f"BEST: no change without a drawback; {'; '.join(drawbacks)}")
+    else:
+        print("BEST: none of the changes clearly helped")
+    if "fixed" in kinds:
+        return 0
+    return 3 if all(k == "inconclusive" for k in kinds) else 1
+
+
+def _print_verdict(verdict: verify.Verdict) -> None:
+    print(f"VERDICT: {verdict.headline}")
+    for note in verdict.notes:
+        print(f"  {note}")
 
 
 def _fix(a) -> int:
@@ -83,6 +261,9 @@ def _fix(a) -> int:
         return 0
     proposal = None if dx.cut else fixes.propose(run, dx)
     if proposal is None:
+        changes = fixes.propose_timing(run, dx)
+        if changes:
+            return _fix_timing(a, run, dx, changes, make_vars, user)
         if dx.cut:
             first, *rest = cut_lines(dx.cut)
             print(f"{name}: {first}")
@@ -96,33 +277,20 @@ def _fix(a) -> int:
     if change.variable in make_vars:
         print(f"error: {change.variable} is the variable the fix sets; do not pass it", file=sys.stderr)
         return 2
-    # each level may be a symlink that leads outside flow_dir
-    outputs = [a.flow_dir.joinpath(*parts[:n])
-               for parts in ((top, a.platform, a.design, a.tag)
-                             for top in ("logs", "results", "reports", "objects"))
-               for n in range(1, len(parts) + 1)]
-    try:
-        work_dir = docker.check_work_dir(a.work_dir, [a.flow_dir, *outputs], user.mounts if user else ())
-    except (ValueError, OSError) as e:
-        print(f"error: {e}", file=sys.stderr)
+    work_dir = _work_dir(a, user)
+    if work_dir is None:
         return 2
     if a.tag != "base" or user:
         make_vars["FLOW_VARIANT"] = a.tag
     make_vars[change.variable] = change.new
-    report = None
     if user:
-        try:
-            report = designfiles.check(user, a.platform, a.design, make_vars, change.variable)
-        except Exception as e:
-            print(f"error: could not check the makefiles: {type(e).__name__}: {e}", file=sys.stderr)
+        report = _check_design(a, user, make_vars, change.variable)
+        if report is None:
             return 2
-        if report.errors:
-            for message in report.errors:
-                print(f"error: {message}", file=sys.stderr)
+        if report.blocked:
+            print(f"error: {report.blocked}", file=sys.stderr)
             return 2
-    container = f"flow-orch-{uuid.uuid4().hex[:12]}"
-    cmd = docker.docker_command(work_dir, a.platform, a.design, make_vars, a.image,
-                                os.getuid(), os.getgid(), name=container, user=user)
+    container, cmd = _command(a, work_dir, make_vars, user)
 
     print(f"{name}: FIRST FAILURE {target.stage} [ERROR {target.code}]")
     print(f"PROPOSED CHANGE: {change.variable} {change.old} -> {change.new}")
@@ -131,47 +299,24 @@ def _fix(a) -> int:
     print(f"  (inferred) {change.why}")
     print(_SETTINGS_NOTE)
     if user:
-        print(f"DESIGN CONFIG: {user.config}")
-        for source, destination in docker.mount_pairs(user):
-            print(f"MOUNTED READ-ONLY: {source} -> {destination}")
-        for message in report.warnings:
-            print(f"WARNING: {message}")
-        names = f" ({', '.join(report.unchecked)})" if report.unchecked else ""
-        print(f"FILES: {report.checked} checked, {len(report.unchecked)} not checked{names}")
-    print(f"COMMAND: {shlex.join(['mkdir', '-p', str(work_dir)])} && {shlex.join(cmd)}")
+        _print_design(user, [report])
+    _print_command(work_dir, cmd)
     if not a.execute:
         print("DRY RUN: nothing was run; add --execute to run it")
         return 0
 
     try:
-        image = docker.image_id(a.image)
-        if image is None:
-            print(f"error: Docker is not available or image {a.image} is not present", file=sys.stderr)
+        if _image(a) is None:
             return 2
-        print(f"IMAGE: {image}")
-        print(f"WORK DIR: {work_dir}", flush=True)
-        try:
-            outcome = docker.run_container(work_dir, cmd, container, a.timeout)
-        except OSError as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 2
+        ran = _run_and_ingest(a, work_dir, cmd, container)
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 130
-
-    if outcome.timed_out:
-        print(f"MAKE: timed out after {outcome.seconds} seconds")
-    else:
-        print(f"MAKE: status {outcome.status}, {outcome.seconds} seconds")
-    new_logs, new_reports = run_dirs(work_dir, a.platform, a.design, a.tag)
-    if new_logs.is_dir():
-        rerun = ingest(a.platform, a.design, a.tag, new_logs, new_reports)
-    else:
-        rerun = Run(a.platform, a.design, a.tag, new_logs, new_reports)
+    if ran is None:
+        return 2
+    outcome, rerun = ran
     verdict = verify.judge(run, target, change, rerun, outcome.status, outcome.timed_out)
-    print(f"VERDICT: {verdict.headline}")
-    for note in verdict.notes:
-        print(f"  {note}")
+    _print_verdict(verdict)
     return _VERDICT_EXIT[verdict.kind]
 
 

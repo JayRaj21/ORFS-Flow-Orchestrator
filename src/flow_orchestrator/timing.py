@@ -133,7 +133,7 @@ def _other_lines(run: Run, p: SetupPath) -> list[str]:
     return out
 
 
-def _io_lines(p: SetupPath) -> list[str]:
+def io_lines(p: SetupPath) -> list[str]:
     d = p.detail
     delay = d.input_delay - sum(v for label, v in d.adjustments if label == "output external delay")
     if delay <= 0:
@@ -160,7 +160,7 @@ def path_lines(run: Run, p: SetupPath) -> list[str]:
     if d is None:
         return out + _other_lines(run, p)
     out += [_arrival_line(d, between), _required_line(d, between)]
-    return out + _cell_lines(d) + _other_lines(run, p) + _io_lines(p)
+    return out + _cell_lines(d) + _other_lines(run, p) + io_lines(p)
 
 
 def explain_lines(run: Run, dx: Diagnosis) -> list[str]:

@@ -1,4 +1,4 @@
-"""Registry of fixes: one make-variable change proposed for a logged error id."""
+"""Registry of fixes: one make-variable change proposed for a logged error id or a setup timing failure."""
 
 from __future__ import annotations
 
@@ -7,9 +7,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .diagnosis import Diagnosis
-from .model import Finding, Observation, Run, Severity
+from .model import FINAL_STAGE, Finding, Observation, Run, Severity
 
 _TARGET_UTILIZATION = 50
+_REPEATED_METRICS = ("timing__setup__ws", "timing__setup__tns", "design__instance__area", "design__io")
 
 
 @dataclass(frozen=True)
@@ -58,3 +59,56 @@ def propose(run: Run, dx: Diagnosis) -> tuple[Finding, Change] | None:
         if change is not None:
             return f, change
     return None
+
+
+@dataclass(frozen=True)
+class TimingChange:
+    variable: str
+    new: str
+    why: str  # printed as inferred
+    observed: tuple[Observation, ...]
+    effect: tuple[str, str, object]  # (Stage.id, observation kind, value or None) the re-run must show
+    same_obs: tuple[str, ...]  # observation kinds that must match the original
+    same_metrics: tuple[tuple[str, str], ...]  # (Stage.id, metric suffix) that must match
+
+
+def _observed(run: Run, stage: str, kind: str) -> list[Observation]:
+    return [o for o in run.observations if o.stage == stage and o.kind == kind]
+
+
+def incremental_repair(run: Run) -> TimingChange | None:
+    stage = "5_1_grt"
+    if not any(s.id == stage and s.log_end == "done" for s in run.stages) or _observed(run, stage, "repair_cmd"):
+        return None
+    why = (f"{stage} finished without logging a repair_timing command, so timing repair after global routing "
+           f"seems to have been skipped; SKIP_INCREMENTAL_REPAIR=0 turns it on.")
+    # the setting acts only at this stage, so everything measured before it must repeat
+    order = next(s.order for s in run.stages if s.id == stage)
+    earlier = tuple((s.id, suffix) for s in run.stages if s.order < order for suffix in _REPEATED_METRICS)
+    return TimingChange("SKIP_INCREMENTAL_REPAIR", "0", why, (), (stage, "repair_cmd", None),
+                        ("clock_period", "IFP-0107", "IFP-0102"), earlier)
+
+
+def keep_abc_buffers(run: Run) -> TimingChange | None:
+    stage = "2_1_floorplan"
+    removed = _observed(run, stage, "RSZ-0026")
+    if not removed or _observed(run, stage, "repair_cmd"):
+        return None
+    why = (f"{stage} removed {removed[-1].values[0]:g} buffers and logged no repair_timing command; "
+           f"REMOVE_ABC_BUFFERS=0 keeps the buffers and runs repair_timing there instead.")
+    return TimingChange("REMOVE_ABC_BUFFERS", "0", why, (removed[-1],), (stage, "repair_cmd", None),
+                        ("clock_period", "IFP-0107", "IFP-0102"), ((stage, "design__io"),))
+
+
+TIMING_FIXES: dict[str, Callable[[Run], TimingChange | None]] = {  # in the order they are tried
+    "SKIP_INCREMENTAL_REPAIR": incremental_repair,
+    "REMOVE_ABC_BUFFERS": keep_abc_buffers,
+}
+
+
+def propose_timing(run: Run, dx: Diagnosis) -> list[TimingChange]:
+    """The changes to try for a setup failure."""
+    if (dx.onset is None or dx.cut or run.metric(FINAL_STAGE, "timing__setup__ws") is None
+            or any(f.severity == Severity.ERROR for f in run.findings)):
+        return []
+    return [c for fix in TIMING_FIXES.values() if (c := fix(run)) is not None]

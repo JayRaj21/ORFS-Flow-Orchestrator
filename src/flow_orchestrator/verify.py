@@ -5,21 +5,37 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .diagnosis import first_failure, format_hold
-from .fixes import Change
+from .diagnosis import first_failure, format_hold, why_unverified
+from .fixes import Change, TimingChange
+from .ingest import LATE_SDCS, SYNTH_FILES
 from .model import FINAL_STAGE, Finding, Run, Severity
 
 _SLACK = "timing__setup__ws"
 _HOLD_SLACK = "timing__hold__ws"
 _REL_TOL = 1e-6
 _GONE = "ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS"
+_AREA = "design__instance__area"
+_DRC = "route__drc_errors"
+_ANTENNA = "antenna__violating__nets"
+_REPORTED = (
+    ("setup WS", FINAL_STAGE, _SLACK),
+    ("setup TNS", FINAL_STAGE, "timing__setup__tns"),
+    ("hold WS", FINAL_STAGE, _HOLD_SLACK),
+    ("area", FINAL_STAGE, _AREA),
+    ("routed DRC", "5_2_route", _DRC),
+    ("antenna nets", "5_2_route", _ANTENNA),
+)
+_MIN_GAIN = 0.05  # share of the original setup miss
+_MAX_TNS_GROWTH = 0.05
+_MAX_AREA_GROWTH = 0.05
 
 
 @dataclass(frozen=True)
 class Verdict:
-    kind: str  # "fixed", "still_fails", "not_fixed", "inconclusive"
+    kind: str  # "fixed", "still_fails", "not_fixed", "inconclusive", "improved", "not_improved", "worse_elsewhere"
     headline: str
     notes: tuple[str, ...] = ()
+    synth_differs: bool = False  # before any timing change acts, so another re-run would differ too
 
 
 def _inconclusive(why: str, *notes: str) -> Verdict:
@@ -34,6 +50,12 @@ def _cannot_show(target: Finding) -> str:
 def _shown(run: Run, stage: str, suffix: str) -> str:
     value = run.metric(stage, suffix)
     return "-" if value is None else f"{value:g}"
+
+
+def _hold_lost(run: Run) -> bool:
+    # a design constrained only by set_max_delay has no hold paths at any stage
+    return (run.metric(FINAL_STAGE, _HOLD_SLACK) is None
+            and any(run.metric(s.id, _HOLD_SLACK) is not None for s in run.stages))
 
 
 def judge(original: Run, target: Finding, change: Change, rerun: Run, status: int | None,
@@ -111,11 +133,181 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
                        (*notes, note))
     if not compared:
         return _inconclusive("nothing shows that this is the same design as the original run", *notes)
-    # a design constrained only by set_max_delay has no hold paths at any stage
-    hold_lost = (rerun.metric(FINAL_STAGE, _HOLD_SLACK) is None
-                 and any(rerun.metric(s.id, _HOLD_SLACK) is not None for s in rerun.stages))
     if (rerun.metric(FINAL_STAGE, _SLACK) is None or rerun.recorded(FINAL_STAGE, _HOLD_SLACK) is None
-            or hold_lost):
+            or _hold_lost(rerun)):
         return _inconclusive(f"setup and hold slack were not both measured at {FINAL_STAGE}", *notes)
     return Verdict("fixed", f"FIXED: {target.code} is gone and no error, setup or hold timing failure was found",
                    tuple(notes))
+
+
+def _missing_synth_files(run: Run) -> list[str]:
+    return [name for name in SYNTH_FILES if name not in run.synth]
+
+
+def missing_synth(run: Run) -> list[str]:
+    late = [] if any(name in run.synth for name in LATE_SDCS) else [LATE_SDCS[0]]
+    return _missing_synth_files(run) + late
+
+
+def _differing(original: Run, rerun: Run, names: tuple[str, ...]) -> list[str]:
+    return [name for name in names
+            if name in original.synth and name in rerun.synth and original.synth[name] != rerun.synth[name]]
+
+
+def _final_sdc(original: Run, rerun: Run) -> str | None:
+    return next((name for name in LATE_SDCS if name in original.synth and name in rerun.synth), None)
+
+
+def _worse(suffix: str, a: float | None, b: float | None) -> bool:
+    if a is None or b is None:
+        return False
+    if suffix == _HOLD_SLACK:
+        return b < 0 and b < a
+    if suffix in (_DRC, _ANTENNA):
+        return b > a
+    return suffix == _AREA and b > a * (1 + _MAX_AREA_GROWTH)
+
+
+def _value(suffix: str, value: float | None) -> str:
+    if value is None:
+        return "-"
+    if suffix in (_DRC, _ANTENNA):
+        return f"{value:.0f}"
+    return f"{value:.1f}" if suffix == _AREA else format_hold(value)
+
+
+def _metric_lines(original: Run, rerun: Run) -> list[str]:
+    out = []
+    for label, stage, suffix in _REPORTED:
+        a, b = original.metric(stage, suffix), rerun.metric(stage, suffix)
+        line = f"{label}: {_value(suffix, a)} -> {_value(suffix, b)}"
+        if suffix == _AREA and a and b is not None:
+            line += f" ({(b / a - 1) * 100:+.1f}%)"
+        if _worse(suffix, a, b):
+            line += " WORSE"
+        out.append(line)
+    return out
+
+
+def _worse_elsewhere(original: Run, rerun: Run) -> list[str]:
+    out = []
+    for label, stage, suffix in _REPORTED:
+        a, b = original.metric(stage, suffix), rerun.metric(stage, suffix)
+        if suffix in (_HOLD_SLACK, _DRC, _ANTENNA) and _worse(suffix, a, b):
+            out.append(f"{label} {_value(suffix, a)} -> {_value(suffix, b)}")
+    return out
+
+
+def _unmeasured_routing(original: Run, rerun: Run) -> list[str]:
+    return [f"{label} was not measured at {stage} in {where}"
+            for label, stage, suffix in _REPORTED if suffix in (_DRC, _ANTENNA)
+            for run, where in ((original, "the original run"), (rerun, "the re-run"))
+            if run.metric(stage, suffix) is None]
+
+
+def _observed_values(run: Run, kind: str) -> list:
+    return sorted({o.values[0] for o in run.observations if o.kind == kind})
+
+
+def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tuple[bool, list[str]]:
+    """Whether any logged line or metric could be compared, and what differs."""
+    compared, differs = False, []
+    for kind in change.same_obs:
+        a, b = (_observed_values(run, kind) for run in (original, rerun))
+        if not a and not b:
+            continue
+        compared = True
+        if len(a) != len(b) or not all(math.isclose(x, y, rel_tol=_REL_TOL) for x, y in zip(a, b)):
+            was, now = (", ".join(f"{x:g}" for x in values) or "not logged" for values in (a, b))
+            differs.append(f"{kind} was {was} originally and {now} in the re-run")
+    for stage, suffix in change.same_metrics:
+        a, b = original.recorded(stage, suffix), rerun.recorded(stage, suffix)
+        if a is None and b is None:
+            continue
+        compared = True
+        if a is None or b is None or not math.isclose(a, b, rel_tol=_REL_TOL):
+            was, now = (_shown(run, stage, suffix) for run in (original, rerun))
+            differs.append(f"{suffix} at {stage} was {was} originally and {now} in the re-run")
+    final = _final_sdc(original, rerun)
+    differs += [f"{name} differs between the original run and the re-run"
+                for name in _differing(original, rerun, (*SYNTH_FILES, *([final] if final else [])))]
+    return compared, differs
+
+
+def judge_timing(original: Run, change: TimingChange, rerun: Run, status: int | None,
+                 timed_out: bool) -> Verdict:
+    if timed_out:
+        return _inconclusive("the re-run timed out")
+    if not any(s.log for s in rerun.stages):
+        return _inconclusive("the re-run wrote no stage logs; see make.out")
+
+    order = {s.id: s.order for s in rerun.stages}
+    errors = sorted((f for f in rerun.findings if f.severity == Severity.ERROR),
+                    key=lambda f: order[f.stage])
+    stage, kind, value = change.effect
+    seen = [o for o in rerun.observations if o.stage == stage and o.kind == kind]
+    if not seen or (value is not None and any(o.values[0] != value for o in seen)):
+        notes = (f"the re-run logged an error at {errors[0].stage}",) if errors else ()
+        return _inconclusive(f"the change to {change.variable} did not take effect", *notes)
+    was, now = (_observed_values(run, "openroad_version") for run in (original, rerun))
+    if was and now and was != now:
+        return _inconclusive("the two runs used different OpenROAD versions",
+                             f"{', '.join(was)} originally and {', '.join(now)} in the re-run")
+    # a re-run that stopped with an error may not have got as far as writing a later SDC
+    needed = _missing_synth_files if errors else missing_synth
+    missing = [f"{name} is missing from the results of {where}"
+               for names, where in ((missing_synth(original), "the original run"), (needed(rerun), "the re-run"))
+               for name in names]
+    if not missing and not errors and _final_sdc(original, rerun) is None:
+        missing = ["no SDC written after synthesis is in the results of both runs"]
+    if missing:
+        return _inconclusive("the constraints and netlist of the two runs cannot be compared", *missing)
+    compared, differs = _design_differences(original, change, rerun)
+    if synth := _differing(original, rerun, SYNTH_FILES):
+        return Verdict("inconclusive", f"INCONCLUSIVE: not the same design or constraints as the original run: "
+                                       f"{' and '.join(synth)} differ{'s' if len(synth) == 1 else ''}",
+                       tuple(differs), synth_differs=True)
+    if differs:
+        return _inconclusive("not the same design or constraints as the original run, "
+                             "probably a missing VAR=value", *differs)
+    if not compared:
+        return _inconclusive("nothing shows that this is the same design as the original run")
+
+    if errors:
+        e = errors[0]
+        return Verdict("not_fixed", f"NOT FIXED: the re-run stopped with [ERROR {e.code}] at {e.stage}")
+
+    if status != 0:
+        return _inconclusive(f"make exited with status {status} but no error was logged; see make.out")
+    dx = first_failure(rerun)
+    if dx.cut:
+        return _inconclusive(f"a step of the re-run did not finish or did not succeed: {dx.cut.stage}")
+    if unverified := why_unverified(rerun):
+        return _inconclusive(f"the re-run is not verified: {unverified}")
+    new = rerun.metric(FINAL_STAGE, _SLACK)
+    if new is None:
+        return _inconclusive(f"no setup slack was measured at {FINAL_STAGE}")
+    if rerun.recorded(FINAL_STAGE, _HOLD_SLACK) is None or _hold_lost(rerun):
+        return _inconclusive(f"setup and hold slack were not both measured at {FINAL_STAGE}")
+
+    notes = tuple(_metric_lines(original, rerun))
+    old = original.metric(FINAL_STAGE, _SLACK)
+    slacks = f"WS {format_hold(old)} -> {format_hold(new)}"
+    worse = _worse_elsewhere(original, rerun)
+    if new >= 0 and dx.hold is None:
+        if worse:
+            return Verdict("worse_elsewhere", f"TIMING MET, BUT WORSE ELSEWHERE: {', '.join(worse)}", notes)
+        if unmeasured := _unmeasured_routing(original, rerun):
+            return _inconclusive("setup timing is met, but routing results cannot be compared",
+                                 *unmeasured, *notes)
+        return Verdict("fixed", f"FIXED: setup timing is met ({slacks})", notes)
+    gain = new - old
+    old_tns, new_tns = (run.metric(FINAL_STAGE, "timing__setup__tns") for run in (original, rerun))
+    if not (gain >= _MIN_GAIN * -old and old_tns is not None and new_tns is not None
+            and new_tns >= old_tns - _MAX_TNS_GROWTH * abs(old_tns)):
+        return Verdict("not_improved", "NO CLEAR IMPROVEMENT", notes)
+    measured = f"setup {slacks} ({gain:+.3f}, {gain / -old * 100:.1f}% of the miss)"
+    if worse:
+        return Verdict("worse_elsewhere", f"SETUP BETTER, BUT WORSE ELSEWHERE: {', '.join(worse)}; {measured}",
+                       notes)
+    return Verdict("improved", f"IMPROVED, STILL FAILS: {measured}", notes)

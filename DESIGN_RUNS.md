@@ -809,3 +809,44 @@ No hold warning was logged in the last run. The first and last are stored as fix
 **No paths.** OpenSTA reports the slack of no paths as 1e+39. A slack that large counts as not measured and is never
 printed. An unconstrained run that reached `6_report` is `NOT VERIFIED`, and `fix` never calls it `FIXED`. Hold alone
 being unmeasured at every stage, as in a design constrained only by `set_max_delay`, does not stop `OK`.
+
+## 2026-12-24 — `fix` for setup timing failures
+
+**Gate.** Each candidate was measured with real runs before it was implemented (ORFS image `sha256:6431578e08ab`).
+Setup WS, TNS and hold WS are at `6_report`; DRC and antenna violations were 0 in every run that has numbers below.
+
+| Run | Setup WS | Setup TNS | Hold WS | Area | Seconds |
+| --- | --- | --- | --- | --- | --- |
+| nangate45 gcd, base | -0.0331 | -0.315 | 0.0608 | 869.8 | 35 |
+| gcd, `ABC_AREA=0` | -0.1621 | -6.502 | | | |
+| nangate45 aes, base | -0.0206 | -0.157 | 0.0019 | 18808 | 212 |
+| aes, `SKIP_INCREMENTAL_REPAIR=0` | -0.0037 | -0.0037 | 0.0107 | 18991 | 202 |
+| gcd, `SKIP_INCREMENTAL_REPAIR=1` (reverse) | -0.0340 | -0.376 | | | |
+| sky130hd riscv32i, base | -1.810 | -166.4 | 0.590 | 76208 | 329 |
+| riscv32i, `REMOVE_ABC_BUFFERS=0` | -1.475 | -157.9 | 0.624 | 76116 | 409 |
+| sky130hd ibex, base | -0.0528 | -0.0528 | 0.413 | 154576 | 731 |
+| ibex, `REMOVE_ABC_BUFFERS=0` | +0.0988 | 0 | 0.409 | 154503 | 1204 |
+
+`ABC_AREA` was rejected: it made gcd much worse. In the reverse gcd run, leaving repair on was better by only 2.7% of
+the miss and took 4.9% more area.
+
+**Decisions.** At most two changes are tried, `SKIP_INCREMENTAL_REPAIR=0` then `REMOVE_ABC_BUFFERS=0`, one run at a
+time, each against the original, never combined. A candidate variable passed as `VAR=value` is taken as the original's
+setting and kept in the other try. A candidate undone by an `override` in the config is skipped. A run is `IMPROVED` only if setup WS gains at least 5% of the original
+miss and TNS is at most 5% worse, so that small shifts are not reported as progress. Constraints and the clock are
+never changed. A re-run is judged only if its `1_synth.sdc` and `1_2_yosys.v` are those of the original;
+both were identical between repeated runs and between the base and `REMOVE_ABC_BUFFERS=0` runs of riscv32i and ibex,
+so nothing is normalised. Constraints can also be added after synthesis (a `POST_FLOORPLAN_TCL`, say), so the latest
+SDC both runs wrote must match too; `6_final.sdc` was byte for byte the same between the base and changed runs of aes,
+riscv32i and ibex. The netlist's `src` attributes record source paths and are ignored. Setup WS, TNS, instance area and I/O count before `5_1_grt` were exactly equal between the
+base and changed runs of aes and gcd, so `SKIP_INCREMENTAL_REPAIR` requires them to be equal.
+
+**Limits.**
+
+1. Each candidate rests on two designs.
+2. The second design for `SKIP_INCREMENTAL_REPAIR` (gcd, in reverse) barely shows an effect.
+3. That change only helps configs that turned the repair off.
+4. ORFS marks `REMOVE_ABC_BUFFERS` as deprecated.
+5. Runs can take longer: ibex went from 731 s to 1204 s.
+6. For `REMOVE_ABC_BUFFERS`, differences in placement, CTS or routing settings between the original run and the re-run
+   cannot be detected.

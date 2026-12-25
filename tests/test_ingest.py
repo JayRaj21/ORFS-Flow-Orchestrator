@@ -1,7 +1,9 @@
 import json
+import shutil
+from pathlib import Path
 
 from flow_orchestrator.diagnosis import first_failure
-from flow_orchestrator.ingest import ingest
+from flow_orchestrator.ingest import ingest, run_dirs
 
 
 def _mk(tmp_path, files):
@@ -128,3 +130,22 @@ def test_dedupe_is_per_stage(tmp_path):
         "3_3_place_gp.log": "Error: x.tcl, 1 FLW-0024\n"})
     assert [(f.stage, f.code) for f in run.findings] == [
         ("3_1_place_gp_skip_io", "FLW-0024"), ("3_3_place_gp", "TCL-ERROR")]
+
+
+def test_timing_observations():
+    logs, reports = run_dirs(Path(__file__).parent / "fixtures" / "nangate45_gcd_base", "nangate45", "gcd", "base")
+    run = ingest("nangate45", "gcd", "base", logs, reports)
+    values = {(o.stage, o.kind): o.values for o in run.observations}
+    assert values["1_2_yosys", "clock_period"] == (0.46,)
+    assert values["2_1_floorplan", "repair_cmd"][0].startswith("-setup_margin 0 ")
+
+
+def test_synth_digests_and_version(tmp_path):
+    shutil.copytree(Path(__file__).parent / "fixtures" / "nangate45_gcd_base" / "logs", tmp_path / "logs")
+    results = tmp_path / "results" / "nangate45" / "gcd" / "base"
+    results.mkdir(parents=True)
+    (results / "1_synth.sdc").write_text("create_clock\n")
+    logs, reports = run_dirs(tmp_path, "nangate45", "gcd", "base")
+    run = ingest("nangate45", "gcd", "base", logs, reports)
+    assert list(run.synth) == ["1_synth.sdc"]
+    assert {o.values for o in run.observations if o.kind == "openroad_version"} == {("26Q2-1671-g0a1b0872a0",)}

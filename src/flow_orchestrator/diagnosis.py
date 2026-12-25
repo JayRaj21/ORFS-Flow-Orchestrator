@@ -110,7 +110,7 @@ def cut_lines(cut: CutOff) -> list[str]:
     return out
 
 
-def _unverified(run: Run) -> str | None:
+def why_unverified(run: Run) -> str | None:
     if not any(s.id == FINAL_STAGE for s in run.stages):
         return None
     present = {s.order[0] for s in run.stages}
@@ -197,7 +197,7 @@ def first_failure(run: Run) -> Diagnosis:
         dx.hold = reason
     dx.cut = cut_off(run)
     if dx.first_failure is None:
-        dx.unverified = _unverified(run)
+        dx.unverified = why_unverified(run)
     return dx
 
 
