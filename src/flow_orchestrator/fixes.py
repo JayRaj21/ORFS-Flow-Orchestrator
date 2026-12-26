@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .diagnosis import Diagnosis
 from .model import FINAL_STAGE, Finding, Observation, Run, Severity
@@ -12,6 +12,8 @@ from .model import FINAL_STAGE, Finding, Observation, Run, Severity
 SETTINGS_NOTE = ("Settings the original run used are not known from its logs; "
                  "pass any non-default ones as VAR=value.")
 _TARGET_UTILIZATION = 50
+# a judgment: below this a legalization failure is not put down to a full core
+_FULL_CORE = 90
 _REPEATED_METRICS = ("timing__setup__ws", "timing__setup__tns", "design__instance__area", "design__io")
 
 
@@ -42,14 +44,26 @@ def lower_core_utilization(run: Run, finding: Finding) -> Change | None:
         return None
     why = (f"Design area was {filled:g}% at {area.stage} with utilization {old:g}, so "
            f"{old:g}*{_TARGET_UTILIZATION}/{filled:g} rounded down to a multiple of 5 gives {new}, "
-           f"aiming for about {_TARGET_UTILIZATION}% before placement.")
+           f"aiming for about {_TARGET_UTILIZATION}% at {area.stage}.")
     return Change("CORE_UTILIZATION", f"{old:g}", str(new), why, (util, area), "IFP-0107",
                   ("design__instance__area", "timing__setup__ws"))
+
+
+def full_core(run: Run, finding: Finding) -> Change | None:
+    logged = [o for o in run.observations
+              if o.kind == "DPL-0006" and o.stage == finding.stage and o.line < finding.line]
+    if not logged or logged[-1].values[2] < _FULL_CORE:
+        return None
+    change = lower_core_utilization(run, finding)
+    if change is None:
+        return None
+    return replace(change, observed=(*change.observed, logged[-1]))
 
 
 FIXES: dict[str, Callable[[Run, Finding], Change | None]] = {
     "FLW-0024": lower_core_utilization,
     "GPL-0301": lower_core_utilization,
+    "DPL-0036": full_core,
 }
 
 

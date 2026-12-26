@@ -116,6 +116,21 @@ ENTRIES: tuple[Entry, ...] = (
         "Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER",
     ),
     Entry(
+        "DPL-0036", E, "capacity",
+        "Detailed placement could not find a legal position for some cells. The DPL-0035 lines logged just before it name them.",
+        (
+            _i("The core is nearly full, so few legal positions are left (see the DPL-0006 utilization logged before the error)"),
+            _i("The space around those cells is blocked, for example by macros or placement blockages, even though the core is not full"),
+        ),
+        (
+            _i("If the DPL-0006 utilization is high, lower CORE_UTILIZATION or use a larger core"),
+            _i("Otherwise look at where the DPL-0035 cells sit and what blocks the space around them"),
+        ),
+        "OpenROAD src/dpl/src/Opendp.cpp (DPL 34/35/36); ORFS flow/scripts/detail_place.tcl",
+        "Detailed placement found no legal spot for some cells",
+        "If the core is nearly full, lower CORE_UTILIZATION",
+    ),
+    Entry(
         "DPL-0038", E, "capacity",
         "Detailed placement gave up: the movable cells plus the fixed cells inside the core need more than 100% of the core area.",
         (

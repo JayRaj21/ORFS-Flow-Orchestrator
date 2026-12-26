@@ -898,3 +898,35 @@ logged errors, setup and hold in precedence. A run that reached `6_report` with 
    by running `detailed_route` and `check_antennas`). The `listed in` line names only files for counts recorded at
    `5_2_route`, so a count from a later step names none.
 3. KLayout DRC (`make drc`) records no metric and is not judged.
+
+## 2026-12-25 — PicoRV32, and a fix for DPL-0036
+
+**Evidence.** The YosysHQ PicoRV32 core on sky130hd with our own `config.mk` and SDC; it is not an ORFS example.
+
+| Run (clock, `CORE_UTILIZATION`) | Seconds | Result |
+| --- | --- | --- |
+| 10 ns, 40 | 213 | `OK`, setup +4.268, hold +0.448 |
+| 4 ns, 40 | 259 | `OK`, setup +0.111, hold +0.457 |
+| 2 ns, 40 | 313 | setup fails from `2_1_floorplan` (-1.593), -1.565 at the end (TNS -595.3), hold +0.234 |
+| 10 ns, 90 | 30 | make status 2, DPL-0036 at `3_5_place_dp`, 95.5% full, 14 cells unplaced |
+
+The three completed runs had 0 routed DRC violations and antenna nets, and their raw metrics matched the verdicts
+(the two `OK` and the setup failure). No fix applies to the 2 ns run, because `repair_timing` already ran at
+`2_1_floorplan` and `5_1_grt`. DPL-0036 was unknown to the tool before.
+
+**Decisions.** Every DPL-0036 gets the catalog hint. A lower `CORE_UTILIZATION` is proposed only when the last
+DPL-0006 line before the error in the same step logged at least 90% utilization; below that the cause may be
+blocked space, which lowering utilization is not known to help. 90 is a judgment. The new value uses the same
+formula as for FLW-0024 and GPL-0301: design area was 95% with utilization 90, so 90*50/95 rounded down to a
+multiple of 5 gives 45.
+
+**Real run** (`openroad/orfs:latest`): `fix --execute` on the 90 run re-ran with `CORE_UTILIZATION=45`; make status
+0 in 230 seconds, `FIXED: DPL-0036 is gone and no error, setup, hold, routing DRC or antenna failure was found`,
+setup +4.063, hold +0.454, 0 routed DRC violations and antenna nets.
+
+**Limits.**
+
+1. One failing run.
+2. The threshold is a judgment.
+3. Designs can be legalized above 90%, so a high utilization does not show that it is the cause.
+4. Below 90% only the hint is given.
