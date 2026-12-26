@@ -84,7 +84,7 @@ def test_entries_are_complete(e):
 
 def test_ids_are_unique():
     ids = [e.id for e in ENTRIES]
-    assert len(ids) == len(set(ids)) == 16
+    assert len(ids) == len(set(ids)) == 17
 
 
 def test_expected_evidence_codes_are_catalogued():
@@ -157,6 +157,14 @@ def test_grt_0116_hint_from_synthetic_log(tmp_path, capsys):
     assert "category: capacity" in out
 
 
+def test_dpl_0036_hint_from_synthetic_log(tmp_path, capsys):
+    body = "[ERROR DPL-0036] Detailed placement failed inside DPL.\n"
+    rc, out = _cli(tmp_path, {"3_5_place_dp.log": body}, capsys)
+    assert rc == 1
+    assert "meaning: Detailed placement could not find a legal position for some cells." in out
+    assert "what to try: No documented fix; (inferred) If the DPL-0006 utilization is high" in out
+
+
 def test_unknown_id_prints_no_hint(tmp_path, capsys):
     rc, out = _cli(tmp_path, {"1_1_yosys_canonicalize.log": "[ERROR ZZZ-0001] boom\n"}, capsys)
     assert rc == 1
@@ -202,7 +210,7 @@ def _rows(md):
 def test_markdown_tables_well_formed(gen, n):
     md = gen()
     table = [l for l in md.splitlines() if l.startswith("|")]
-    assert len(table) == 2 + 16
+    assert len(table) == 2 + 17
     assert table[0].startswith("| ID |") and set(table[1]) <= set("| -")
     for l in table:
         assert len(re.findall(r"(?<!\\)\|", l)) == n + 1

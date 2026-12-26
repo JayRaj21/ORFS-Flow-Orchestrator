@@ -163,6 +163,20 @@ def test_proposed_changes(tmp_path):
     assert "--execute will refuse" in page.text and "1_2_yosys.v" in page.text
 
 
+@pytest.mark.parametrize("utilization,proposed", [("95.5", True), ("60.0", False)])
+def test_dpl_0036(tmp_path, utilization, proposed):
+    flow = _flow(tmp_path, {
+        "2_1_floorplan.log": "[INFO IFP-0107] Defining die area using utilization: 90.00% and aspect ratio: 1.\n" + FOOTER,
+        "3_4_place_resized.log": "Design area 87914 um^2 95% utilization.\n" + FOOTER,
+        "3_5_place_dp.log": "[INFO DPL-0006] Core area: 92079.56 um^2, Instances area: 87914.32 um^2, "
+                            f"Utilization: {utilization}%\n[ERROR DPL-0036] Detailed placement failed inside DPL.\n",
+    })
+    page = _page(flow, tmp_path)
+    assert ("Try CORE_UTILIZATION 90 -> 45." in page.text) == proposed
+    assert ("Try " in page.text) == proposed
+    assert "Detailed placement could not find a legal position for some cells." in page.text
+
+
 def test_no_logs(tmp_path, capsys):
     out = tmp_path / "out.html"
     assert _report(tmp_path / "flow", out) == 2

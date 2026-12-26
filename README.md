@@ -5,7 +5,7 @@
 Finds the first stage where an OpenROAD-flow-scripts (ORFS) run goes wrong, from RTL to GDS, and quotes the log lines that show it.
 For known message ids it adds a hint: the kind of problem, likely causes and what to try.
 
-**Status:** early. It reads the logs and metrics of every stage, and for two error ids, and for some setup timing failures, it can propose a change, re-run the flow and compare.
+**Status:** early. It reads the logs and metrics of every stage, and for three error ids, and for some setup timing failures, it can propose a change, re-run the flow and compare.
 Only errors, cut-off steps, setup and hold timing, and routing DRC and antenna violations left after detailed routing are judged so far, and it can point to an earlier stage for three error ids.
 
 ## Example
@@ -89,13 +89,13 @@ flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-
 - It diagnoses the run and proposes one change for an error, or up to two for a setup timing failure. Without `--execute` it only prints the proposal and the Docker command: nothing is run or written, and Docker is not called.
 - With `--execute` it runs the flow in Docker in `--work-dir` (which must be new or empty), compares each re-run with the original and prints a verdict. The image must already be present; it is never pulled.
 - The original run is only read, never writable or modified. Work directories are never deleted.
-- Fixes exist for FLW-0024 and GPL-0301 (a lower `CORE_UTILIZATION`, aiming for about 50% design area before placement) and for setup timing failures with no logged error (below).
+- Fixes exist for FLW-0024, GPL-0301 and DPL-0036 (a lower `CORE_UTILIZATION`, aiming for about 50% design area at the last stage before the failure; for DPL-0036 only when its step logged at least 90% utilization) and for setup timing failures with no logged error (below).
 - For setup timing it tries, in this order, whichever of these apply:
   - `SKIP_INCREMENTAL_REPAIR=0`, when `5_1_grt` finished without logging a `repair_timing` command.
   - `REMOVE_ABC_BUFFERS=0`, when `2_1_floorplan` logged RSZ-0026 (buffers removed) and no `repair_timing` command. ORFS marks this variable as deprecated.
 - The clock period and I/O delays are never changed.
 - A timing re-run is only judged if it wrote the same constraints and netlist as the original. In `results/<platform>/<design>/<tag>/`, `1_synth.sdc`, `1_2_yosys.v` (ignoring its `src` attributes, which record where the source files were) and the latest SDC both runs wrote after synthesis (normally `6_final.sdc`) must be identical. With `--execute`, an original without them is refused before any container starts; a dry run says so. The netlist records the Yosys version, so an original made with another version gives `INCONCLUSIVE`. If `1_synth.sdc` or the netlist differs after the first run, the second is not started.
-- A variable the fix would change may be passed as `VAR=value` with the original run's value. Each run replaces only its own variable and keeps the others.
+- A variable a timing fix would change may be passed as `VAR=value` with the original run's value. Each run replaces only its own variable and keeps the others. The variable a utilization fix sets is refused.
 - With two candidates, `--execute` can run the flow twice, one run after the other: `--timeout` applies to each run, each uses `<work-dir>/try1_<VAR>` or `try2_<VAR>`, the changes are not combined, and it stops after the first `FIXED`. The last line, `BEST:`, names the change that helped most, if any did, or else any that helped setup timing but made something else worse. If the second run cannot be started, the first one still counts.
 - The settings the original run used are not known from its logs. Without `--design-config` the re-run uses the image's `designs/<platform>/<design>/config.mk`, so pass any non-default settings as `VAR=value`.
 - `--design-config` re-runs your own design: your `config.mk` and the files it names are mounted read-only. Two layouts work without more flags:
@@ -134,7 +134,7 @@ flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-
 
 ## Message reference
 
-- Hints exist only for the 16 ids below; other ids get none. The table shows only the first suggestion for each id; the full lists are in docs/messages.md.
+- Hints exist only for the 17 ids below; other ids get none. The table shows only the first suggestion for each id; the full lists are in docs/messages.md.
 - "Likely" means likely: a message can have other causes. *(inferred)* means reasoned, not stated in the sources. "No documented fix" means the sources give none.
 - Wording and ids can differ between OpenROAD versions; the catalog was read from one pinned OpenROAD version.
 
@@ -146,6 +146,7 @@ flow-orch fix --flow-dir /path/to/flow --platform nangate45 --design gcd --work-
 | `YOSYS-ERROR` error | input | Synthesis (Yosys) stopped with an error (tool-made id) | No documented fix; *(inferred)* Open the file and line named in the message |
 | `DRT-0155` error | config | A global-route guide uses a layer outside the allowed range | No documented fix; *(inferred)* Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER |
 | `ODB-0137` error | config | The clock routing layer range is empty (min not below max) | No documented fix; *(inferred)* Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER |
+| `DPL-0036` error | capacity | Detailed placement found no legal spot for some cells | No documented fix; *(inferred)* If the core is nearly full, lower CORE_UTILIZATION |
 | `DPL-0038` error | capacity | Detailed placement gave up: cells need over 100% of the core | No documented fix; *(inferred)* Lower CORE_UTILIZATION or use a larger core |
 | `FLW-0024` error | capacity | ORFS refused placement: computed density is above 1.0 | The message asks to check PLACE_DENSITY_LB_ADDON is 0-0.99 |
 | `GRT-0116` error | capacity | Global routing finished with congestion (overflow) | Lower ROUTING_LAYER_ADJUSTMENT (no effect on nangate45) |

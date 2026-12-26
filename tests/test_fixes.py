@@ -66,6 +66,43 @@ def test_lines_after_failing_stage_do_not_count(tmp_path):
     assert _propose(run) is None
 
 
+DPL_ERROR = "[ERROR DPL-0036] Detailed placement failed inside DPL.\n"
+DPL_UTIL = "[INFO DPL-0006] Core area: 92079.56 um^2, Instances area: 87914.32 um^2, Utilization: {}%\n"
+SIZED = UTIL.format("90.00") + "Design area 84546 um^2 92% utilization.\n"
+RESIZED = "Design area 87914 um^2 95% utilization.\n"
+
+
+def _dpl(tmp_path, place, resized=RESIZED):
+    (tmp_path / "2_1_floorplan.log").write_text(SIZED)
+    (tmp_path / "3_4_place_resized.log").write_text(resized)
+    (tmp_path / "3_5_place_dp.log").write_text(place)
+    return ingest("sky130hd", "picorv32", "base", tmp_path, tmp_path / "reports")
+
+
+def test_dpl_0036_on_a_full_core(tmp_path):
+    finding, change = _propose(_dpl(tmp_path, DPL_UTIL.format("95.5") + DPL_ERROR))
+    assert finding.code == "DPL-0036"
+    assert (change.variable, change.old, change.new) == ("CORE_UTILIZATION", "90", "45")
+    assert [(o.source.name, o.kind) for o in change.observed] == [
+        ("2_1_floorplan.log", "IFP-0107"), ("3_4_place_resized.log", "design_area"), ("3_5_place_dp.log", "DPL-0006")]
+    assert "aiming for about 50% at 3_4_place_resized." in change.why
+
+
+@pytest.mark.parametrize("utilization,proposed", [("90.0", True), ("89.9", False)])
+def test_dpl_0036_threshold(tmp_path, utilization, proposed):
+    assert (_propose(_dpl(tmp_path, DPL_UTIL.format(utilization) + DPL_ERROR)) is not None) == proposed
+
+
+@pytest.mark.parametrize("place,resized", [
+    (DPL_ERROR, RESIZED),
+    (DPL_ERROR + DPL_UTIL.format("95.5"), RESIZED),
+    (DPL_ERROR, RESIZED + DPL_UTIL.format("95.5")),
+    (DPL_UTIL.format("95.0") + DPL_UTIL.format("60.0") + DPL_ERROR, RESIZED),
+], ids=["no DPL-0006", "after the error", "earlier stage only", "last one is low"])
+def test_dpl_0036_without_a_full_core(tmp_path, place, resized):
+    assert _propose(_dpl(tmp_path, place, resized)) is None
+
+
 def test_other_error_has_no_fix():
     assert _propose(_fixture("nangate45_gcd_util_75")) is None
 
