@@ -1074,3 +1074,26 @@ Measured on this 16-thread machine with PicoRV32, sky130hd, at 3.66 ns: one buil
 builds at once took 663 s and 665 s. That is about 1.9 times slower each, so running `fix`'s builds two at a time would
 save about 3% when two builds are needed, and take about twice as long when the first change already works. `fix` keeps
 building one at a time. One measurement on one design.
+
+## 2026-12-27 — Watching a run
+
+`watch` reads a run's files while ORFS writes them. It uses the same failure rules as `diagnose`, plus one warning:
+`LIKELY TO FAIL` when setup misses by 20% of the period or more at `4_1_cts` or `5_1_grt`. It never stops the run.
+While watching, a later step whose files are more than 2 s older than an earlier step's is taken as left from an
+earlier run; in the 57 stored runs replayed, no file times were out of run order by that much.
+
+Files whose newest log is over 60 s old at the start are not judged until a log is written: a stopped run, a run
+about to be redone and a long quiet step look the same on disk, and `clean_*` leaves old logs behind. `OK` also needs
+the final layout in the results, because a killed GDS merge can leave a log that looks normal.
+
+**Evidence for 20%**, from the 46 finished runs in the evaluation directories and 7 fixtures with a final setup slack
+(several stored runs repeat one another):
+
+- Setup slack negative at `5_1_grt` but met at `6_report`: 5 runs, none short by more than 2.5% of the period.
+- Largest gain from `4_1_cts` to `6_report`: 12.3% of the period (sky130 gcd, 0.6 ns period).
+- 28 runs were short by 20% or more at CTS or global routing, and all failed.
+- sky130 ibex at 5 ns was 78% short at CTS, about 3 of 18 minutes of step time in.
+- `likely` on copies of the evaluation runs cut at CTS and at global routing flagged no passing run (7 passed).
+
+**Limits.** Few designs and platforms, and no run that was short by between 11% and 20% and then recovered or
+failed to say where the line should be. The warning is not a certainty.
