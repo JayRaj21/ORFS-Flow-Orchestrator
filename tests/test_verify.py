@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 
 from flow_orchestrator.diagnosis import first_failure
-from flow_orchestrator.fixes import TimingChange, incremental_repair, keep_abc_buffers, propose
+from flow_orchestrator.fixes import TimingChange, area_script, incremental_repair, keep_abc_buffers, propose
 from flow_orchestrator.ingest import ingest, run_dirs
 from flow_orchestrator.model import Measurement
-from flow_orchestrator.verify import judge, judge_timing
+from flow_orchestrator.verify import Control, judge, judge_control, judge_timing
 
 FIXTURES = Path(__file__).parent / "fixtures"
 P, D, T = "nangate45", "gcd", "base"
@@ -558,3 +558,165 @@ def test_judge_timing_logged_error(tmp_path):
     _log_error(run_dirs(tmp_path / "rerun", P, D, T)[0], "5_2_route", "XYZ-0001")
     v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 2, False)
     assert v.headline == "NOT FIXED: the re-run stopped with [ERROR XYZ-0001] at 5_2_route"
+
+
+AREA_NETLIST = "module gcd; wire area; endmodule\n"
+
+
+def _area_runs(tmp_path):
+    for name in ("original", "control"):
+        _timing_run(tmp_path, name)
+        _edit_logs(tmp_path / name, "Using ABC area script.", "Using ABC speed script.")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    _synth(tmp_path / "rerun", netlist=AREA_NETLIST)
+    return _load(tmp_path / "original")
+
+
+def _control(tmp_path, status=0, timed_out=False):
+    return Control(_load(tmp_path / "control"), status, timed_out)
+
+
+def _judge_area(tmp_path, original, control=None):
+    return judge_timing(original, area_script(original), _load(tmp_path / "rerun"), 0, False,
+                        control or _control(tmp_path))
+
+
+def _control_logs(tmp_path):
+    return run_dirs(tmp_path / "control", P, D, T)[0]
+
+
+def test_identical_control_reproduces(tmp_path):
+    original = _area_runs(tmp_path)
+    assert judge_control(original, _control(tmp_path)) is None
+    v = _judge_area(tmp_path, original)
+    assert v.kind == "fixed" and not v.synth_differs
+    assert v.notes[-1] == "a control run without the change reproduced the original"
+
+
+def _assert_not_reproduced(verdict, *differs):
+    assert verdict.kind == "inconclusive" and verdict.synth_differs
+    assert verdict.headline == ("INCONCLUSIVE: the control run, made without the change, did not reproduce the "
+                                "original run")
+    assert [n.split(" ")[0] for n in verdict.notes[:-2]] == list(differs)
+    assert verdict.notes[-2].startswith("the cause is a missing setting")
+    assert verdict.notes[-1].startswith("earlier verdicts in this fix run")
+
+
+@pytest.mark.parametrize("name", ["1_synth.sdc", "1_2_yosys.v", "6_final.sdc"])
+def test_control_file_differs(tmp_path, name):
+    original = _area_runs(tmp_path)
+    (_results(tmp_path / "control") / name).write_text("other\n")
+    _assert_not_reproduced(judge_control(original, _control(tmp_path)), name)
+    _assert_not_reproduced(_judge_area(tmp_path, original), name)
+
+
+@pytest.mark.parametrize("stage,suffix,value", [
+    ("2_1_floorplan", "design__io", 55),
+    ("3_3_place_gp", "timing__setup__tns", -1234),
+    ("3_5_place_dp", "design__instance__area", 1234),
+    ("6_report", "timing__setup__ws", 1.5),
+    ("6_report", "timing__hold__ws", 1.5),
+    ("4_1_cts", "timing__hold__ws", None),
+    ("5_2_route", "route__drc_errors", 3),
+    ("5_2_route", "antenna__violating__nets", 2),
+])
+def test_control_metric_differs(tmp_path, stage, suffix, value):
+    original = _area_runs(tmp_path)
+    _set(_control_logs(tmp_path), stage, suffix, value)
+    label = {"route__drc_errors": "routed", "antenna__violating__nets": "antenna"}.get(suffix, suffix)
+    _assert_not_reproduced(judge_control(original, _control(tmp_path)), label)
+
+
+def test_control_differences_are_listed_earliest_stage_first(tmp_path):
+    original = _area_runs(tmp_path)
+    _set(_control_logs(tmp_path), "6_report", "timing__setup__ws", 1.5)
+    _set(_control_logs(tmp_path), "3_3_place_gp", "timing__setup__ws", 1.5)
+    notes = judge_control(original, _control(tmp_path)).notes
+    assert " at 3_3_place_gp " in notes[0] and " at 6_report " in notes[1]
+
+
+def test_control_runtime_keys_are_ignored(tmp_path):
+    original = _area_runs(tmp_path)
+    for path in _control_logs(tmp_path).glob("*.json"):
+        path.write_text(json.dumps({**json.loads(path.read_text()), "flow__runtime_s": 1234}))
+    assert judge_control(original, _control(tmp_path)) is None
+
+
+@pytest.mark.parametrize("status,timed_out,headline", [
+    (None, True, "the control run timed out"),
+    (2, False, "make exited with status 2"),
+])
+def test_control_run_problems(tmp_path, status, timed_out, headline):
+    original = _area_runs(tmp_path)
+    v = _judge_area(tmp_path, original, _control(tmp_path, status, timed_out))
+    assert v.kind == "inconclusive" and headline in v.headline and not v.synth_differs
+
+
+@pytest.mark.parametrize("problem,headline", [
+    ("error", "stopped with [ERROR XYZ-0001] at 5_2_route"),
+    ("version", "different OpenROAD version"),
+    ("missing", "cannot be compared"),
+    ("cut", "did not finish or did not succeed: 5_2_route"),
+])
+def test_control_cannot_be_used(tmp_path, problem, headline):
+    original = _area_runs(tmp_path)
+    logs = _control_logs(tmp_path)
+    if problem == "error":
+        _log_error(logs, "5_2_route", "XYZ-0001")
+    elif problem == "version":
+        _edit_logs(tmp_path / "control", "OpenROAD 26Q2-1671-g0a1b0872a0", "OpenROAD 27Q1-1-gabc")
+    elif problem == "missing":
+        (_results(tmp_path / "control") / "1_2_yosys.v").unlink()
+    else:
+        (logs / "5_2_route.log").rename(logs / "5_2_route.tmp.log")
+    v = judge_control(original, _control(tmp_path))
+    assert v.kind == "inconclusive" and headline in v.headline and not v.synth_differs
+
+
+def test_area_script_without_a_control(tmp_path):
+    original = _area_runs(tmp_path)
+    v = judge_timing(original, area_script(original), _load(tmp_path / "rerun"), 0, False)
+    assert v.headline == "INCONCLUSIVE: no control run shows that the original can be reproduced"
+
+
+@pytest.mark.parametrize("name", ["1_synth.sdc", "6_final.sdc"])
+def test_area_script_changes_the_constraints(tmp_path, name):
+    original = _area_runs(tmp_path)
+    (_results(tmp_path / "rerun") / name).write_text("set_dont_touch u1\n")
+    v = _judge_area(tmp_path, original)
+    assert v.kind == "inconclusive" and not v.synth_differs
+    assert v.headline == f"INCONCLUSIVE: the change also changed the constraints: {name}"
+    assert v.notes[0] == "this change can rename cells, so an SDC that names cells differs too"
+
+
+def test_area_script_needs_no_matching_floorplan(tmp_path):
+    original = _area_runs(tmp_path)
+    _set(run_dirs(tmp_path / "rerun", P, D, T)[0], "2_1_floorplan", "design__io", 55)
+    assert _judge_area(tmp_path, original).kind == "fixed"
+
+
+def test_area_script_did_not_take_effect(tmp_path):
+    original = _area_runs(tmp_path)
+    _edit_logs(tmp_path / "rerun", "Using ABC area script.", "Using ABC speed script.")
+    assert "did not take effect" in _judge_area(tmp_path, original).headline
+
+
+@pytest.mark.parametrize("where,sha,headline", [
+    ("rerun", "f" * 20, "differs between the control run and the re-run"),
+    ("rerun", "", "was not logged in both"),
+    ("control", "", "was not logged in both"),
+])
+def test_area_script_needs_the_control_rtlil(tmp_path, where, sha, headline):
+    original = _area_runs(tmp_path)
+    log = run_dirs(tmp_path / where, P, D, T)[0] / "1_1_yosys_canonicalize.log"
+    log.write_text(log.read_text().replace("05de5393fdca7cdb27b0", sha))
+    v = _judge_area(tmp_path, original)
+    assert v.kind == "inconclusive" and headline in v.headline and "1_1_yosys_canonicalize" in v.headline
+
+
+def test_area_script_rtlil_is_not_compared_with_the_original(tmp_path):
+    original = _area_runs(tmp_path)
+    for name in ("control", "rerun"):
+        log = run_dirs(tmp_path / name, P, D, T)[0] / "1_1_yosys_canonicalize.log"
+        log.write_text(log.read_text().replace("05de5393fdca7cdb27b0", "f" * 20))
+    assert _judge_area(tmp_path, original).kind == "fixed"

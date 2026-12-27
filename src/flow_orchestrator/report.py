@@ -90,8 +90,20 @@ def _mismatched(t: Tried) -> bool:
     return t.verdict.headline.endswith("probably a missing VAR=value")
 
 
+def _control_advice(t: Tried) -> str:
+    if t.timed_out:
+        return "Run fix again with a longer --timeout."
+    if t.verdict.synth_differs:
+        return ("Pass any missing VAR=value or --design-config, check that no file changed since the original run, "
+                "and run fix again. If nothing differs, the flow does not repeat exactly and this change cannot be "
+                "judged.")
+    return "Remove what stopped it, then run fix again."
+
+
 def _tried_line(t: Tried, arrow: str) -> str:
     what = f"{t.variable} {arrow}"
+    if t.control_failed:
+        return f"{what} was not run: {t.verdict.headline}. {_control_advice(t)}"
     if t.timed_out:
         return f"{what} timed out before it could be judged: run fix again with a longer --timeout."
     if t.verdict.synth_differs:
@@ -124,6 +136,7 @@ def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, ref
     blocked = any(t.verdict.synth_differs for t in tried.values())
     timed_out = any(t.timed_out for t in tried.values())
     mismatched = any(_mismatched(t) for t in tried.values())
+    control_failed = any(t.control_failed for t in tried.values())
     out, untried = [], False
     for change, arrow in proposed:
         if t := tried.get(f"{change.variable} -> {change.new}"):
@@ -131,7 +144,7 @@ def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, ref
         elif not blocked:
             untried = True
             out.append(f"Try {change.variable} {arrow}. (inferred) {change.why}")
-    if not (untried or blocked or timed_out or mismatched):
+    if not (untried or blocked or timed_out or mismatched or control_failed):
         return out
     if refusal:
         return [*out, f"No fix command is given, because fix refuses this run: {refusal}"]

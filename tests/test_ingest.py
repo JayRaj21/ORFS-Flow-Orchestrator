@@ -149,3 +149,12 @@ def test_synth_digests_and_version(tmp_path):
     run = ingest("nangate45", "gcd", "base", logs, reports)
     assert list(run.synth) == ["1_synth.sdc"]
     assert {o.values for o in run.observations if o.kind == "openroad_version"} == {("26Q2-1671-g0a1b0872a0",)}
+
+
+def test_abc_observations(tmp_path):
+    run = _mk(tmp_path, {
+        "1_2_yosys.log": "Using ABC speed script.\n14. Executing ABC pass (technology mapping using ABC).\n"
+                         "14.1.1. Executing ABC pass (nested).\n20. Executing ABC_NEW pass.\n"})
+    assert [(o.stage, o.kind, o.values) for o in run.observations] == [
+        ("1_2_yosys", "abc_script", ("speed",)),
+        ("1_2_yosys", "abc_pass_number", (14.0,))]
