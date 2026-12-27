@@ -1,0 +1,128 @@
+# diagnose and stages
+
+```
+flow-orch diagnose [--flow-dir DIR] --platform P --design D [--tag base]
+flow-orch stages   [--flow-dir DIR] --platform P --design D [--tag base] [--threshold 5]
+```
+
+## What it prints
+
+- The first failing stage and up to five log lines that show it.
+- A hint for each known message id, printed once per id. See [messages.md](messages.md).
+- For counts from `5_2_route`, the report that lists the violations. It is `5_route_drc.rpt` or `drt_antennas.log`, in the reports directory.
+- `ALSO FAILS HOLD` or `ALSO FAILS ROUTING` when a second check also fails.
+
+For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block.
+
+- It quotes earlier log lines as file:line, with whitespace collapsed.
+- An earlier stage is named only from numbers that earlier logs print. Every required line must be found.
+
+## Results and exit codes
+
+| Result | Meaning | Exit |
+| --- | --- | --- |
+| `OK` | No failure found | 0 |
+| `OK SO FAR` | No failure found, but the logs stop before `6_report` or there is no `6_1_merge` log | 0 |
+| `FIRST FAILURE` | Error, setup, hold, routing DRC or antenna failure. Still 1 if a step was also cut off | 1 |
+| no logs | No logs found at that path | 2 |
+| `INCOMPLETE` | A step did not finish or did not succeed, and no failure was found | 3 |
+| `NOT VERIFIED` | No failure found, but the run cannot be called OK | 3 |
+
+`INCOMPLETE:` is printed when a step did not finish or did not succeed without logging an error it recognises.
+
+A run that reached `6_report` is `NOT VERIFIED` when any of these is true.
+
+- A phase between others has no logs.
+- `6_report` has no setup slack.
+- `6_report` has no hold slack, although earlier stages measured it.
+- There are route-phase logs but no final routing DRC or antenna count. Detailed routing was skipped, or the ORFS version does not record them.
+
+## Setup timing blocks
+
+A timing failure lists log messages only for setup.
+
+- Only messages catalogued as timing are listed. Hold and routing failures list none.
+- If the reported stage has none, it says `no known timing-related message was logged at <stage>`.
+- If the stage where slack turned negative is different and also has none, both are named (`at <stage> or <onset>`).
+
+`WORST SETUP PATH AT <final stage>` may be added.
+
+- It shows the size of the miss, the path's start and end, and how arrival and required time add up. It also shows the largest cell delays and related slacks.
+- It comes from that stage's report. It is shown only if its slack agrees with the stage's metric.
+
+`FAILS FROM THE START` is added when slack is negative at every stage that measured it, and at least two did.
+
+- It shows worst slack (WS), total negative slack (TNS) and violating endpoints, early and final. It also shows final TNS divided by the final violating endpoint count.
+- TNS can leave out pins that the violation count includes. So that quotient is not an average miss.
+- A second path block is added for the first of those stages.
+
+`REPAIR GAVE UP AT` may be added.
+
+- It quotes what `repair_timing` logged before RSZ-0062.
+- It can appear twice: for the reported stage and for the stage where slack turned negative.
+
+Values in the path and from-the-start blocks are in the platform's time unit. If the report format is not recognised, lines are left out: a path may show only its start, end and miss, or nothing.
+
+## How it decides
+
+The order is: logged error, setup, hold, routing.
+
+### Logged errors
+
+- The earliest stage with an error is reported.
+- Setup, hold and routing are then not judged.
+- A cut-off step is reported only if it ran before the step with the error.
+
+### Setup
+
+- Only the final stage's slack decides. Early negative slack that recovers is ignored.
+- A later stage is reported when three things are true. The violation at least doubled in that one stage, the minimum clock period went up by at least 1%, and slack stayed worse than before that stage through the final stage.
+- If several steps qualify, the largest drop in slack wins. The reason still names the stage where slack turned negative.
+- Otherwise the stage where slack turned negative and stayed negative is reported.
+
+### Hold
+
+- Hold fails if the last measured hold slack is negative and was measured at CTS or later.
+- The earliest stage from CTS on from which hold stayed negative is reported.
+- A setup failure is reported first, with `ALSO FAILS HOLD`.
+
+### Routing
+
+- Routing fails if `detailedroute__route__drc_errors` or `detailedroute__antenna__violating__nets` is above zero.
+- Each is taken from the last step that recorded it. In a step after `5_2_route` (a hook that routes again) it also counts without the prefix.
+- Of repeated antenna values, the last one is used. Per-iteration and global-route counts are not judged.
+- It also fails if the run stopped after routing. The counts of a cut-off step are ignored.
+
+### Cut-off steps
+
+- A step is cut off if only ORFS's temporary log was left.
+- It is also cut off if its log lacks the `Elapsed time` line, or the result table that ORFS adds after success.
+- Yosys steps are judged by the table only when another Yosys step has it. ORFS added it to them later.
+- That a step was killed is always an inference.
+
+## Stages
+
+`stages` prints these at each stage that records them.
+
+- Setup and hold slack and TNS.
+- Setup clock skew.
+- Routing DRC violations and antenna-violating nets.
+
+It flags these.
+
+- Slack turning negative.
+- Negative TNS, minimum clock period or clock skew growing by more than `--threshold` percent (default 5). Skew is compared by size, ignoring sign.
+- Nonzero skew after a previous value of exactly zero ("appeared").
+- Any DRC or antenna violation.
+
+It is a report and gives no verdict.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | The log directory exists. An empty one prints `no stage measured anything or logged an error` |
+| 2 | The log directory is missing |
+
+## Limits
+
+- `diagnose` never reads make variables.
+- What is and is not judged: [What it judges](../README.md#what-it-judges).
