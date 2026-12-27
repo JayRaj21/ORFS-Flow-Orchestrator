@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -32,6 +33,7 @@ class Tried:
     verdict: verify.Verdict | None
     problem: str | None  # why there is no verdict
     rerun: Run | None = None  # the run that was judged
+    control_failed: bool = False  # the verdict is the control run's, and the change was not run
 
 
 @dataclass(frozen=True)
@@ -75,9 +77,10 @@ def _valid_run(entry) -> bool:
     variable, status = entry.get("variable"), entry.get("status")
     return (isinstance(variable, str) and _VARIABLE_RE.fullmatch(variable) is not None
             and isinstance(entry.get("value"), str)
-            and entry.get("dir") in (".", f"try1_{variable}", f"try2_{variable}")
+            and entry.get("dir") in (".", "control", f"try1_{variable}", f"try2_{variable}")
             and "status" in entry and (status is None or type(status) is int)
             and isinstance(entry.get("timed_out"), bool)
+            and isinstance(entry.get("inputs_changed", False), bool)
             and isinstance(entry.get("rerun"), str) and _DIGEST_RE.fullmatch(entry["rerun"]) is not None)
 
 
@@ -100,6 +103,13 @@ def _read(path: Path) -> dict:
     return data
 
 
+def _unchanged_run(fix_dir: Path, entry: dict, original: Run) -> Run | None:
+    """The recorded run read again, or None if its files are not what they were."""
+    work_dir = fix_dir / entry["dir"]
+    rerun = ingest_rerun(work_dir, original.platform, original.design, original.tag)
+    return rerun if work_dir.is_dir() and fingerprint(rerun) == entry["rerun"] else None
+
+
 def load(fix_dir: Path, run: Run) -> Results:
     """The recorded re-runs, judged again; ValueError if fix_dir holds no usable record."""
     data = _read(fix_dir / RESULT_NAME)
@@ -112,28 +122,53 @@ def load(fix_dir: Path, run: Run) -> Results:
     dx = first_failure(run)
     proposal = fixes.propose(run, dx)
     timing_changes = fixes.propose_timing(run, dx)
+    controls = {(e["variable"], e["value"]): e for e in data["runs"] if e["dir"] == "control"}
+    made = {(e["variable"], e["value"]) for e in data["runs"] if e["dir"] != "control"}
     tried, judged = [], []
+    inputs_failed = False
     for entry in data["runs"]:
         variable, value = entry["variable"], entry["value"]
-        single = entry["dir"] == "."
+        single, is_control = entry["dir"] == ".", entry["dir"] == "control"
         candidates = ([proposal[1]] if proposal else []) if single else timing_changes
         change = next((c for c in candidates if (c.variable, c.new) == (variable, value)), None)
+        # a control run is shown with the try it was made for, if there is one
+        if is_control and (variable, value) in made and (change is None or not change.keeps_netlist):
+            continue
         label = f"{variable} -> {value}"
-        if change is None:
-            tried.append(Tried(label, variable, value, entry["timed_out"], None, "this change is no longer proposed for the original run"))
-            continue
-        work_dir = fix_dir / entry["dir"]
-        rerun = ingest_rerun(work_dir, run.platform, run.design, run.tag)
-        if not work_dir.is_dir() or fingerprint(rerun) != entry["rerun"]:
-            tried.append(Tried(label, variable, value, entry["timed_out"], None, "the re-run files changed or are gone"))
-            continue
         status, timed_out = entry["status"], entry["timed_out"]
+        refused = functools.partial(Tried, label, variable, value, timed_out, None)
+        if change is None or (is_control and change.keeps_netlist):
+            tried.append(refused("this change is no longer proposed for the original run"))
+            continue
+        rerun = _unchanged_run(fix_dir, entry, run)
+        if rerun is None:
+            tried.append(refused(f"the {'control run' if is_control else 're-run'} files changed or are gone"))
+            continue
+        if is_control:
+            if failed := verify.judge_control(run, verify.Control(rerun, status, timed_out)):
+                tried.append(Tried(label, variable, value, timed_out, failed, None, rerun, control_failed=True))
+            continue
         if single:
             verdict = verify.judge(run, proposal[0], change, rerun, status, timed_out)
         else:
-            verdict = verify.judge_timing(run, change, rerun, status, timed_out)
+            control = None
+            if not change.keeps_netlist and (saved := controls.get((variable, value))):
+                control_run = _unchanged_run(fix_dir, saved, run)
+                if control_run is None:
+                    tried.append(refused("the control run files changed or are gone"))
+                    continue
+                control = verify.Control(control_run, saved["status"], saved["timed_out"])
+            verdict = verify.judge_timing(run, change, rerun, status, timed_out, control)
+            if entry.get("inputs_changed"):
+                verdict, inputs_failed = verify.untrusted_inputs(), True
             judged.append((change, verdict, rerun))
         tried.append(Tried(label, variable, value, timed_out, verdict, None, rerun))
-    complete = all(t.problem is None for t in tried)
-    best = verify.best_line(judged) if data["finished"] and judged and complete else None
+    best = None
+    if data["finished"]:
+        if any(t.control_failed for t in tried):
+            best = verify.NO_BEST
+        elif inputs_failed:
+            best = verify.NO_BEST_INPUTS
+        elif judged and all(t.problem is None for t in tried):
+            best = verify.best_line(judged)
     return Results(tuple(tried), best, planned=data["planned"], finished=data["finished"])

@@ -42,6 +42,9 @@ _OBS_PATTERNS = (
     ("clock_period", re.compile(r"^Setting clock period to (\S+)")),
     ("RSZ-0026", re.compile(r"^\[INFO RSZ-0026\] Removed (\d+) buffers")),
     ("openroad_version", re.compile(r"^OpenROAD (v?\d\S*)")),
+    ("abc_script", re.compile(r"^Using ABC (speed|area) script\.")),
+    ("abc_pass_number", re.compile(r"^(\d+)\. Executing ABC pass")),
+    ("rtlil_sha1", re.compile(r"^1_1_yosys_canonicalize\s+\.rtlil\s.*\s([0-9a-f]{20})$")),
 )
 _TMP_SUFFIX = ".tmp.log"  # ORFS renames it to .log when the step ends
 _TABLE_RE = re.compile(r"^Log\s.*\bElapsed\b.*Peak Memory")  # ORFS appends it only after success
@@ -54,7 +57,7 @@ _OBS_PATTERNS += (
     ("repair_start", re.compile(_ROW.format(r"0[*+]?"))),
     ("repair_final", re.compile(_ROW.format("final"))),
 )
-_STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version"}
+_STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version", "abc_script", "rtlil_sha1"}
 
 REPORTS = {
     "2_1_floorplan": "2_floorplan_final.rpt",

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, first_failure, format_hold, routing_counts, unmeasured_routing,
                         why_unverified)
@@ -16,6 +16,10 @@ _HOLD_SLACK = "timing__hold__ws"
 _REL_TOL = 1e-6
 _GONE = "ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS"
 _AREA = "design__instance__area"
+_REPEATED_EVERY_STAGE = (_SLACK, "timing__setup__tns", _HOLD_SLACK, _AREA, "design__io")
+_REPRODUCED = "a control run without the change reproduced the original"
+NO_BEST = "no BEST: the control run did not reproduce the original"
+NO_BEST_INPUTS = "no BEST: the design files were not shown to stay unchanged"
 _REPORTED = (
     ("setup WS", FINAL_STAGE, _SLACK),
     ("setup TNS", FINAL_STAGE, "timing__setup__tns"),
@@ -37,8 +41,20 @@ class Verdict:
     synth_differs: bool = False  # before any timing change acts, so another re-run would differ too
 
 
+@dataclass(frozen=True)
+class Control:
+    """A re-run made without the change."""
+    run: Run
+    status: int | None
+    timed_out: bool
+
+
 def _inconclusive(why: str, *notes: str) -> Verdict:
     return Verdict("inconclusive", f"INCONCLUSIVE: {why}", notes)
+
+
+def untrusted_inputs(why: str = "design files changed while fix was running, or could not be checked") -> Verdict:
+    return _inconclusive(why)
 
 
 def _cannot_show(target: Finding) -> str:
@@ -268,8 +284,83 @@ def best_line(tried: list[tuple[TimingChange, Verdict, Run]]) -> str:
     return "BEST: none of the changes clearly helped"
 
 
+def _not_reproduced(*differs: str) -> Verdict:
+    return Verdict("inconclusive", "INCONCLUSIVE: the control run, made without the change, did not reproduce the "
+                                   "original run",
+                   (*differs, "the cause is a missing setting, a different file, or a flow that does not repeat exactly",
+                    "earlier verdicts in this fix run used a partial check and may be affected too"),
+                   synth_differs=True)
+
+
+def _metric_differences(original: Run, control: Run) -> list[str]:
+    out = []
+    stages = {s.id: s.order for run in (original, control) for s in run.stages}
+    for stage in sorted(stages, key=stages.get):
+        for suffix in _REPEATED_EVERY_STAGE:
+            a, b = original.recorded(stage, suffix), control.recorded(stage, suffix)
+            if a is None and b is None:
+                continue
+            if a is None or b is None or not math.isclose(a, b, rel_tol=_REL_TOL):
+                was, now = (_shown(run, stage, suffix) for run in (original, control))
+                out.append(f"{suffix} at {stage} was {was} originally and {now} in the control run")
+    for label, suffix in (("routed DRC", DRC_COUNT), ("antenna nets", ANTENNA_COUNT)):
+        a, b = (_reported(run, "5_2_route", suffix) for run in (original, control))
+        if a != b:
+            out.append(f"{label} was {_value(suffix, a)} originally and {_value(suffix, b)} in the control run")
+    return out
+
+
+def judge_control(original: Run, control: Control) -> Verdict | None:
+    """None if the control run reproduced the original, else why nothing can be judged against it."""
+    rerun = control.run
+    if control.timed_out:
+        return _inconclusive("the control run timed out")
+    if not any(s.log for s in rerun.stages):
+        return _inconclusive("the control run wrote no stage logs; see make.out")
+    was, now = (_observed_values(run, "openroad_version") for run in (original, rerun))
+    if was and now and was != now:
+        return _inconclusive("the control run used a different OpenROAD version",
+                             f"{', '.join(was)} originally and {', '.join(now)} in the control run")
+    final = _final_sdc(original, rerun)
+    if files := _differing(original, rerun, (*SYNTH_FILES, *([final] if final else []))):
+        return _not_reproduced(*(f"{name} differs between the original run and the control run" for name in files))
+    order = {s.id: s.order for s in rerun.stages}
+    errors = sorted((f for f in rerun.findings if f.severity == Severity.ERROR), key=lambda f: order[f.stage])
+    if errors:
+        return _inconclusive(f"the control run stopped with [ERROR {errors[0].code}] at {errors[0].stage}")
+    if control.status != 0:
+        return _inconclusive(f"the control run's make exited with status {control.status} but no error was logged; "
+                             f"see make.out")
+    if cut := first_failure(rerun).cut:
+        return _inconclusive(f"a step of the control run did not finish or did not succeed: {cut.stage}")
+    if unverified := why_unverified(rerun):
+        return _inconclusive(f"the control run is not verified: {unverified}")
+    missing = [f"{name} is missing from the results of {where}"
+               for run, where in ((original, "the original run"), (rerun, "the control run"))
+               for name in missing_synth(run)]
+    if not missing and final is None:
+        missing = ["no SDC written after synthesis is in the results of both runs"]
+    if missing:
+        return _inconclusive("the control run cannot be compared with the original run", *missing)
+    if differs := _metric_differences(original, rerun):
+        return _not_reproduced(*differs)
+    return None
+
+
 def judge_timing(original: Run, change: TimingChange, rerun: Run, status: int | None,
-                 timed_out: bool) -> Verdict:
+                 timed_out: bool, control: Control | None = None) -> Verdict:
+    if change.keeps_netlist:
+        return _judge_change(original, change, rerun, status, timed_out)
+    if control is None:
+        return _inconclusive("no control run shows that the original can be reproduced")
+    if failed := judge_control(original, control):
+        return failed
+    verdict = _judge_change(original, change, rerun, status, timed_out, control.run)
+    return replace(verdict, notes=(*verdict.notes, _REPRODUCED))
+
+
+def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int | None,
+                  timed_out: bool, control: Run | None = None) -> Verdict:
     if timed_out:
         return _inconclusive("the re-run timed out")
     if not any(s.log for s in rerun.stages):
@@ -287,6 +378,15 @@ def judge_timing(original: Run, change: TimingChange, rerun: Run, status: int | 
     if was and now and was != now:
         return _inconclusive("the two runs used different OpenROAD versions",
                              f"{', '.join(was)} originally and {', '.join(now)} in the re-run")
+    if control is not None:
+        # the same command and paths as the control run, so only the design can change this hash
+        was, now = (_observed_values(run, "rtlil_sha1") for run in (control, rerun))
+        if not was or not now:
+            return _inconclusive("the RTLIL sha1 of 1_1_yosys_canonicalize was not logged in both the control run "
+                                 "and the re-run")
+        if was != now:
+            return _inconclusive("the RTLIL sha1 of 1_1_yosys_canonicalize differs between the control run and "
+                                 "the re-run", "synthesis did not read the same design in both runs")
     # a re-run that stopped with an error may not have got as far as writing a later SDC
     needed = _missing_synth_files if errors else missing_synth
     missing = [f"{name} is missing from the results of {where}"
@@ -297,14 +397,19 @@ def judge_timing(original: Run, change: TimingChange, rerun: Run, status: int | 
     if missing:
         return _inconclusive("the constraints and netlist of the two runs cannot be compared", *missing)
     compared, differs = _design_differences(original, change, rerun)
-    if synth := _differing(original, rerun, SYNTH_FILES):
+    if not change.keeps_netlist:
+        constraints = ("1_synth.sdc", *filter(None, [_final_sdc(original, rerun)]))
+        if changed := _differing(original, rerun, constraints):
+            return _inconclusive(f"the change also changed the constraints: {' and '.join(changed)}",
+                                 "this change can rename cells, so an SDC that names cells differs too")
+    elif synth := _differing(original, rerun, SYNTH_FILES):
         return Verdict("inconclusive", f"INCONCLUSIVE: not the same design or constraints as the original run: "
                                        f"{' and '.join(synth)} differ{'s' if len(synth) == 1 else ''}",
                        tuple(differs), synth_differs=True)
-    if differs:
+    if change.keeps_netlist and differs:
         return _inconclusive("not the same design or constraints as the original run, "
                              "probably a missing VAR=value", *differs)
-    if not compared:
+    if change.keeps_netlist and not compared:
         return _inconclusive("nothing shows that this is the same design as the original run")
 
     if errors:

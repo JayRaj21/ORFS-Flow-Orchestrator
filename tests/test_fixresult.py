@@ -9,7 +9,7 @@ from flow_orchestrator import fixresult
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
-from test_fix_cli import B, C, HIGH, _argv, _prepared, _timing_argv, _two_tries
+from test_fix_cli import A, B, C, HIGH, _abc_tries, _argv, _prepared, _timing_argv, _two_tries
 from test_report import Page, _report
 
 SHOWN = ("VERDICT: ", "BEST: ")
@@ -65,6 +65,92 @@ def test_two_try_timing_fix(tmp_path, fake_docker, monkeypatch, capsys):
     page = _page(tmp_path, flow, work, d="aes")
     assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 3
     assert json.loads((work / "fix_result.json").read_text())["finished"] is True
+
+
+def test_area_script_fix(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work = _abc_tries(tmp_path, monkeypatch), tmp_path / "work"
+    _, out = _fix(capsys, _argv(work, "--execute", flow=flow))
+    page = _page(tmp_path, flow, work)
+    assert _results(page.chunks) == _results(out.splitlines())
+    assert f"{A} -> 1" in page.chunks and f"keep {A}=1. Nothing further to try." in page.text
+
+
+def _area_fix(tmp_path, monkeypatch, capsys, *extra, control_netlist=None):
+    flow, work = _abc_tries(tmp_path, monkeypatch), tmp_path / "work"
+    if control_netlist:
+        (tmp_path / "sources" / "control" / "results" / "nangate45" / "gcd" / "base" / "1_2_yosys.v").write_text(
+            control_netlist)
+    _, out = _fix(capsys, _argv(work, "--execute", *extra, flow=flow))
+    return flow, work, out
+
+
+def _edit_result(work, edit):
+    path = work / "fix_result.json"
+    data = json.loads(path.read_text())
+    data["runs"] = edit(data["runs"])
+    path.write_text(json.dumps(data))
+
+
+def test_area_script_without_a_saved_control(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work, _ = _area_fix(tmp_path, monkeypatch, capsys)
+    _edit_result(work, lambda runs: [r for r in runs if r["dir"] != "control"])
+    page = _page(tmp_path, flow, work)
+    assert "VERDICT: INCONCLUSIVE: no control run shows that the original can be reproduced" in page.chunks
+    assert "Nothing further to try" not in page.text
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_control_changed_or_gone(tmp_path, fake_docker, monkeypatch, capsys, remove):
+    flow, work, _ = _area_fix(tmp_path, monkeypatch, capsys)
+    if remove:
+        shutil.rmtree(work / "control")
+    else:
+        (run_dirs(work / "control", "nangate45", "gcd", "base")[0] / "6_report.json").write_text("{}")
+    page = _page(tmp_path, flow, work)
+    assert f"{A} -> 1: not shown: the control run files changed or are gone" in page.chunks
+    assert [x.split(":")[0] for x in _results(page.chunks)] == ["VERDICT"]
+    assert "Nothing further to try" not in page.text
+
+
+@pytest.mark.parametrize("how,advice", [("mismatch", "the flow does not repeat exactly"),
+                                        ("timeout", "Run fix again with a longer --timeout.")])
+def test_failed_control(tmp_path, fake_docker, monkeypatch, capsys, how, advice):
+    extra = []
+    if how == "timeout":
+        monkeypatch.setenv("FAKE_HANG", "control")
+        extra = ["--timeout", "1"]
+    flow, work, out = _area_fix(tmp_path, monkeypatch, capsys, *extra,
+                                control_netlist="other\n" if how == "mismatch" else None)
+    page = _page(tmp_path, flow, work)
+    assert _results(page.chunks) == _results(out.splitlines())
+    assert "no BEST: the control run did not reproduce the original" in page.chunks
+    line = next(x for x in page.chunks if x.startswith(f"{A} -> 1 was not run: INCONCLUSIVE: the control run"))
+    assert advice in line and "--work-dir NEW_DIR" in page.text
+
+
+def test_interrupted_after_a_good_control(tmp_path, fake_docker, monkeypatch, capsys):
+    real = docker.run_container
+
+    def interrupt_second(work_dir, *args):
+        if work_dir.name.startswith("try2"):
+            raise KeyboardInterrupt
+        return real(work_dir, *args)
+
+    monkeypatch.setattr(docker, "run_container", interrupt_second)
+    flow, work, _ = _area_fix(tmp_path, monkeypatch, capsys)
+    page = _page(tmp_path, flow, work)
+    assert f"{A} -> 1" not in page.chunks and f"Try {A} -> 1." in page.text
+    assert "The fix run did not finish: 1 of 2 planned tries recorded, so there is no BEST." in page.chunks
+
+
+@pytest.mark.parametrize("variable,value", [(C, "0"), (A, "2")], ids=["strict", "not proposed"])
+def test_control_for_another_change(tmp_path, fake_docker, monkeypatch, capsys, variable, value):
+    flow, work, _ = _area_fix(tmp_path, monkeypatch, capsys)
+    _edit_result(work, lambda runs: [{**r, "variable": variable, "value": value} if r["dir"] == "control" else r
+                                     for r in runs])
+    page = _page(tmp_path, flow, work)
+    assert f"{variable} -> {value}: not shown: this change is no longer proposed for the original run" in page.chunks
+    assert not [x for x in page.chunks if x.startswith(("BEST", f"VERDICT: FIXED"))]
 
 
 def test_timeout(tmp_path, fake_docker, monkeypatch, capsys):

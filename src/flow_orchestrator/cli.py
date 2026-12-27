@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import catalog, designfiles, fixes, fixresult, report, timing, trend, verify
+from . import catalog, designfiles, fixes, fixresult, inputs, report, timing, trend, verify
 from .diagnosis import Diagnosis, cut_lines, first_failure, ok_lines
 from .ingest import ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Run, Severity
@@ -117,16 +117,20 @@ def _save(top: Path, run: Run, original_fp: str, runs: list[dict], planned: int,
 
 
 def _record(top: Path, run: Run, original_fp: str | None, runs: list[dict], change: fixes.Change | fixes.TimingChange,
-            directory: str, outcome: docker.Outcome, rerun: Run, planned: int, finished: bool) -> None:
+            directory: str, outcome: docker.Outcome, rerun: Run, planned: int, finished: bool,
+            inputs_changed: bool = False) -> bool:
+    """Whether the run was added to the record."""
     if original_fp is None:
-        return
+        return False
     try:
         runs.append({"variable": change.variable, "value": change.new, "dir": directory, "status": outcome.status,
-                     "timed_out": outcome.timed_out, "rerun": fixresult.fingerprint(rerun)})
+                     "timed_out": outcome.timed_out, "rerun": fixresult.fingerprint(rerun),
+                     **({"inputs_changed": True} if inputs_changed else {})})
     except OSError as e:
         print(f"warning: could not write {fixresult.RESULT_NAME}: {e}", file=sys.stderr)
-        return
+        return False
     _save(top, run, original_fp, runs, planned, finished)
+    return True
 
 
 def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], make_vars: dict[str, str],
@@ -154,6 +158,10 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         for _, message in blocked:
             print(f"error: {message}", file=sys.stderr)
         return 2
+    controlled = next((n for n, (change, *_) in enumerate(tries, 1) if not change.keeps_netlist), None)
+    if controlled:
+        control_dir = top / "control"
+        control_container, control_cmd = _command(a, control_dir, make_vars, user)
 
     print(f"{a.platform}/{a.design}/{a.tag}: FIRST FAILURE {dx.first_failure}: {dx.reason}")
     path = timing.worst_path(run, FINAL_STAGE)
@@ -164,6 +172,10 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
     for change, message in blocked:
         print(f"NOTE: skipping {change.variable} -> {change.new}: {message}")
     for n, (change, work_dir, _, cmd) in enumerate(tries, 1):
+        if n == controlled:
+            print(f"CONTROL for TRY {n}: the same command without the change; TRY {n} runs only if this reproduces "
+                  f"the original run")
+            _print_command(control_dir, control_cmd)
         print(f"TRY {n} of {len(tries)}: {change.variable} -> {change.new}")
         for o in change.observed:
             print(f"  observed {o.source.name}:{o.line}: {o.text}")
@@ -172,8 +184,9 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
     print(fixes.SETTINGS_NOTE)
     if user:
         _print_design(user, reports)
-    print(f"Up to {len(tries)} run{'s' if len(tries) > 1 else ''}, one after another, "
-          f"at most {a.timeout} seconds each")
+    runs = len(tries) + bool(controlled)
+    of_them = " (1 of them a control run)" if controlled else ""
+    print(f"Up to {runs} run{'s' if runs > 1 else ''}{of_them}, one after another, at most {a.timeout} seconds each")
     missing = verify.missing_synth(run)
     if missing:
         results = a.flow_dir / "results" / a.platform / a.design / a.tag
@@ -186,32 +199,58 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         return 4
 
     tried, records = [], []
+    control, control_failed, all_recorded = None, False, True
+    inputs_failed = False
     try:
         if _image(a) is None:
             return 2
         original_fp = _original_fingerprint(run)
+        snapshot = inputs.Snapshot(user.mounts) if user and controlled else None
         for n, (change, work_dir, container, cmd) in enumerate(tries, 1):
+            if n == controlled:
+                ran = _run_and_ingest(a, control_dir, control_cmd, control_container)
+                if ran is None:
+                    if not tried:
+                        return 2
+                    break
+                outcome, rerun = ran
+                control = verify.Control(rerun, outcome.status, outcome.timed_out)
+                all_recorded &= _record(top, run, original_fp, records, change, control_dir.name, outcome, rerun,
+                                        len(tries), False)
+                if failed := verify.judge_control(run, control):
+                    _print_verdict(failed)
+                    tried.append((change, failed, rerun))
+                    control_failed = True
+                    break
             ran = _run_and_ingest(a, work_dir, cmd, container)
             if ran is None:
                 if not tried:
                     return 2
                 break
             outcome, rerun = ran
-            verdict = verify.judge_timing(run, change, rerun, outcome.status, outcome.timed_out)
+            verdict = verify.judge_timing(run, change, rerun, outcome.status, outcome.timed_out, control)
+            why = snapshot.why_not_unchanged() if snapshot and not change.keeps_netlist else None
+            if why:
+                verdict, inputs_failed = verify.untrusted_inputs(why), True
             _print_verdict(verdict)
             tried.append((change, verdict, rerun))
-            _record(top, run, original_fp, records, change, work_dir.name, outcome, rerun, len(tries), False)
+            all_recorded &= _record(top, run, original_fp, records, change, work_dir.name, outcome, rerun,
+                                    len(tries), False, bool(why))
             if verdict.kind == "fixed":
                 break
             if verdict.synth_differs and n < len(tries):
-                print("NOTE: the next change acts after synthesis too, so it is not run")
+                why = "acts after synthesis too" if tries[n][0].keeps_netlist else "could not be compared either"
+                print(f"NOTE: the next change {why}, so it is not run")
                 break
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 130
-    print(verify.best_line(tried))
+    if control_failed:
+        print(verify.NO_BEST)
+    else:
+        print(verify.NO_BEST_INPUTS if inputs_failed else verify.best_line(tried))
     if records:
-        _save(top, run, original_fp, records, len(tries), len(records) == len(tried))
+        _save(top, run, original_fp, records, len(tries), all_recorded)
     kinds = [verdict.kind for _, verdict, _ in tried]
     if "fixed" in kinds:
         return 0

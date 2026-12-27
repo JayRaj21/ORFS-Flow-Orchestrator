@@ -14,6 +14,7 @@ SETTINGS_NOTE = ("Settings the original run used are not known from its logs; "
 _TARGET_UTILIZATION = 50
 # a judgment: below this a legalization failure is not put down to a full core
 _FULL_CORE = 90
+_MAX_TRIES = 2
 _REPEATED_METRICS = ("timing__setup__ws", "timing__setup__tns", "design__instance__area", "design__io")
 
 
@@ -88,6 +89,7 @@ class TimingChange:
     effect: tuple[str, str, object]  # (Stage.id, observation kind, value or None) the re-run must show
     same_obs: tuple[str, ...]  # observation kinds that must match the original
     same_metrics: tuple[tuple[str, str], ...]  # (Stage.id, metric suffix) that must match
+    keeps_netlist: bool = True  # False: judged only after a control run reproduced the original
 
 
 def _observed(run: Run, stage: str, kind: str) -> list[Observation]:
@@ -118,9 +120,22 @@ def keep_abc_buffers(run: Run) -> TimingChange | None:
                         ("clock_period", "IFP-0107", "IFP-0102"), ((stage, "design__io"),))
 
 
+def area_script(run: Run) -> TimingChange | None:
+    stage = "1_2_yosys"
+    scripts = _observed(run, stage, "abc_script")
+    passes = _observed(run, stage, "abc_pass_number")
+    if not scripts or any(o.values[0] != "speed" for o in scripts) or not passes:
+        return None
+    why = (f"{stage} mapped the logic with ABC's speed script; ABC_AREA=1 uses the area script, which writes a "
+           f"different netlist. It gave better setup slack on some designs and worse on others.")
+    return TimingChange("ABC_AREA", "1", why, (*scripts, *passes), (stage, "abc_script", "area"), (), (),
+                        keeps_netlist=False)
+
+
 TIMING_FIXES: dict[str, Callable[[Run], TimingChange | None]] = {  # in the order they are tried
     "SKIP_INCREMENTAL_REPAIR": incremental_repair,
     "REMOVE_ABC_BUFFERS": keep_abc_buffers,
+    "ABC_AREA": area_script,
 }
 
 
@@ -129,4 +144,4 @@ def propose_timing(run: Run, dx: Diagnosis) -> list[TimingChange]:
     if (dx.onset is None or dx.cut or run.metric(FINAL_STAGE, "timing__setup__ws") is None
             or any(f.severity == Severity.ERROR for f in run.findings)):
         return []
-    return [c for fix in TIMING_FIXES.values() if (c := fix(run)) is not None]
+    return [c for fix in TIMING_FIXES.values() if (c := fix(run)) is not None][:_MAX_TRIES]

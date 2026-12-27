@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 from flow_orchestrator.diagnosis import first_failure
-from flow_orchestrator.fixes import TIMING_FIXES, incremental_repair, keep_abc_buffers, propose, propose_timing
+from flow_orchestrator.fixes import (TIMING_FIXES, area_script, incremental_repair, keep_abc_buffers, propose,
+                                     propose_timing)
 from flow_orchestrator.ingest import ingest, run_dirs
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -119,7 +120,7 @@ def _timing(root):
 
 
 def test_timing_fixes_set_only_these_variables():
-    assert list(TIMING_FIXES) == ["SKIP_INCREMENTAL_REPAIR", "REMOVE_ABC_BUFFERS"]
+    assert list(TIMING_FIXES) == ["SKIP_INCREMENTAL_REPAIR", "REMOVE_ABC_BUFFERS", "ABC_AREA"]
 
 
 def test_incremental_repair_is_proposed():
@@ -127,8 +128,7 @@ def test_incremental_repair_is_proposed():
     assert [(c.variable, c.new) for c in changes] == [("SKIP_INCREMENTAL_REPAIR", "0")]
 
 
-@pytest.mark.parametrize("name", ["nangate45_gcd_base", "asap7_gcd_base", "nangate45_ibex_tight_clock",
-                                  "nangate45_gcd_hold", "nangate45_gcd_util_75"])
+@pytest.mark.parametrize("name", ["nangate45_gcd_base", "nangate45_gcd_hold", "nangate45_gcd_util_75"])
 def test_no_timing_fix(name):
     assert _timing(FIXTURES / name) == []
 
@@ -172,3 +172,42 @@ def test_logged_error_stops_timing_fixes_whatever_the_diagnosis(tmp_path):
     with open(_aes_log(tmp_path, "5_2_route"), "a") as f:
         f.write("[ERROR XYZ-0001] broken\n")
     assert propose_timing(_load(tmp_path / "run"), first_failure(clean)) == []
+
+
+@pytest.mark.parametrize("name", ["asap7_gcd_base", "nangate45_ibex_tight_clock"])
+def test_area_script_is_proposed(name):
+    [change] = _timing(FIXTURES / name)
+    assert (change.variable, change.new, change.keeps_netlist) == ("ABC_AREA", "1", False)
+    assert change.effect == ("1_2_yosys", "abc_script", "area")
+    assert [(o.source.name, o.kind) for o in change.observed] == [
+        ("1_2_yosys.log", "abc_script"), ("1_2_yosys.log", "abc_pass_number")]
+    assert change.same_obs == () and change.same_metrics == ()
+
+
+def _ibex_copy(tmp_path, stage, old, new):
+    shutil.copytree(FIXTURES / "nangate45_ibex_tight_clock", tmp_path / "run")
+    log = next(tmp_path.glob(f"run/logs/*/*/*/{stage}.log"))
+    assert old in log.read_text()
+    log.write_text(log.read_text().replace(old, new))
+    return _load(tmp_path / "run")
+
+
+@pytest.mark.parametrize("stage,old,new", [
+    ("1_2_yosys", "Using ABC speed script.", "Using ABC area script."),
+    ("1_2_yosys", "Executing ABC pass", "Executing ABC_NEW pass"),
+], ids=["area script", "no ABC pass"])
+def test_area_script_does_not_apply(tmp_path, stage, old, new):
+    assert area_script(_ibex_copy(tmp_path, stage, old, new)) is None
+
+
+def test_only_the_first_two_candidates_are_tried(tmp_path):
+    log = _aes_log(tmp_path, "1_2_yosys")
+    with open(log, "a") as f:
+        f.write("14. Executing ABC pass (technology mapping using ABC).\n")
+    floorplan = log.with_name("2_1_floorplan.log")
+    kept = [x for x in floorplan.read_text().splitlines() if not x.startswith("repair_timing")]
+    floorplan.write_text("\n".join([*kept, "[INFO RSZ-0026] Removed 5 buffers.", ""]))
+    run = _load(tmp_path / "run")
+    assert all(fix(run) is not None for fix in TIMING_FIXES.values())
+    assert [c.variable for c in propose_timing(run, first_failure(run))] == [
+        "SKIP_INCREMENTAL_REPAIR", "REMOVE_ABC_BUFFERS"]

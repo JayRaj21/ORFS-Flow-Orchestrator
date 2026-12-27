@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -525,3 +526,213 @@ def test_timing_best_names_drawbacks(tmp_path, fake_docker, monkeypatch, capsys,
     assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 1
     last = capsys.readouterr().out.splitlines()[-1]
     assert last.startswith(f"BEST: no change without a drawback; {B} -> 0: {headline}: routed DRC 0 -> 3")
+
+
+A = "ABC_AREA"
+
+
+def _gcd(root, speed=False, abc_removed=False, netlist="module gcd; endmodule\n", ws=None):
+    results = root / "results" / P / D / "base"
+    results.mkdir(parents=True)
+    (results / "1_synth.sdc").write_text("create_clock\n")
+    (results / "1_2_yosys.v").write_text(netlist)
+    (results / "6_final.sdc").write_text("create_clock\n")
+    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", root / "logs")
+    logs = run_dirs(root, P, D, "base")[0]
+    if speed:
+        log = logs / "1_2_yosys.log"
+        log.write_text(log.read_text().replace("Using ABC area script.", "Using ABC speed script."))
+    if abc_removed:
+        floorplan = logs / "2_1_floorplan.log"
+        kept = [x for x in floorplan.read_text().splitlines() if not x.startswith("repair_timing")]
+        floorplan.write_text("\n".join([*kept, "[INFO RSZ-0026] Removed 5 buffers.", ""]))
+    if ws is not None:
+        path = logs / "6_report.json"
+        data = json.loads(path.read_text())
+        data.update({k: ws for k in data if k.endswith("timing__setup__ws")})
+        data.update({k: 0 for k in data if k.endswith("timing__setup__tns")})
+        path.write_text(json.dumps(data))
+    return root
+
+
+def _abc_tries(tmp_path, monkeypatch):
+    original = _gcd(tmp_path / "original", speed=True, abc_removed=True)
+    sources = tmp_path / "sources"
+    _gcd(sources / "control", speed=True, abc_removed=True)
+    _gcd(sources / f"try1_{C}", speed=True, ws=-0.020)
+    _gcd(sources / f"try2_{A}", netlist="module gcd; wire a; endmodule\n", ws=0.01)
+    monkeypatch.setenv("FAKE_SRC", str(sources))
+    return original
+
+
+def test_area_script_dry_run(tmp_path, capsys):
+    argv = ["fix", "--flow-dir", str(FIXTURES / "nangate45_ibex_tight_clock"), "--platform", P, "--design", "ibex",
+            "--work-dir", str(tmp_path / "work")]
+    assert main(argv) == 0
+    out = capsys.readouterr().out
+    assert f"TRY 1 of 1: {A} -> 1\n  observed 1_2_yosys.log:" in out and f"{A}=1" in out
+
+
+def _work_dirs(out):
+    return [Path(x.removeprefix("WORK DIR: ")).name for x in out.splitlines() if x.startswith("WORK DIR: ")]
+
+
+def test_area_script_runs_after_a_control(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _abc_tries(tmp_path, monkeypatch)
+    assert main(_argv(tmp_path / "work", "--execute", flow=original)) == 0
+    out = capsys.readouterr().out
+    assert out.index(f"TRY 1 of 2: {C} -> 0") < out.index("CONTROL for TRY 2: ") < out.index(f"TRY 2 of 2: {A} -> 1")
+    assert "Up to 3 runs (1 of them a control run), one after another, at most 1800 seconds each" in out
+    assert _work_dirs(out) == [f"try1_{C}", "control", f"try2_{A}"] and len(_runs(fake_docker)) == 3
+    assert "  a control run without the change reproduced the original" in out
+    assert out.splitlines()[-1].startswith(f"BEST: {A} -> 1: FIXED")
+
+
+def test_no_control_after_fixed(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _abc_tries(tmp_path, monkeypatch)
+    shutil.rmtree(tmp_path / "sources" / f"try1_{C}")
+    _gcd(tmp_path / "sources" / f"try1_{C}", speed=True, ws=0.01)
+    assert main(_argv(tmp_path / "work", "--execute", flow=original)) == 0
+    assert _work_dirs(capsys.readouterr().out) == [f"try1_{C}"]
+
+
+def test_no_control_for_strict_changes(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, -0.015, -0.005)
+    main(_timing_argv(tmp_path / "work", original, "--execute"))
+    out = capsys.readouterr().out
+    assert "CONTROL" not in out and "control run" not in out and "Up to 2 runs, one after another" in out
+
+
+def _fail_control(tmp_path, monkeypatch, how):
+    if how == "mismatch":
+        (tmp_path / "sources" / "control" / "results" / P / D / "base" / "1_2_yosys.v").write_text("other\n")
+        return []
+    if how == "timeout":
+        monkeypatch.setenv("FAKE_HANG", "control")
+        return ["--timeout", "1"]
+    real = docker.run_container
+    error = KeyboardInterrupt if how == "interrupt" else OSError("no space")
+
+    def fail_control(work_dir, *args):
+        if work_dir.name == "control":
+            raise error
+        return real(work_dir, *args)
+
+    monkeypatch.setattr(docker, "run_container", fail_control)
+    return []
+
+
+NO_BEST = "no BEST: the control run did not reproduce the original"
+
+
+@pytest.mark.parametrize("how,headline", [("mismatch", "did not reproduce the original run"),
+                                          ("timeout", "the control run timed out")])
+def test_failed_control_stops_the_change(tmp_path, fake_docker, monkeypatch, capsys, how, headline):
+    original = _abc_tries(tmp_path, monkeypatch)
+    extra = _fail_control(tmp_path, monkeypatch, how)
+    assert main(_argv(tmp_path / "work", "--execute", *extra, flow=original)) == 1
+    out = capsys.readouterr().out
+    assert _work_dirs(out) == [f"try1_{C}", "control"] and headline in out
+    assert out.splitlines()[-1] == NO_BEST and not [x for x in out.splitlines() if x.startswith("BEST")]
+
+
+def test_failed_control_alone_is_inconclusive(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _gcd(tmp_path / "original", speed=True)
+    _gcd(tmp_path / "source", speed=True, netlist="module other; endmodule\n")
+    monkeypatch.setenv("FAKE_SRC", str(tmp_path / "source"))
+    assert main(_argv(tmp_path / "work", "--execute", flow=original)) == 3
+    out = capsys.readouterr().out
+    assert _work_dirs(out) == ["control"] and out.splitlines()[-1] == NO_BEST
+
+
+def test_control_interrupted(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _abc_tries(tmp_path, monkeypatch)
+    _fail_control(tmp_path, monkeypatch, "interrupt")
+    assert main(_argv(tmp_path / "work", "--execute", flow=original)) == 130
+    assert "BEST" not in capsys.readouterr().out
+
+
+def test_control_cannot_start(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _abc_tries(tmp_path, monkeypatch)
+    _fail_control(tmp_path, monkeypatch, "start")
+    assert main(_argv(tmp_path / "work", "--execute", flow=original)) == 1
+    captured = capsys.readouterr()
+    assert "no space" in captured.err and captured.out.splitlines()[-1].startswith("BEST: ")
+    assert not (tmp_path / "work" / f"try2_{A}").exists()
+
+
+def test_mismatch_in_first_try_stops_area_script(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _abc_tries(tmp_path, monkeypatch)
+    (tmp_path / "sources" / f"try1_{C}" / "results" / P / D / "base" / "1_synth.sdc").write_text("other\n")
+    assert main(_argv(tmp_path / "work", "--execute", flow=original)) == 3
+    out = capsys.readouterr().out
+    assert len(_runs(fake_docker)) == 1
+    assert "NOTE: the next change could not be compared either, so it is not run" in out
+
+
+def test_override_skips_only_area_script(tmp_path, capsys):
+    original = _gcd(tmp_path / "original", speed=True, abc_removed=True)
+    config = _user_design(tmp_path) / "config.mk"
+    with open(config, "a") as f:
+        f.write(f"override {A} = 0\n")
+    assert main(_argv(tmp_path / "work", "--design-config", str(config), flow=original)) == 0
+    out = capsys.readouterr().out
+    assert f"NOTE: skipping {A} -> 1: " in out and f"TRY 1 of 1: {C} -> 0" in out
+
+
+def test_user_area_setting_is_kept_in_the_other_try(tmp_path, capsys):
+    original = _gcd(tmp_path / "original", speed=True, abc_removed=True)
+    assert main(_argv(tmp_path / "work", f"{A}=0", flow=original)) == 0
+    commands = [x for x in capsys.readouterr().out.splitlines() if x.startswith("COMMAND: ")]
+    assert f"{A}=0" in commands[0] and f"{A}=0" in commands[1] and f"{A}=1" not in commands[1]
+    assert f"{A}=1" in commands[2] and f"{A}=0" not in commands[2]
+
+
+def _edit_during(monkeypatch, run_name, edit):
+    real = docker.run_container
+
+    def edit_after(work_dir, *args):
+        outcome = real(work_dir, *args)
+        if work_dir.name == run_name:
+            edit()
+        return outcome
+
+    monkeypatch.setattr(docker, "run_container", edit_after)
+
+
+def _unreadable(design):
+    os.mkfifo(design / "pipe")
+
+
+@pytest.mark.parametrize("edit,named", [
+    (lambda d: (d / "gcd.v").write_text("module other; endmodule\n"), "changed while fix was running: {}/gcd.v"),
+    (lambda d: (d / "new.vh").write_text(""), "changed while fix was running: {}/new.vh"),
+    (lambda d: (d / "constraint.sdc").unlink(), "changed while fix was running: {}/constraint.sdc"),
+    (lambda d: (d / "link").symlink_to("/etc"), "changed while fix was running: {}/link"),
+    (_unreadable, "could not be read to check that they stayed unchanged: {}/pipe"),
+], ids=["edited", "added", "removed", "symlink", "unreadable"])
+def test_design_files_changed_during_fix(tmp_path, fake_docker, monkeypatch, capsys, edit, named):
+    original, design = _abc_tries(tmp_path, monkeypatch), _user_design(tmp_path)
+    _edit_during(monkeypatch, "control", lambda: edit(design))
+    work = tmp_path / "work"
+    assert main(_argv(work, "--execute", "--design-config", str(design / "config.mk"), flow=original)) == 1
+    out = capsys.readouterr().out
+    assert f"VERDICT: INCONCLUSIVE: design files {named.format(design)}" in out
+    assert "FIXED:" not in out and out.splitlines()[-1] == "no BEST: the design files were not shown to stay unchanged"
+    runs = json.loads((work / "fix_result.json").read_text())["runs"]
+    assert [r.get("inputs_changed") for r in runs] == [None, None, True]
+    page = tmp_path / "page.html"
+    assert main(["report", "--flow-dir", str(original), "--platform", P, "--design", D, "--fix-dir", str(work),
+                 "-o", str(page)]) == 0
+    text = page.read_text()
+    assert "INCONCLUSIVE: design files changed while fix was running, or could not be checked" in text
+    assert "no BEST: the design files were not shown to stay unchanged" in text
+    assert "VERDICT: FIXED" not in text and "Nothing further to try" not in text
+
+
+def test_unchanged_design_files_keep_the_verdict(tmp_path, fake_docker, monkeypatch, capsys):
+    original, design = _abc_tries(tmp_path, monkeypatch), _user_design(tmp_path)
+    assert main(_argv(tmp_path / "work", "--execute", "--design-config", str(design / "config.mk"),
+                      flow=original)) == 0
+    assert capsys.readouterr().out.splitlines()[-1].startswith(f"BEST: {A} -> 1: FIXED")
+    assert "inputs_changed" not in (tmp_path / "work" / "fix_result.json").read_text()

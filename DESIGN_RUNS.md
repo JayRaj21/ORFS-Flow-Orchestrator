@@ -827,7 +827,8 @@ Setup WS, TNS and hold WS are at `6_report`; DRC and antenna violations were 0 i
 | sky130hd ibex, base | -0.0528 | -0.0528 | 0.413 | 154576 | 731 |
 | ibex, `REMOVE_ABC_BUFFERS=0` | +0.0988 | 0 | 0.409 | 154503 | 1204 |
 
-`ABC_AREA` was rejected: it made gcd much worse. In the reverse gcd run, leaving repair on was better by only 2.7% of
+`ABC_AREA` was rejected: it made gcd much worse. The change rejected there was 1 to 0; 0 to 1 is in the 2026-12-26
+entry. In the reverse gcd run, leaving repair on was better by only 2.7% of
 the miss and took 4.9% more area.
 
 **Decisions.** At most two changes are tried, `SKIP_INCREMENTAL_REPAIR=0` then `REMOVE_ABC_BUFFERS=0`, one run at a
@@ -930,3 +931,68 @@ setup +4.063, hold +0.454, 0 routed DRC violations and antenna nets.
 2. The threshold is a judgment.
 3. Designs can be legalized above 90%, so a high utilization does not show that it is the cause.
 4. Below 90% only the hint is given.
+
+## 2026-12-26 — `ABC_AREA=1` for setup timing
+
+**Evidence.** PicoRV32 at a 3 ns clock on sky130hd, one setting changed per run. DRC and antenna violations were 0 in
+every completed run here and below.
+
+| Run | Setup WS | Setup TNS | Hold WS | Area |
+| --- | --- | --- | --- | --- |
+| base | -0.659 | -21.0 | 0.346 | 112319 |
+| `ABC_AREA=1` | -0.117 | -1.1 | 0.345 | 114310 |
+| `ENABLE_DPO=0` | -0.593 | -18.0 | 0.349 | 112208 |
+| `CTS_BUF_DISTANCE=100` | -0.602 | -21.9 | 0.347 | 111890 |
+| `SETUP_SLACK_MARGIN=0.2` | -0.603 | -34.2 | 0.239 | 114392 |
+| `REMOVE_ABC_BUFFERS=1` | -0.603 | -22.0 | 0.170 | 111760 |
+| `PLACE_DENSITY` 0.8 | -0.639 | -30.2 | 0.438 | 112925 |
+| `SYNTH_HIERARCHICAL` | -0.659 | -21.0 | 0.346 | 112319 |
+| `SETUP_MOVE_SEQUENCE` | -0.659 | -21.0 | 0.346 | 112319 |
+| utilization 30 | -0.675 | -23.7 | 0.274 | 113974 |
+| `SWAP_ARITH_OPERATORS` | -0.788 | -96.9 | 0.139 | 114368 |
+| `ADDER_MAP_FILE=` | -1.209 | -196.7 | 0.238 | 110138 |
+
+`ABC_AREA=1` improved two designs: PicoRV32 (-0.659 to -0.117) and riscv32i (-1.810 to -0.557). It had no effect on
+sky130hd aes (-0.169), gcd (-1.796) or ibex (-0.053), which are mapped with `ABC_NEW`. On nangate45, gcd was better by
+0.129 with 1 than with 0, and ibex was worse (-0.0066 with 1, +0.0047 with 0).
+
+The other settings tried outside PicoRV32 did not help enough: `ENABLE_DPO=0` and `CTS_BUF_DISTANCE=100` gave
+riscv32i -1.780 and -1.788 (base -1.810) and gcd -1.753 and -1.796 (base -1.796), and `CTS_BUF_DISTANCE=100` gave aes
+-0.213 (base -0.169). Runs were made four at a time, so their durations are not compared. The first ibex runs and aes
+with `ENABLE_DPO=0` timed out; the ibex `ABC_AREA=1` result is from a later run.
+
+**Decisions.** `ABC_AREA=1` is proposed only when `1_2_yosys` logged ABC's speed script and an ABC pass, and is tried
+after `SKIP_INCREMENTAL_REPAIR=0` and `REMOVE_ABC_BUFFERS=0`; at most the first two candidates that apply are tried.
+It writes another netlist, so it is judged only after a control run, the same command without the change, reproduced
+the original: OpenROAD version where logged, `1_synth.sdc`, `1_2_yosys.v`, the latest late SDC, setup WS and TNS, hold
+WS, instance area and I/O count at every stage, and the final routing DRC and antenna counts. The change must then keep
+`1_synth.sdc` and the latest late SDC, which were identical in the riscv32i and PicoRV32 pairs. When the control fails,
+the change is not run and no `BEST:` is given, because earlier tries were judged by a partial check.
+
+**Files edited during a run.** Design files are mounted live. Editing `gcd.v` after the control run's synthesis made
+the `ABC_AREA=1` run build other RTL and report `FIXED`, because only the SDCs are compared for a change that writes
+another netlist. Two checks were added. The `ABC_AREA=1` run must log the control run's RTLIL SHA-1 at
+`1_1_yosys_canonicalize`; both use the same command and paths, so the path dependence below does not matter. With
+`--design-config`, the mounted files are hashed before the first run and after the `ABC_AREA=1` run, and a change or
+an unreadable file makes it `INCONCLUSIVE` with no `BEST:`. `fix_result.json` marks such a try with
+`inputs_changed`.
+
+**Why a control run.** A first version compared the SHA-1 of the canonical RTLIL that the `1_1_yosys_canonicalize` log
+records, with the ABC pass number and a few floorplan values, in place of the netlist. Validation found that it gave
+false `FIXED` and `IMPROVED` verdicts: a synthesis variable that was not passed (`SYNTH_MEMORY_MAX_BITS`) and a
+`LIB_FILES` copy with other delays both leave that hash unchanged. The hash also depends on the source paths. A control
+run tests the whole set-up instead of a list of inputs.
+
+On the saved runs, the control check accepts PicoRV32 `sweep/base` against `sweep/moves`, and rejects riscv32i `base`
+against `rerun2` from `3_3_place_gp` on (final setup WS -1.810 and -1.786, with identical SDCs).
+
+**Limits.**
+
+1. Two designs improved, and nangate45 ibex got worse.
+2. Designs mapped with `ABC_NEW` get no proposal.
+3. An SDC that names cells differs after synthesis, so such a run is not judged.
+4. A missing setting that has no effect on the original but matters with `ABC_AREA=1` passes the control run.
+5. A file edited between the original run and the control run is seen only through the SDCs, netlist and metrics.
+6. A flow that does not repeat exactly cannot be judged.
+7. A file edited and reverted during a run is not seen by the file hashes; an RTL edit is still seen through the RTLIL
+   SHA-1 if synthesis read it.
