@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from html import escape
 
-from . import catalog, causes, fixes, timing, trend, verify
+from . import catalog, causes, fixes, period, timing, trend, verify
 from .diagnosis import Diagnosis, cut_lines, first_failure, hold_lines, ok_lines, ok_status, routing_lines
 from .fixresult import Results, Tried
 from .model import Run
@@ -59,6 +59,7 @@ def _message_lines(run: Run, dx: Diagnosis) -> list[str]:
 
 def _detail_lines(run: Run, dx: Diagnosis) -> list[str]:
     out = timing.explain_lines(run, dx)
+    out += period.lines(run)
     for link in causes.find_links(run, dx):
         out += causes.link_lines(link)
     for r in causes.find_repairs(run, dx):
@@ -281,6 +282,7 @@ def _fix_results(results: Results) -> list[str]:
     if not results.finished:
         out.append(_line(f"The fix run did not finish: {len(results.tried)} of {results.planned} planned "
                          f"tries recorded, so there is no BEST."))
+    out += map(_line, results.period)
     if results.best:
         out.append(_line(results.best))
     return out

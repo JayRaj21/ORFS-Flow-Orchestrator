@@ -41,6 +41,8 @@ Where the runs go:
 - With two candidates, `--execute` runs them one after the other (not counting a control run).
 - Each uses `<work-dir>/try1_<VAR>` or `try2_<VAR>`.
 - If the second run cannot be started, the first one still counts.
+- Before `BEST:`, `CLOCK PERIOD REACHED` may be printed, as in [diagnose](diagnose.md#setup-timing-blocks). It describes the best run after the tries, or the original run if none clearly helped. It is absent if a try met setup timing, or if no `BEST:` can be given because of the control run or changed files. The clock period is still never changed.
+- When no fix applies, it describes the original run and is printed before `NO KNOWN FIX APPLIES`.
 - The last line, `BEST:`, names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse.
 
 ## Your own design

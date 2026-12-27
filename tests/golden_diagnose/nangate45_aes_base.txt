@@ -8,4 +8,6 @@ WORST SETUP PATH AT 6_report (6_finish.rpt:86): register to register, misses by 
   required 0.98 = clock edge 0.82 + clock network 0.20 - library setup time 0.04
   largest cell delays: _21703_ (NOR2_X1) 0.10, fanout 7; _19325_ (XOR2_X1) 0.09, fanout 2; _18138_ (XOR2_X1) 0.08, fanout 2
   2 of the 13 cells have "buf" in their type name; together 0.06
+CLOCK PERIOD REACHED by this run: 0.841 for clk, 0.82 asked (setup only, from fmax at 6_report)
+  (inferred) This describes the finished layout. A new run at that period can still miss. Half-cycle, multicycle and cross-clock paths, and other I/O delays that grow with the period, may need longer
 exit=1

@@ -21,6 +21,13 @@ python scripts/make_fixture.py --platform nangate45 --design gcd --scenario base
 
 Only `nangate45` and `asap7` are accepted.
 
+## results/
+
+The script packages no results. `asap7_gcd_base`, `nangate45_aes_base`, `nangate45_gcd_base` and
+`nangate45_ibex_tight_clock` also have `results/<platform>/<design>/<tag>/6_final.sdc`, added by hand for the asked
+clock period. Each holds only the `create_clock` line of the real run. It is not counted in `MANIFEST.json`, and
+`--force` removes it.
+
 ## expected.json
 
 - `first_failure` (required): a stage id, or `null`.

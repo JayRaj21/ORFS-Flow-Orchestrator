@@ -6,6 +6,7 @@ flow-orch report [--flow-dir DIR] --platform P --design D -o report.html
 ```
 
 - The page shows the verdict, what to do, a stage table and the rest of [`diagnose`](diagnose.md) collapsed.
+- For a setup miss it may show [`CLOCK PERIOD REACHED`](diagnose.md#setup-timing-blocks) for the original run and, with `--fix-dir`, for the best run after the tries.
 - It has no script and loads nothing.
 - The output name must end in `.html`.
 - `--force` replaces an earlier report, never any other file.
