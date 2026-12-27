@@ -63,6 +63,21 @@ A timing failure lists log messages only for setup.
 
 Values in the path and from-the-start blocks are in the platform's time unit. If the report format is not recognised, lines are left out: a path may show only its start, end and miss, or nothing.
 
+## Hold timing blocks
+
+A hold failure may add two blocks, after any setup blocks.
+
+- `HOLD FAILS FROM THE START` is added when hold slack is negative at every stage that measured it, and at least two did.
+- `WORST HOLD PATH AT <last stage that measured hold>` shows the path's start and end and how arrival and required time add up. It is shown only if its slack agrees with the stage's metric.
+
+In the path block:
+
+- Clock skew is the clock to the endpoint minus the clock to the startpoint, for register-to-register paths. It excludes clock uncertainty and reconvergence pessimism, so it is not ORFS's `clock__skew__hold`.
+- The report rounds each term, so the required-time terms may not add up to the total. The line then says what they add up to.
+- A line marked inferred says whether the miss would remain without the clock uncertainty.
+
+Negative hold before CTS is common, because hold is only repaired at CTS.
+
 ## How it decides
 
 The order is: logged error, setup, hold, routing.

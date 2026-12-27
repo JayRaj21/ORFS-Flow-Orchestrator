@@ -132,6 +132,7 @@ def test_setup_and_hold_failure(tmp_path):
 def test_hold_only_failure(tmp_path):
     page = _page(FIXTURES / "nangate45_gcd_hold", tmp_path)
     assert "FAILURE FOUND" in page.chunks and "hold worst slack is negative" in page.text
+    assert "WORST HOLD PATH AT" in page.text
     assert "ALSO FAILS HOLD" not in page.text and "Try " not in page.text
 
 

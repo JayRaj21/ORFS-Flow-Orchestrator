@@ -996,3 +996,10 @@ against `rerun2` from `3_3_place_gp` on (final setup WS -1.810 and -1.786, with 
 6. A flow that does not repeat exactly cannot be judged.
 7. A file edited and reverted during a run is not seen by the file hashes; an RTL edit is still seen through the RTLIL
    SHA-1 if synthesis read it.
+
+## 2026-12-26 — Explaining hold failures
+
+`diagnose` and `report` now explain a hold failure from the `report_checks -path_delay min` sections: a from-the-start
+block and the worst hold path. The path is checked against `timing__hold__ws`, as for setup. Skew is computed from the
+two clock arrivals of the path, not taken from `clock__skew__hold`, which includes uncertainty. Setup output is
+unchanged. No advice is given. Tested on the fixtures and synthetic reports.
