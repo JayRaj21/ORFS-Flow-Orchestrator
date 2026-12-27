@@ -1,21 +1,37 @@
 # diagnose and stages
 
 ```
-flow-orch diagnose [--flow-dir DIR] --platform P --design D [--tag base]
+flow-orch diagnose [--flow-dir DIR] --platform P --design D [--tag base] [--verbose]
 flow-orch stages   [--flow-dir DIR] --platform P --design D [--tag base] [--threshold 5]
 ```
 
 ## What it prints
 
-- The first failing stage and up to five log lines that show it.
-- A hint for each known message id, printed once per id. See [messages.md](messages.md).
-- For counts from `5_2_route`, the report that lists the violations. It is `5_route_drc.rpt` or `drt_antennas.log`, in the reports directory.
+By default it prints the answer first.
+
+- The first failing stage and why. For setup and hold it is the stage where slack turned negative and stayed negative.
+- `got much worse at <stage>` if setup slack got materially worse at a later stage.
 - `ALSO FAILS HOLD` or `ALSO FAILS ROUTING` when a second check also fails.
+- For counts from `5_2_route`, the report that lists the violations. It is `5_route_drc.rpt` or `drt_antennas.log`, in the reports directory.
+- For logged errors, up to five of them, each with what the message means and what to try. See [messages.md](messages.md).
+- For timing, the worst path at the last stage that measured it, `CLOCK PERIOD REACHED` and `REPAIR GAVE UP`, in short.
+- `LIKELY SET EARLIER (inferred)` for DPL-0038, FLW-0024 and DRT-0155, with the file and line of each log line it rests on.
+- `WHAT TO DO`, when a setting change can be proposed or a timing failure has none. Without setup slack at `6_report` it
+  says that no change is proposed, and why. The `flow-orch fix` command is left out if `fix` would refuse the run's names.
+- For timing, a `KEY` of the terms and the unit of time.
+- `Full detail: --verbose`, when `--verbose` has more to show.
 
-For DPL-0038, FLW-0024 and DRT-0155 it may add a `LIKELY SET EARLIER` block.
+If the last measured slack is not from `6_report`, the headline says that stage is the last stage measured.
+The unit of time is named only if some stage's clock period less its setup slack matches its fmax in that unit.
+Otherwise it says `the platform's unit`.
 
-- It quotes earlier log lines as file:line, with whitespace collapsed.
-- An earlier stage is named only from numbers that earlier logs print. Every required line must be found.
+`--verbose` prints the evidence instead of the short forms.
+
+- Every listed log message, with its category, meaning, likely cause and what to try.
+- The timing blocks below, in full.
+- `LIKELY SET EARLIER` and `REPAIR GAVE UP AT` with the log lines quoted as file:line, whitespace collapsed.
+
+An earlier stage is named only from numbers that earlier logs print. Every required line must be found.
 
 ## Results and exit codes
 
@@ -39,11 +55,11 @@ A run that reached `6_report` is `NOT VERIFIED` when any of these is true.
 
 ## Setup timing blocks
 
-A timing failure lists log messages only for setup.
+These describe `--verbose`. A timing failure lists log messages only for setup.
 
 - Only messages catalogued as timing are listed. Hold and routing failures list none.
 - If the reported stage has none, it says `no known timing-related message was logged at <stage>`.
-- If the stage where slack turned negative is different and also has none, both are named (`at <stage> or <onset>`).
+- If the stage where slack got much worse is different and also has none, both are named (`at <stage> or <onset>`).
 
 `WORST SETUP PATH AT <final stage>` may be added.
 
@@ -52,8 +68,7 @@ A timing failure lists log messages only for setup.
 
 `FAILS FROM THE START` is added when slack is negative at every stage that measured it, and at least two did.
 
-- It shows worst slack (WS), total negative slack (TNS) and violating endpoints, early and final. It also shows final TNS divided by the final violating endpoint count.
-- TNS can leave out pins that the violation count includes. So that quotient is not an average miss.
+- It shows worst slack (WS), total negative slack (TNS) and violating endpoints, early and final.
 - A second path block is added for the first of those stages.
 
 `CLOCK PERIOD REACHED` may be added.
@@ -104,9 +119,9 @@ The order is: logged error, setup, hold, routing.
 ### Setup
 
 - Only the final stage's slack decides. Early negative slack that recovers is ignored.
-- A later stage is reported when three things are true. The violation at least doubled in that one stage, the minimum clock period went up by at least 1%, and slack stayed worse than before that stage through the final stage.
-- If several steps qualify, the largest drop in slack wins. The reason still names the stage where slack turned negative.
-- Otherwise the stage where slack turned negative and stayed negative is reported.
+- A later stage is named as where it got much worse when three things are true. The violation at least doubled in that one stage, the minimum clock period went up by at least 1%, and slack stayed worse than before that stage through the final stage.
+- If several steps qualify, the largest drop in slack wins.
+- The first failure shown is always the stage where slack turned negative and stayed negative.
 
 ### Hold
 
@@ -135,6 +150,8 @@ The order is: logged error, setup, hold, routing.
 - Setup and hold slack and TNS.
 - Setup clock skew.
 - Routing DRC violations and antenna-violating nets.
+
+The unit of time is named if the clock period, setup slack and fmax tell it, and a `KEY` line follows the table.
 
 It flags these.
 

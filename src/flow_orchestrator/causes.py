@@ -14,6 +14,8 @@ from .diagnosis import Diagnosis
 from .model import Finding, Observation, Run, Severity
 
 _CORE_TOLERANCE = 0.006
+_REPAIR_COLUMNS = ("iteration | removed buffers | resized | inserted buffers | cloned | pin swaps | area | WNS | "
+                   "StTNS | EnTNS | violating endpoints | worst endpoint")
 
 
 @dataclass(frozen=True)
@@ -147,9 +149,16 @@ def find_repairs(run: Run, dx: Diagnosis) -> list[Repair]:
     return repairs
 
 
+def repair_brief(r: Repair) -> list[str]:
+    start, final = r.observed
+    w = r.warning
+    return [f"REPAIR GAVE UP at {w.stage} ({w.source.name}:{w.line}, RSZ-0062): "
+            f"worst slack {start.values[1]:.3f} -> {final.values[1]:.3f}"]
+
+
 def repair_lines(r: Repair) -> list[str]:
     w = r.warning
-    out = [f"REPAIR GAVE UP AT {w.stage} (RSZ-0062): {r.summary}"]
+    out = [f"REPAIR GAVE UP AT {w.stage} (RSZ-0062): {r.summary}", f"  columns: {_REPAIR_COLUMNS}"]
     out += [f"  observed {o.source.name}:{o.line}: {o.text}" for o in r.observed]
     out.append(f"  observed {w.source.name}:{w.line}: [WARNING RSZ-0062] {w.message}")
     return out
@@ -181,3 +190,8 @@ def link_lines(link: Link) -> list[str]:
     out += [f"  observed {o.source.name}:{o.line}: {o.text}" for o in link.observed]
     out += [f"  (inferred) {t}" for t in link.inferred]
     return out
+
+
+def link_brief(link: Link) -> list[str]:
+    seen = ", ".join(f"{o.source.name}:{o.line}" for o in link.observed)
+    return [f"LIKELY SET EARLIER (inferred): {link.cause_stage}", f"  {link.summary}", f"  see {seen}"]

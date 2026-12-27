@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from . import catalog, compare, designfiles, fixes, fixresult, inputs, period, report, timing, trend, verify
-from .diagnosis import Diagnosis, cut_lines, first_failure, ok_lines
+from .diagnosis import Diagnosis, cut_lines, first_failure, headline, ok_lines, shown_stage
 from .ingest import ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Run, Severity
 from .runner import docker
@@ -163,7 +163,10 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         control_dir = top / "control"
         control_container, control_cmd = _command(a, control_dir, make_vars, user)
 
-    print(f"{a.platform}/{a.design}/{a.tag}: FIRST FAILURE {dx.first_failure}: {dx.reason}")
+    failure = [f"{dx.first_failure}: {dx.reason}"] if shown_stage(dx) == dx.first_failure else headline(run, dx)
+    print(f"{a.platform}/{a.design}/{a.tag}: FIRST FAILURE {failure[0]}")
+    for line in failure[1:]:
+        print(line)
     path = timing.worst_path(run, FINAL_STAGE)
     if path is not None and path.detail is not None:
         for line in timing.io_lines(path):
@@ -267,16 +270,8 @@ def _print_verdict(verdict: verify.Verdict) -> None:
         print(f"  {note}")
 
 
-def _name_refusal(a) -> str | None:
-    """Why fix does not accept the run's names, if it does not."""
-    for label in ("platform", "design", "tag"):
-        if not docker.NAME_RE.match(getattr(a, label)):
-            return f"--{label} must match [A-Za-z0-9_-]+: {getattr(a, label)!r}"
-    return None
-
-
 def _fix(a) -> int:
-    if refusal := _name_refusal(a):
+    if refusal := docker.name_refusal(a.platform, a.design, a.tag):
         print(refusal, file=sys.stderr)
         return 2
     try:
@@ -341,7 +336,7 @@ def _fix(a) -> int:
             for line in rest:
                 print(line)
         codes = dict.fromkeys(f"[ERROR {f.code}]" for f in dx.evidence if f.severity == Severity.ERROR)
-        print(" ".join([f"{name}: FIRST FAILURE {dx.first_failure}", *codes]))
+        print(" ".join([f"{name}: FIRST FAILURE {shown_stage(dx)}", *codes]))
         for line in period.lines(run):
             print(line)
         print("NO KNOWN FIX APPLIES")
@@ -468,7 +463,8 @@ def _report(a) -> int:
         tag = [] if a.tag == "base" else ["--tag", a.tag]
         command = shlex.join(["flow-orch", "fix", "--flow-dir", str(a.flow_dir), "--platform", a.platform,
                               "--design", a.design, *tag, "--work-dir", "NEW_DIR"])
-        todo = report.actions(run, dx, summary, rows, results, command, _name_refusal(a))
+        todo = report.actions(run, dx, summary, rows, results, command,
+                              docker.name_refusal(a.platform, a.design, a.tag))
         page = report.to_html(run, dx, summary, rows, todo, results, str(a.flow_dir),
                               time.strftime("%Y-%m-%d %H:%M"))
         fixresult.write_atomic(a.output, page, functools.partial(_publish, force=a.force))
@@ -497,7 +493,7 @@ def _compare(a) -> int:
             return 2
         runs.append(run)
     result = compare.compare(*runs)
-    print(f"{a.platform}/{a.design}, in the platform's time unit")
+    print(f"{a.platform}/{a.design}, old -> new, {period.times(*runs)}")
     for line in compare.lines(result):
         print(line)
     return compare.exit_code(result)
@@ -511,7 +507,8 @@ def main(argv=None) -> int:
     run_args.add_argument("--platform", required=True)
     run_args.add_argument("--design", required=True)
     run_args.add_argument("--tag", default="base")
-    sub.add_parser("diagnose", parents=[run_args], help="find where a finished run first goes wrong")
+    d = sub.add_parser("diagnose", parents=[run_args], help="find where a finished run first goes wrong")
+    d.add_argument("--verbose", action="store_true", help="print all the evidence behind the answer")
     s = sub.add_parser("stages", parents=[run_args], help="timing, skew, DRC and antenna at every stage, and where they got worse")
     s.add_argument("--threshold", type=float, default=trend.DEFAULT_THRESHOLD,
                    help="percent growth in TNS, minimum period or clock skew that gets flagged (default: %(default)s)")
@@ -560,15 +557,23 @@ def main(argv=None) -> int:
         return 2
     run = ingest(a.platform, a.design, a.tag, logs, reports)
     if a.cmd == "stages":
-        print(f"{a.platform}/{a.design}/{a.tag}: slack and skew in the platform's time unit")
+        print(f"{a.platform}/{a.design}/{a.tag}: slack and skew, {period.times(run)}")
         for line in trend.table_lines(trend.stage_rows(run, a.threshold)):
             print(line)
+        print("KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks")
         return 0
     if not run.stages:
         print(f"no logs at {logs}", file=sys.stderr)
         return 2
     summary = report.summarize(run, first_failure(run))
     print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, {len(run.findings)} findings")
-    for line in (*summary.head, *summary.messages, *summary.detail):
+    if a.verbose:
+        shown = (summary.head, summary.todo, summary.key, summary.messages, summary.detail)
+    else:
+        key, pointer = summary.key, "Full detail: --verbose"
+        if summary.messages + summary.detail != summary.brief:
+            key = [*key[:-1], f"{key[-1]} {pointer}"] if key else [pointer]
+        shown = (summary.head, summary.brief, summary.todo, key)
+    for line in (x for part in shown for x in part):
         print(line)
     return summary.exit_code

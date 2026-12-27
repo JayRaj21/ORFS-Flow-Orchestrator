@@ -46,10 +46,6 @@ def from_start_lines(f: FromStart) -> list[str]:
     if f.counts:
         ends = dict((f.counts[0], f.counts[-1]))
         out.append("  violating endpoints: " + ", ".join(f"{v:.0f} at {stage}" for stage, v in ends.items()))
-    count = dict(f.counts).get(final)
-    if count and f.tns[1] is not None:
-        out.append(f"  setup TNS divided by violating endpoint count at {final}: {f.tns[1] / count:.3f} "
-                   f"(worst slack {final_v:.3f})")
     return out
 
 
@@ -231,14 +227,18 @@ def _uncertainty_lines(p: SetupPath) -> list[str]:
     return []
 
 
+def _amount(p: SetupPath) -> str:
+    amount = f"{abs(p.slack):.2f}"
+    return "less than 0.01" if amount == "0.00" else amount
+
+
 def hold_path_lines(run: Run, p: SetupPath) -> list[str]:
     d = p.detail
     head = f"WORST HOLD PATH AT {p.stage} ({p.source.name}:{p.line}): "
     kind = _path_type(p)
     if kind:
         head += f"{kind}, "
-    early = f"{abs(p.slack):.2f}"
-    head += f"data arrives {'less than 0.01' if early == '0.00' else early} too early"
+    head += f"data arrives {_amount(p)} too early"
     out = [head, f"  from {p.startpoint} ({p.start_desc})", f"  to {p.endpoint} ({p.end_desc})"]
     if d is None:
         return out + _other_lines(run, p)
@@ -276,3 +276,39 @@ def _setup_explain_lines(run: Run, dx: Diagnosis) -> list[str]:
 
 def explain_lines(run: Run, dx: Diagnosis) -> list[str]:
     return _setup_explain_lines(run, dx) + hold_explain_lines(run, dx)
+
+
+def _brief_end(desc: str, port: str) -> str:
+    kind = _end_kind(desc, port)
+    if kind is None:
+        return desc
+    return kind if kind == "register" else f"{kind} port"
+
+
+def _brief_path(p: SetupPath, what: str, miss: str) -> list[str]:
+    out = [f"WORST {what} PATH at {p.stage} ({p.source.name}:{p.line}): {miss}",
+           f"  from {p.startpoint} ({_brief_end(p.start_desc, 'input port')})",
+           f"  to {p.endpoint} ({_brief_end(p.end_desc, 'output port')})"]
+    if d := p.detail:
+        line = f"  arrives {d.arrival:.2f}, required {d.required:.2f}"
+        if d.cells:
+            top = max(d.cells, key=lambda c: c.delay)
+            line += f"; {len(d.cells)} cells, largest cell delay {top.delay:.2f}: {top.instance} ({top.cell})"
+        out.append(line)
+    return out
+
+
+def brief_lines(run: Run, dx: Diagnosis) -> list[str]:
+    out = []
+    if dx.onset is not None and (p := worst_path(run, _measured(run, "timing__setup__ws")[-1][0])) is not None:
+        between = p.detail.capture_edge - p.detail.launch_edge if p.detail else 0.0
+        miss = f"misses by {_amount(p)}"
+        if between > 0:
+            percent = abs(p.slack) / between * 100
+            share = "under 1%" if percent < 1 else f"{percent:.0f}%"
+            miss += f" ({share} of the {between:.2f} between its clock edges)"
+        out += _brief_path(p, "SETUP", miss) + (io_lines(p) if p.detail else [])
+    if dx.hold is not None and (p := worst_hold_path(run, _measured(run, "timing__hold__ws")[-1][0])) is not None:
+        out += _brief_path(p, "HOLD", f"data arrives {_amount(p)} too early")
+        out += _uncertainty_lines(p) if p.detail else []
+    return out

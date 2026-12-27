@@ -42,6 +42,14 @@ class UserDesign:
     make_dir: Path | None
 
 
+def name_refusal(platform: str, design: str, tag: str) -> str | None:
+    """Why fix does not accept the run's names, if it does not."""
+    for label, value in (("platform", platform), ("design", design), ("tag", tag)):
+        if not NAME_RE.match(value):
+            return f"--{label} must match [A-Za-z0-9_-]+: {value!r}"
+    return None
+
+
 def parse_make_vars(args: list[str]) -> dict[str, str]:
     out: dict[str, str] = {}
     for a in args:

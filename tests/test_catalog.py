@@ -36,7 +36,7 @@ def _run(fx):
 
 def _diagnose(fx, capsys):
     p, d, t = _ident(fx)
-    rc = cli.main(["diagnose", "--flow-dir", str(fx), "--platform", p, "--design", d, "--tag", t])
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(fx), "--platform", p, "--design", d, "--tag", t])
     return rc, capsys.readouterr().out
 
 
@@ -45,7 +45,7 @@ def _cli(tmp_path, files, capsys):
     d.mkdir(parents=True)
     for name, body in files.items():
         (d / name).write_text(body if isinstance(body, str) else json.dumps(body))
-    rc = cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p",
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(tmp_path), "--platform", "p",
                    "--design", "d", "--tag", "t"])
     return rc, capsys.readouterr().out
 
@@ -84,7 +84,7 @@ def test_entries_are_complete(e):
 
 def test_ids_are_unique():
     ids = [e.id for e in ENTRIES]
-    assert len(ids) == len(set(ids)) == 17
+    assert len(ids) == len(set(ids)) == 18
 
 
 def test_expected_evidence_codes_are_catalogued():
@@ -210,7 +210,7 @@ def _rows(md):
 def test_markdown_tables_well_formed(gen, n):
     md = gen()
     table = [l for l in md.splitlines() if l.startswith("|")]
-    assert len(table) == 2 + 17
+    assert len(table) == 2 + 18
     assert table[0].startswith("| ID |") and set(table[1]) <= set("| -")
     for l in table:
         assert len(re.findall(r"(?<!\\)\|", l)) == n + 1

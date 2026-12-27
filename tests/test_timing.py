@@ -1,11 +1,12 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from flow_orchestrator import cli, ingest as ingest_mod, timing
 from flow_orchestrator.diagnosis import first_failure
-from flow_orchestrator.ingest import ingest
+from flow_orchestrator.ingest import ingest, run_dirs
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CASES = sorted(p.parent for p in FIXTURES.glob("*/MANIFEST.json")
@@ -20,7 +21,6 @@ FAILS FROM THE START: setup slack is negative at all 7 stages that measured it
   setup WS: -131.470 at 2_1_floorplan, -81.247 at 6_report (best: -70.364 at 4_1_cts)
   setup TNS: -2010.490 at 2_1_floorplan, -1402.570 at 6_report
   violating endpoints: 18 at 3_4_place_resized, 24 at 6_report
-  setup TNS divided by violating endpoint count at 6_report: -58.440 (worst slack -81.247)
 WORST SETUP PATH AT 6_report (6_finish.rpt:83): register to register, misses by 81.25, 26% of the 310.00 between its clock edges
   from dpath.a_reg.out[7]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
   to dpath.a_reg.out[11]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
@@ -73,7 +73,7 @@ KEY_LINES = {
 
 def _diagnose(fx, capsys):
     m = json.loads((fx / "MANIFEST.json").read_text())
-    rc = cli.main(["diagnose", "--flow-dir", str(fx), "--platform", m["platform"],
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(fx), "--platform", m["platform"],
                    "--design", m["design"], "--tag", m["tag"]])
     return rc, capsys.readouterr().out.splitlines()
 
@@ -449,17 +449,15 @@ def _staged(tmp_path, **stages):
 COUNT = "drv__setup_violation_count"
 
 
-@pytest.mark.parametrize("first, final, tns, quotient", [
-    ({"setup__tns": -4}, {"setup__tns": -2, COUNT: 4}, True, True),
-    ({}, {"setup__tns": -2, COUNT: 4}, False, True),
-    ({"setup__tns": -4}, {COUNT: 4}, False, False),
-    ({"setup__tns": -4, COUNT: 4}, {"setup__tns": -2}, True, False),
+@pytest.mark.parametrize("first, final, tns", [
+    ({"setup__tns": -4}, {"setup__tns": -2, COUNT: 4}, True),
+    ({}, {"setup__tns": -2, COUNT: 4}, False),
+    ({"setup__tns": -4}, {COUNT: 4}, False),
+    ({"setup__tns": -4, COUNT: 4}, {"setup__tns": -2}, True),
 ])
-def test_missing_metrics(tmp_path, first, final, tns, quotient):
+def test_missing_metrics(tmp_path, first, final, tns):
     out = _staged(tmp_path, floorplan={"setup__ws": -1, **first}, finish={"setup__ws": -1, **final})
     assert any(x.startswith("  setup TNS:") for x in out) == tns
-    assert ("  setup TNS divided by violating endpoint count at 6_report: -0.500 (worst slack -1.000)"
-            in out) == quotient
 
 
 HOLD_ROWS = """\
@@ -638,3 +636,18 @@ def test_hold_start_lines(tmp_path, floorplan, finish, shown):
     if floorplan is not None:
         stages["floorplan"] = {"hold__ws": floorplan}
     assert any(x.startswith("HOLD FAILS FROM THE START") for x in _staged(tmp_path, **stages)) == shown
+
+
+@pytest.mark.parametrize("slack, miss", [
+    (-0.05, "misses by 0.05 (under 1% of the 10.00 between its clock edges)"),
+    (-0.001, "misses by less than 0.01 (under 1% of the 10.00 between its clock edges)"),
+    (-0.5, "misses by 0.50 (5% of the 10.00 between its clock edges)"),
+])
+def test_brief_miss_shows_amount_and_percent(tmp_path, slack, miss):
+    run = ingest("nangate45", "gcd", "base", *run_dirs(FIXTURES / "nangate45_gcd_base", "nangate45", "gcd", "base"))
+    path = timing.worst_path(run, "6_report")
+    detail = replace(path.detail, launch_edge=0.0, capture_edge=10.0)
+    run = replace(run, paths=[replace(path, slack=slack, detail=detail)],
+                  measurements=[replace(m, value=slack) if m.name.endswith("timing__setup__ws") else m
+                                for m in run.measurements])
+    assert timing.brief_lines(run, first_failure(run))[0].endswith(miss)

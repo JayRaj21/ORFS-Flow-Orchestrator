@@ -6,9 +6,11 @@ from dataclasses import dataclass, field
 from html import escape
 
 from . import catalog, causes, fixes, period, timing, trend, verify
-from .diagnosis import Diagnosis, cut_lines, first_failure, hold_lines, ok_lines, ok_status, routing_lines
+from .diagnosis import (Diagnosis, cut_lines, first_failure, headline, hold_lines, ok_lines, ok_status, routing_lines,
+                        shown_stage)
 from .fixresult import Results, Tried
-from .model import Run
+from .model import FINAL_STAGE, Run
+from .runner import docker
 
 MARKER = "<!doctype html><!-- flow-orch report -->"
 _SHOWN = 5  # evidence messages
@@ -38,9 +40,12 @@ class Summary:
     head: list[str]
     messages: list[str] = field(default_factory=list)
     detail: list[str] = field(default_factory=list)
+    brief: list[str] = field(default_factory=list)
+    todo: list[str] = field(default_factory=list)
+    key: list[str] = field(default_factory=list)
 
 
-def _message_lines(run: Run, dx: Diagnosis) -> list[str]:
+def _message_lines(run: Run, dx: Diagnosis, explain=catalog.hint_lines) -> list[str]:
     out = []
     logged = {f.stage for f in dx.evidence}
     if dx.onset is not None and dx.first_failure not in logged:
@@ -50,10 +55,11 @@ def _message_lines(run: Run, dx: Diagnosis) -> list[str]:
     seen = set()
     for f in dx.evidence[:_SHOWN]:
         out.append(f"  [{f.severity.name} {f.code}] {f.message}  ({f.source.name}:{f.line})")
-        e = catalog.lookup(f.code, f.severity)
-        if e is not None and f.code not in seen:
+        if f.code not in seen:
             seen.add(f.code)
-            out += [f"      {line}" for line in catalog.hint_lines(e)]
+            e = catalog.lookup(f.code, f.severity)
+            about = explain(e) if e else [f"not in the catalog: no advice for this {f.severity.name.lower()}"]
+            out += [f"      {line}" for line in about]
     return out
 
 
@@ -67,6 +73,52 @@ def _detail_lines(run: Run, dx: Diagnosis) -> list[str]:
     return out
 
 
+def _brief_lines(run: Run, dx: Diagnosis) -> list[str]:
+    # with a setup onset the evidence is only timing warnings, which --verbose lists
+    out = _message_lines(run, dx, catalog.short_lines) if dx.onset is None else []
+    out += timing.brief_lines(run, dx)
+    out += period.brief(run)
+    for link in causes.find_links(run, dx):
+        out += causes.link_brief(link)
+    for r in causes.find_repairs(run, dx):
+        out += causes.repair_brief(r)
+    return out
+
+
+def _no_final_setup(run: Run) -> str | None:
+    if run.metric(FINAL_STAGE, "timing__setup__ws") is not None:
+        return None
+    if any(s.id == FINAL_STAGE for s in run.stages):
+        return f"no setup slack was measured at {FINAL_STAGE}, so no change is proposed"
+    return f"this run did not reach {FINAL_STAGE}, so no change is proposed"
+
+
+def _todo_lines(run: Run, dx: Diagnosis) -> list[str]:
+    if dx.cut:
+        return []
+    proposal = fixes.propose(run, dx)
+    if changes := [proposal[1]] if proposal else fixes.propose_timing(run, dx):
+        settings = " or ".join(f"{c.variable}={c.new}" for c in changes)
+        refused = docker.name_refusal(run.platform, run.design, run.tag)
+        using = "" if refused else ", using flow-orch fix --work-dir NEW_DIR"
+        return [f"WHAT TO DO: (inferred) try {settings}{using}"]
+    if dx.onset is None and dx.hold is None:
+        return []
+    if why := _no_final_setup(run):
+        return [f"WHAT TO DO: {why}"]
+    out = ["WHAT TO DO: no known setting fixes this"]
+    if period.reached(run):
+        out.append("  (inferred) change the design or ask for a longer period")
+    return out
+
+
+def _key_lines(run: Run, dx: Diagnosis) -> list[str]:
+    if dx.onset is None and dx.hold is None:
+        return []
+    return ["KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path",
+            f"  ends; {period.times(run)}."]
+
+
 def summarize(run: Run, dx: Diagnosis) -> Summary:
     head = cut_lines(dx.cut) if dx.cut else []
     if dx.first_failure is None:
@@ -76,8 +128,10 @@ def summarize(run: Run, dx: Diagnosis) -> Summary:
             return Summary("NOT VERIFIED", 3, [f"NOT VERIFIED: {dx.unverified}"])
         return Summary(ok_status(run), 0, ok_lines(run, dx))
     status = "INCOMPLETE, FAILURE FOUND" if dx.cut else "FAILURE FOUND"
-    head = [*head, f"FIRST FAILURE: {dx.first_failure} — {dx.reason}", *hold_lines(run, dx), *routing_lines(run, dx)]
-    return Summary(status, 1, head, _message_lines(run, dx), _detail_lines(run, dx))
+    first, *more = headline(run, dx)
+    head = [*head, f"FIRST FAILURE: {first}", *more, *hold_lines(run, dx), *routing_lines(run, dx)]
+    return Summary(status, 1, head, _message_lines(run, dx), _detail_lines(run, dx), _brief_lines(run, dx),
+                   _todo_lines(run, dx), _key_lines(run, dx))
 
 
 def _rerun_counts(t: Tried) -> str:
@@ -194,7 +248,11 @@ def actions(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], re
         gone = any(t.verdict.kind == "still_fails" for t in tried.values())
         removed = fixes.propose(run, dx)[0].code if gone else None
         found = _changes(run, dx, tried, command, refusal) + ([] if settled else _code_hints(dx, removed))
-        out += found or ["No known fix applies. See the detail below."]
+        advice = [line.strip() for line in summary.todo[1:]] or ["See the detail below."]
+        timing_failure = dx.onset is not None or dx.hold is not None
+        why = _no_final_setup(run) if timing_failure else None
+        none_found = f"{why[0].upper()}{why[1:]}." if why else " ".join(["No known fix applies.", *advice])
+        out += found or [none_found]
     unjudged = _counts(rows) if dx.routing is None else []
     return out + [f"Not judged, but check: {count}." for count in unjudged]
 
@@ -238,7 +296,7 @@ def _row(cells: tuple[str, ...], tag: str = "td") -> str:
     return "<tr>" + "".join(f"<{tag}>{_text(c)}</{tag}>" for c in cells) + "</tr>"
 
 
-def _table(run: Run, dx: Diagnosis, rows: list[trend.Row]) -> list[str]:
+def _table(run: Run, dx: Diagnosis, rows: list[trend.Row], key: list[str]) -> list[str]:
     headers, cells = trend.table_cells(rows)
     by_stage = {c[0]: c for c in cells}
     cut = dx.cut.stage if dx.cut else None
@@ -250,7 +308,9 @@ def _table(run: Run, dx: Diagnosis, rows: list[trend.Row]) -> list[str]:
                 quiet.append(stage.id)
                 continue
             row = (stage.id, *["-"] * (len(headers) - 2), "")
-        marks = [mark for mark, at in (("FIRST FAILURE", dx.first_failure), ("INCOMPLETE", cut)) if at == stage.id]
+        worse = dx.first_failure if dx.first_failure != shown_stage(dx) else None
+        found = (("FIRST FAILURE", shown_stage(dx)), ("GOT MUCH WORSE", worse), ("INCOMPLETE", cut))
+        marks = [mark for mark, at in found if at == stage.id]
         last = ": ".join(x for x in (", ".join(marks), row[-1]) if x)
         body.append(_row((*row[:-1], last)))
     out = ["<h2>Stages</h2>"]
@@ -258,7 +318,8 @@ def _table(run: Run, dx: Diagnosis, rows: list[trend.Row]) -> list[str]:
         out += [_line(line) for line in trend.table_lines(rows)]
     if body:
         out.append(f'<div class="scroll"><table>{_row(headers, "th")}{"".join(body)}</table></div>')
-        out.append('<p class="note">Slack and skew are in the platform\'s time unit.</p>')
+        notes = key or ["Slack and skew are in the platform's time unit."]
+        out += [f'<p class="note">{_text(note.strip())}</p>' for note in notes]
     if quiet:
         names = ", ".join(quiet)
         out.append(f'<p class="note">{_text(f"Measured nothing and logged no error: {names}")}</p>')
@@ -303,12 +364,15 @@ def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], ac
            f"<ul>{''.join(map(_action, actions))}</ul>"]
     if results:
         out += _fix_results(results)
-    out += _table(run, dx, rows)
+    out += _table(run, dx, rows, summary.key)
     out += ["<h2>Detail</h2>",
             _line(f"{name}: {len(run.stages)} stages, {len(run.findings)} findings"),
-            *_blocks(summary.messages, 2)]
+            *map(_line, summary.brief)]
+    full = _blocks(summary.messages, 2)
     if len(dx.evidence) > _SHOWN:
-        out.append(_line(f"{_SHOWN} of {len(dx.evidence)} messages shown"))
-    out += _blocks(summary.detail, 0)
+        full.append(_line(f"{_SHOWN} of {len(dx.evidence)} messages shown"))
+    full += _blocks(summary.detail, 0)
+    if full:
+        out.append(f"<details><summary>Full detail</summary>{''.join(full)}</details>")
     out += [f'<p class="note">{_text(f"Made {made} from {source}")}</p>', "</body></html>"]
     return "\n".join(out) + "\n"

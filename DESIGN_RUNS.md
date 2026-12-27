@@ -1074,3 +1074,11 @@ Measured on this 16-thread machine with PicoRV32, sky130hd, at 3.66 ns: one buil
 builds at once took 663 s and 665 s. That is about 1.9 times slower each, so running `fix`'s builds two at a time would
 save about 3% when two builds are needed, and take about twice as long when the first change already works. `fix` keeps
 building one at a time. One measurement on one design.
+
+## 2026-12-27 — Answer first in diagnose, report and compare
+
+`diagnose` now prints the answer and `--verbose` the evidence; `compare` starts with what got worse and better. No
+verdict or exit code changed. The first failure shown is where setup slack turned negative, with a later material
+worsening on its own line. The TNS by endpoint count quotient was dropped, since it is not an average miss. The time
+unit is named only when the clock period and fmax tell it. GPL-0301's catalog entry comes from its message text alone;
+the OpenROAD source was not read.

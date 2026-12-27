@@ -1,11 +1,12 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from flow_orchestrator import catalog
-from flow_orchestrator.diagnosis import first_failure
-from flow_orchestrator.ingest import ingest
+from flow_orchestrator import catalog, period
+from flow_orchestrator.diagnosis import first_failure, headline
+from flow_orchestrator.ingest import ingest, run_dirs
 
 
 def _mk(tmp_path, files):
@@ -234,7 +235,8 @@ def test_cli_no_known_message_line(tmp_path, capsys, logged, where):
         (d / f"{stage}.json").write_text(json.dumps({"x__timing__setup__ws": ws, "x__timing__fmax": fmax}))
     for stage in logged:
         (d / f"{stage}.log").write_text(_RSZ)
-    cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d", "--tag", "t"])
+    cli.main(["diagnose", "--verbose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d",
+              "--tag", "t"])
     lines = [line for line in capsys.readouterr().out.splitlines() if "no known timing-related" in line]
     assert lines == ([] if where is None else [f"  no known timing-related message was logged at {where}"])
 
@@ -251,7 +253,8 @@ def test_notice_only_onset_says_no_known_message(tmp_path, capsys):
     d.mkdir(parents=True)
     (d / "2_1_floorplan.log").write_text("[WARNING ORD-0012] hier\n")
     (d / "2_1_floorplan.json").write_text(json.dumps({"floorplan__timing__setup__ws": -0.5}))
-    rc = cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d", "--tag", "t"])
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d",
+                   "--tag", "t"])
     out = capsys.readouterr().out
     assert rc == 1
     assert "  no known timing-related message was logged at 2_1_floorplan" in out.splitlines()
@@ -262,7 +265,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def test_fixture_without_timing_message_says_so(capsys):
-    cli.main(["diagnose", "--flow-dir", str(FIXTURES / "nangate45_aes_base"),
+    cli.main(["diagnose", "--verbose", "--flow-dir", str(FIXTURES / "nangate45_aes_base"),
               "--platform", "nangate45", "--design", "aes"])
     assert "  no known timing-related message was logged at 5_1_grt" in capsys.readouterr().out.splitlines()
 
@@ -274,3 +277,51 @@ def test_timing_evidence_is_timing_only(fx):
     dx = first_failure(ingest(p, d, t, fx / "logs" / p / d / t, fx / "reports" / p / d / t))
     if dx.onset is not None:
         assert all(catalog.lookup(f.code, f.severity).category == "timing" for f in dx.evidence)
+
+
+def _default(flow, capsys, design="gcd", platform="nangate45"):
+    cli.main(["diagnose", "--flow-dir", str(flow), "--platform", platform, "--design", design])
+    return capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize("name, platform, design", [
+    ("asap7_gcd_base", "asap7", "gcd"), ("nangate45_aes_base", "nangate45", "aes"),
+    ("nangate45_gcd_base", "nangate45", "gcd"), ("nangate45_ibex_tight_clock", "nangate45", "ibex"),
+])
+def test_setup_miss_answer_is_short(capsys, name, platform, design):
+    assert len(_default(FIXTURES / name, capsys, design, platform)) <= 15
+
+
+@pytest.mark.parametrize("name, platform, design, unit", [
+    ("asap7_gcd_base", "asap7", "gcd", "ps"), ("nangate45_gcd_base", "nangate45", "gcd", "ns"),
+])
+def test_time_unit(name, platform, design, unit):
+    flow = FIXTURES / name
+    assert period.time_unit(ingest(platform, design, "base", *run_dirs(flow, platform, design, "base"))) == unit
+
+
+@pytest.mark.parametrize("asked, ws, unit", [
+    (0.31, -389.69, "ps"), (310.0, -80.0, "ps"), (310.0, 0.0, None),
+], ids=["period-written-1000x-off", "consistent", "slack-does-not-fit"])
+def test_time_unit_needs_period_less_slack_to_fit_fmax(tmp_path, asked, ws, unit):
+    run = _mk(tmp_path, {"6_report.json": {"finish__timing__setup__ws": ws, "finish__timing__fmax": 1e12 / 390}})
+    assert period.time_unit(replace(run, clock=("clk", asked))) == unit
+
+
+def test_time_unit_without_a_period(tmp_path):
+    run = _mk(tmp_path, {"6_report.json": {"finish__timing__fmax": 1e9}})
+    assert period.time_unit(run) is None
+
+
+def test_unknown_id_says_so_once(tmp_path, capsys):
+    rc, out = _cli(tmp_path, "[ERROR ZZZ-0001] boom\n[ERROR ZZZ-0001] again\n", capsys)
+    assert rc == 1
+    assert out.count("      not in the catalog: no advice for this error\n") == 1
+
+
+def test_moved_stage_headline(tmp_path):
+    run = _series(tmp_path, ((-0.1, 100.0), (-0.5, 80.0)))
+    assert headline(run, first_failure(run)) == [
+        "2_1_floorplan — setup worst slack is negative from there (-0.100) to 3_3_place_gp (-0.500), "
+        "the last stage measured",
+        "  got much worse at 3_3_place_gp: -0.100 -> -0.500"]
