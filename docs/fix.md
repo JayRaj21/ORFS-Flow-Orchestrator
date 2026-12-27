@@ -1,0 +1,207 @@
+# fix
+
+```
+flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
+              [--tag base] [--image openroad/orfs:latest] [--timeout 1800] [--execute]
+              [--design-config config.mk] [--design-home DIR] [--make-dir DIR] [--mount-dir DIR ...]
+              [VAR=value ...]
+```
+
+## What it does
+
+- It diagnoses the run. It proposes one change for an error, or up to two for a setup timing failure.
+- Without `--execute` it only prints the proposal and the Docker command. Nothing is run or written, and Docker is not called.
+- With `--execute` it runs the flow in Docker in `--work-dir`, compares each re-run with the original and prints a verdict.
+- `--work-dir` must be new or empty.
+- `--image` names the Docker image. It must already be present and is never pulled.
+- `--timeout` is in seconds (default 1800) and applies to each run.
+
+## Which changes it tries
+
+| For | Change | When |
+| --- | --- | --- |
+| FLW-0024, GPL-0301 | lower `CORE_UTILIZATION` | Earlier logs print the utilization and the design area, and the new value is lower than the current one (at least 5) |
+| DPL-0036 | lower `CORE_UTILIZATION` | Same, and the failing step logged at least 90% utilization |
+| setup timing | `SKIP_INCREMENTAL_REPAIR=0` | `5_1_grt` finished without logging a `repair_timing` command |
+| setup timing | `REMOVE_ABC_BUFFERS=0` | `2_1_floorplan` logged RSZ-0026 (buffers removed) and no `repair_timing` command |
+| setup timing | `ABC_AREA=1` | `1_2_yosys` logged ABC's speed script and an ABC pass |
+
+- The utilization change aims for about 50% design area at the last stage before the failure.
+- GPL-0301 has a fix but no hint.
+- Setup timing changes are only for runs with no logged error.
+- They are tried in the table's order. At most two are tried: the first two that apply.
+- The changes are not combined, and it stops after the first `FIXED`.
+- The clock period and I/O delays are never changed.
+- ORFS marks `REMOVE_ABC_BUFFERS` as deprecated.
+- `ABC_AREA=1` writes a different netlist. It gave better setup slack on some designs and worse on others.
+- `ABC_AREA=1` is not proposed when the netlist was mapped with `ABC_NEW`.
+
+Where the runs go:
+
+- With two candidates, `--execute` runs them one after the other (not counting a control run).
+- Each uses `<work-dir>/try1_<VAR>` or `try2_<VAR>`.
+- If the second run cannot be started, the first one still counts.
+- The last line, `BEST:`, names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse.
+
+## Your own design
+
+The settings the original run used are not known from its logs.
+
+- Without `--design-config` the re-run uses the image's `designs/<platform>/<design>/config.mk`. Pass any non-default settings as `VAR=value`.
+- A variable a timing fix would change may be passed with the original run's value. Each run replaces only its own variable and keeps the others.
+- The variable a utilization fix sets is refused.
+
+`--design-config` re-runs your own design. Your `config.mk` and the files it names are mounted read-only.
+
+| Layout of `config.mk` | Used as |
+| --- | --- |
+| `<home>/<platform>/<name>/config.mk` (as in ORFS) | `<home>` is `$(DESIGN_HOME)` |
+| anything else | the directory of `config.mk` is used |
+
+These three flags need `--design-config`.
+
+- `--design-home DIR` sets what `$(DESIGN_HOME)` means. Use it instead of `DESIGN_HOME=...`.
+- `--make-dir DIR` is the directory your original `make` ran in, if it was not ORFS `flow/`. It must be inside a mounted directory.
+- `--mount-dir DIR` (repeatable) mounts a directory that is referenced by absolute path.
+
+With `--design-config`, `--design` only names the log directory (`DESIGN_NICKNAME`, else `DESIGN_NAME`). If the config gives another name or platform, the command is refused.
+
+Before building the command it reads your makefiles as text and checks the files they name.
+
+- A missing or unmounted Verilog or SDC file stops it (exit 2). So does a missing required include.
+- If some makefile content could not be read, a Verilog or SDC problem is only a warning.
+- Conditional and optional includes never stop it. Other problems are warnings.
+- An `override` that would undo the change or the run's names also stops it. For timing fixes only that change is skipped, with a note, unless none is left.
+- The check is partial. `FILES:` says what was not checked.
+
+## Safety
+
+- The original run is only read, never writable or modified.
+- Work directories are never deleted.
+- A `config.mk` given with `--design-config` is code. With `--execute` it runs in the container as your user id: it can read everything mounted, write the work directory and use the network.
+- A dry run only reads it as text.
+- `VAR=value` is evaluated by make inside the container. `$(shell ...)` in a value runs there, with write access to the work directory and with network access.
+- Write a literal `$` as `$$`. Do not pass values from others unchecked.
+
+Stopping a run:
+
+- A timeout, Ctrl-C, SIGTERM, SIGHUP or SIGQUIT removes the container.
+- A signal that was already ignored at start (as SIGHUP is under `nohup`) stays ignored and does not stop the run.
+- Other signals, SIGKILL included, are not handled and may leave the container running. Find it with `docker ps --filter name=flow-orch-`.
+
+## How runs are compared
+
+A timing re-run is only judged if it wrote the same constraints and netlist as the original. These files are in `results/<platform>/<design>/<tag>/` and must be identical.
+
+| File | Note |
+| --- | --- |
+| `1_synth.sdc` | |
+| `1_2_yosys.v` | Its `src` attributes are ignored. They record where the source files were |
+| latest SDC written after synthesis by both runs | Normally `6_final.sdc` |
+
+- With `ABC_AREA=1` the netlist differs by design. See [the control run](#the-abc_area-control-run).
+- With `--execute`, an original without these files is refused before any container starts. A dry run says so.
+- The netlist records the Yosys version. An original made with another version gives `INCONCLUSIVE`.
+- If `1_synth.sdc` or the netlist differs after the first run, the second is not started.
+
+The check that both runs are the same design is partial.
+
+| Fix | What is compared |
+| --- | --- |
+| utilization | Instance area and setup slack at floorplan, nothing else |
+| both timing fixes below | The three files above, the OpenROAD version where logged, and the clock period, floorplan utilization and core area lines where logged |
+| `REMOVE_ABC_BUFFERS` | Also the I/O count at floorplan |
+| `SKIP_INCREMENTAL_REPAIR` | Also setup slack, TNS, instance area and I/O count at every stage before `5_1_grt` |
+| `ABC_AREA` | What the control run compares |
+
+For `REMOVE_ABC_BUFFERS`, differences in placement, CTS or routing settings between the two runs cannot be detected.
+
+## The ABC_AREA control run
+
+`ABC_AREA=1` changes the netlist. It is judged only after a control run, the same command without the change, reproduced the original.
+
+These must match, and the control run must end without an error:
+
+- The OpenROAD version, where logged.
+- `1_synth.sdc`, `1_2_yosys.v` and the latest SDC after synthesis.
+- Setup WS and TNS, hold WS, instance area and I/O count at every stage.
+- The routing DRC and antenna counts.
+
+If the control run does not reproduce the original:
+
+- `ABC_AREA=1` is not run, and the run is `INCONCLUSIVE`.
+- No `BEST:` is given. An earlier change tried in the same `fix` was compared by the partial check only.
+
+Cost:
+
+- It is one more flow run, so `--execute` can run the flow up to three times.
+- It uses `<work-dir>/control`, and `--timeout` applies to it too.
+- It is not made if an earlier change ends the `fix` first.
+
+Checks on the `ABC_AREA=1` run:
+
+- It must keep `1_synth.sdc` and the latest SDC after synthesis identical. It can rename cells, so an SDC that names cells differs and the run is `INCONCLUSIVE`.
+- It must log the same RTLIL SHA-1 at `1_1_yosys_canonicalize` as the control run. If it differs or is missing, the run is `INCONCLUSIVE`.
+
+With `--design-config`, mounted files are also checked.
+
+- Every mounted directory is hashed before the first run and again after the `ABC_AREA=1` run. Symlinks are not followed, only their targets compared.
+- If any file was added, removed, changed or could not be read, the run is `INCONCLUSIVE` and no `BEST:` is given.
+- Unrelated files count too, such as `.git` or editor files.
+- A file edited and reverted during the runs is not seen.
+
+What the control run cannot detect:
+
+- A missing setting that does not affect the original but matters with `ABC_AREA=1`.
+- A file edited between the original run and the control run is seen only through the SDCs, netlist and metrics above.
+
+## Verdicts
+
+A run can lose the original error and still fail, and the verdict says so.
+
+### Utilization fix
+
+| Verdict | Meaning |
+| --- | --- |
+| `FIXED` | The original error is gone, no error is logged, and no step is cut off. Setup and hold slack were measured at `6_report`, the final routing DRC and antenna counts were recorded, and nothing fails |
+| `ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS` | A later error, or a setup, hold, routing DRC or antenna failure |
+| `NOT FIXED` | The same error is logged, or another error stopped it before getting past that stage |
+| `INCONCLUSIVE` | The re-run cannot be judged |
+
+### Timing fixes
+
+Each verdict comes with setup WS and TNS, hold WS, area, routed DRC and antenna nets as `original -> re-run`.
+
+| Verdict | Meaning |
+| --- | --- |
+| `FIXED` | Final setup slack is not negative, hold is clean and no routing DRC or antenna violation is left |
+| `TIMING MET, BUT WORSE ELSEWHERE` | The same for timing, but routed DRC or antenna violations went up |
+| `IMPROVED, STILL FAILS` | Setup WS gained at least 5% of the original miss and TNS is at most 5% worse. Or setup timing is met and nothing got worse, but routing DRC or antenna violations are left |
+| `SETUP BETTER, BUT WORSE ELSEWHERE` | Setup gained that much, but hold turned negative or more negative, or routed DRC or antenna violations went up |
+| `NO CLEAR IMPROVEMENT` | None of the above |
+| `NOT FIXED` | The re-run logged an error |
+| `INCONCLUSIVE` | Cannot be judged. This includes timing met, but a routed DRC or antenna count not measured in both runs |
+
+## Exit codes
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Dry run with a proposal, any run `FIXED`, or an original reported `OK` or `OK SO FAR` |
+| 1 | At least one conclusive run and none `FIXED` |
+| 2 | Bad arguments, no logs, unsafe work directory, failed makefile check, or Docker or image missing |
+| 3 | Every run inconclusive |
+| 4 | No known fix applies |
+| 130 | Interrupted |
+
+Exit 4 includes:
+
+- Hold-only and routing-only failures.
+- A setup timing failure with no setup slack at `6_report`.
+- An original that is cut off, or `NOT VERIFIED` with no failure found.
+- With `--execute`, a timing failure whose original lacks a constraints or netlist file.
+
+## Limits
+
+- A fix is proposed only for the errors and setup timing cases above.
+- A cut-off step means `fix` proposes nothing.
+- The same-design checks are [partial](#how-runs-are-compared).

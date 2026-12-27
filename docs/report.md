@@ -1,0 +1,23 @@
+# report
+
+```
+flow-orch report [--flow-dir DIR] --platform P --design D -o report.html
+                 [--tag base] [--force] [--fix-dir FIX_WORK_DIR]
+```
+
+- The page shows the verdict, what to do, a stage table and the rest of [`diagnose`](diagnose.md) collapsed.
+- It has no script and loads nothing.
+- The output name must end in `.html`.
+- `--force` replaces an earlier report, never any other file.
+
+`--fix-dir` adds the results of a [`fix --execute`](fix.md) run.
+
+- `fix --execute` writes `fix_result.json` in its `--work-dir` for this.
+- The results are judged again from the re-run logs.
+- They are left out, with the reason, if the original run or a re-run changed since.
+- The verdict at the top is always the original's.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Page written, whatever the verdict |
+| 2 | Nothing written: no logs, refused output, unusable `--fix-dir`, or a read or write error |
