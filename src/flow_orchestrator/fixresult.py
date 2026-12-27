@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import fixes, verify
+from . import fixes, period, verify
 from .diagnosis import first_failure
 from .ingest import REPORTS, ingest_rerun
 from .model import Run
@@ -43,6 +43,7 @@ class Results:
     problem: str | None = None  # why none of the file is shown
     planned: int = 0
     finished: bool = True  # whether fix got as far as its last line
+    period: tuple[str, ...] = ()
 
 
 def write_atomic(path: Path, text: str, publish: Callable[[Path, Path], None] = os.replace) -> None:
@@ -163,12 +164,13 @@ def load(fix_dir: Path, run: Run) -> Results:
                 verdict, inputs_failed = verify.untrusted_inputs(), True
             judged.append((change, verdict, rerun))
         tried.append(Tried(label, variable, value, timed_out, verdict, None, rerun))
-    best = None
+    best, reached = None, ()
     if data["finished"]:
         if any(t.control_failed for t in tried):
             best = verify.NO_BEST
         elif inputs_failed:
             best = verify.NO_BEST_INPUTS
         elif judged and all(t.problem is None for t in tried):
-            best = verify.best_line(judged)
-    return Results(tuple(tried), best, planned=data["planned"], finished=data["finished"])
+            best, reached = verify.best_line(judged), tuple(period.after_tries(run, judged))
+    return Results(tuple(tried), best, planned=data["planned"], finished=data["finished"],
+                   period=reached)

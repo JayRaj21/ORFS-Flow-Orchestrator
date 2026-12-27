@@ -1027,3 +1027,29 @@ All builds finished with no routed DRC or antenna violations. The `ABC_AREA=1` r
 block and the worst hold path. The path is checked against `timing__hold__ws`, as for setup. Skew is computed from the
 two clock arrivals of the path, not taken from `clock__skew__hold`, which includes uncertainty. Setup output is
 unchanged. No advice is given. Tested on the fixtures and synthetic reports.
+
+## 2026-12-26 — Clock period reached
+
+A finished run that misses setup, with nothing that closes it, now says what period its final layout reached:
+`1/fmax` from `6_report`, which in real runs equals the asked period minus setup WS, I/O paths with fixed delay
+included. The asked period comes from the `create_clock` in the latest SDC written after synthesis, not from the
+path report, which rounds to two decimals. `1/fmax` must be within 2e-4 of the asked period of `asked - WS`; the
+largest miss seen in real runs was 4e-6. The wording is "reached". It never says to use that period or that a run at it will pass, and no SDC is
+edited or proposed.
+
+| Run | Asked | Setup WS | Reached |
+| --- | --- | --- | --- |
+| riscv32i | 6 ns | -1.810 | 7.810 |
+| PicoRV32 | 3 ns | -0.659 | 3.659 |
+| PicoRV32 | 2 ns | -1.565 | 3.565 |
+| ibex tight | 5 ns | -3.929 | 8.929 |
+| asap7 gcd | 310 ps | -81.247 | 391.247 |
+
+The ibex figure shows why it is not a promise: the real 10 ns run missed by 0.053.
+
+**Limits.**
+
+1. It describes one finished layout. A new run is placed and routed differently and can still miss.
+2. I/O delays that grow with the period need longer. Only the worst path's is estimated, as an inference.
+3. Half-cycle, multicycle and cross-clock paths may need longer.
+4. Nothing is said for more than one clock, without a readable SDC, or when fmax and setup WS disagree.

@@ -49,6 +49,9 @@ class Control:
     timed_out: bool
 
 
+MET_UNCOMPARED = "INCONCLUSIVE: setup timing is met, but routing results cannot be compared"
+
+
 def _inconclusive(why: str, *notes: str) -> Verdict:
     return Verdict("inconclusive", f"INCONCLUSIVE: {why}", notes)
 
@@ -267,18 +270,24 @@ def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tupl
     return compared, differs
 
 
-def best_line(tried: list[tuple[TimingChange, Verdict, Run]]) -> str:
-    best, drawbacks = None, []
-    for change, verdict, rerun in tried:
-        text = f"{change.variable} -> {change.new}: {verdict.headline}"
-        if verdict.kind == "worse_elsewhere":
-            drawbacks.append(text)
+def best_try(tried: list[tuple[TimingChange, Verdict, Run]]) -> tuple[TimingChange, Verdict, Run] | None:
+    """The try that helped most, if any clearly did."""
+    best = None
+    for item in tried:
+        _, verdict, rerun = item
         if verdict.kind in ("fixed", "improved"):
             rank = (verdict.kind == "fixed", rerun.metric(FINAL_STAGE, _SLACK))
             if best is None or rank > best[0]:
-                best = rank, text
-    if best:
-        return f"BEST: {best[1]}"
+                best = rank, item
+    return best[1] if best else None
+
+
+def best_line(tried: list[tuple[TimingChange, Verdict, Run]]) -> str:
+    if best := best_try(tried):
+        change, verdict, _ = best
+        return f"BEST: {change.variable} -> {change.new}: {verdict.headline}"
+    drawbacks = [f"{change.variable} -> {change.new}: {verdict.headline}"
+                 for change, verdict, _ in tried if verdict.kind == "worse_elsewhere"]
     if drawbacks:
         return f"BEST: no change without a drawback; {'; '.join(drawbacks)}"
     return "BEST: none of the changes clearly helped"
@@ -440,8 +449,7 @@ def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int |
             return Verdict("improved", f"IMPROVED, STILL FAILS: setup timing is met ({slacks}), but {dx.routing}",
                            notes)
         if unmeasured := _unmeasured_routing(original, rerun):
-            return _inconclusive("setup timing is met, but routing results cannot be compared",
-                                 *unmeasured, *notes)
+            return Verdict("inconclusive", MET_UNCOMPARED, (*unmeasured, *notes))
         return Verdict("fixed", f"FIXED: setup timing is met ({slacks})", notes)
     also_routing = f", and it also fails routing: {dx.routing}" if dx.routing else ""
     gain = new - old

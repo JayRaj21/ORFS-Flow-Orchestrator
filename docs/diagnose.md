@@ -56,6 +56,19 @@ A timing failure lists log messages only for setup.
 - TNS can leave out pins that the violation count includes. So that quotient is not an average miss.
 - A second path block is added for the first of those stages.
 
+`CLOCK PERIOD REACHED` may be added.
+
+- It is the period the finished layout reached, `1/fmax` from `6_report`, in the platform's time unit. It also shows the period that was asked for.
+- The asked period is the `-period` of the `create_clock` in the latest SDC the run wrote after synthesis, normally `results/.../6_final.sdc`.
+- If the worst path has I/O delay, a second line says what that path needs should the delay grow with the period. It is left out if the two decimals of the delay in the report are too coarse for that estimate.
+- It is not a period to set and not a promise. A new run at that period can still miss. Half-cycle, multicycle and cross-clock paths, and other I/O delays that grow with the period, may need longer.
+- It is absent unless final setup slack is negative. So passing, hold-only and routing-only runs have none.
+- It is also absent for a logged error or a cut-off step.
+- It is absent too if the worst path's detail is not readable.
+- It is absent without such an SDC, or if the SDC does not have exactly one `create_clock` (virtual clocks count) with a readable period.
+- It is absent unless `6_report` has exactly one per-clock fmax, the clock name matches the SDC and the path group, and `1/fmax` agrees with the asked period minus setup WS.
+- It is absent if the reached period would not print above the asked one.
+
 `REPAIR GAVE UP AT` may be added.
 
 - It quotes what `repair_timing` logged before RSZ-0062.

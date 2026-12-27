@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import catalog, designfiles, fixes, fixresult, inputs, report, timing, trend, verify
+from . import catalog, designfiles, fixes, fixresult, inputs, period, report, timing, trend, verify
 from .diagnosis import Diagnosis, cut_lines, first_failure, ok_lines
 from .ingest import ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Run, Severity
@@ -247,8 +247,12 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         return 130
     if control_failed:
         print(verify.NO_BEST)
+    elif inputs_failed:
+        print(verify.NO_BEST_INPUTS)
     else:
-        print(verify.NO_BEST_INPUTS if inputs_failed else verify.best_line(tried))
+        for line in period.after_tries(run, tried):
+            print(line)
+        print(verify.best_line(tried))
     if records:
         _save(top, run, original_fp, records, len(tries), all_recorded)
     kinds = [verdict.kind for _, verdict, _ in tried]
@@ -338,6 +342,8 @@ def _fix(a) -> int:
                 print(line)
         codes = dict.fromkeys(f"[ERROR {f.code}]" for f in dx.evidence if f.severity == Severity.ERROR)
         print(" ".join([f"{name}: FIRST FAILURE {dx.first_failure}", *codes]))
+        for line in period.lines(run):
+            print(line)
         print("NO KNOWN FIX APPLIES")
         return 4
     target, change = proposal

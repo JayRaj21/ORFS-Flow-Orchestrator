@@ -26,6 +26,8 @@ WORST SETUP PATH AT 2_1_floorplan (2_floorplan_final.rpt:175): register to regis
   largest cell delays: _27398_ (FA_X1) 0.12, fanout 1; _27644_ (FA_X1) 0.12, fanout 1; _27420_ (FA_X1) 0.10, fanout 1
   9 of the 42 cells have "buf" in their type name; together 0.30
   worst slack in other path groups: asynchronous 1.00, gated clock 0.53
+CLOCK PERIOD REACHED by this run: 2.088 for core_clock, 1.20 asked (setup only, from fmax at 6_report)
+  (inferred) This describes the finished layout. A new run at that period can still miss. Half-cycle, multicycle and cross-clock paths, and other I/O delays that grow with the period, may need longer
 REPAIR GAVE UP AT 2_1_floorplan (RSZ-0062): repair_timing at 2_1_floorplan started at WNS -1.186 with 1879 violating endpoints and stopped at WNS -0.814 with 1872, after growing area +0.8%
   observed 2_1_floorplan.log:37: 0* | 0 | 0 | 0 | 0 | 0 | +0.0% | -1.186 | -842.1 | -1460.7 | 1879 | gen_regfile_ff.register_file_i.rf_reg\[124\]$_DFFE_PN0P_/D
   observed 2_1_floorplan.log:207: final | 0 | 262 | 0 | 0 | 6 | +0.8% | -0.814 | -705.8 | -1230.1 | 1872 | gen_regfile_ff.register_file_i.rf_reg\[279\]$_DFFE_PN0P_/D

@@ -76,6 +76,9 @@ LATE_SDCS = ("6_final.sdc", "6_1_fill.sdc", "5_route.sdc", "5_1_grt.sdc", "4_cts
 # the netlist records where each source file was
 _SRC_ATTR = rb'\(\* src = "[^"\\\n]*(?:\\.[^"\\\n]*)*" \*\)'
 _SRC_ATTR_RE = re.compile(rb"(?m)^[ \t]*" + _SRC_ATTR + rb"\r?\n|" + _SRC_ATTR + rb" ?")
+_CREATE_CLOCK_RE = re.compile(r"(?m)^[ \t]*create_clock\b.*$")
+_CLOCK_NAME_RE = re.compile(r"\s-name\s+(\S+)")
+_CLOCK_PERIOD_RE = re.compile(r"\s-period\s+(\S+)")
 _REPORT_LIMIT = 8 * 1024 * 1024
 _LINE_LIMIT = 4096
 _SECTIONS = {"report_checks -path_delay max": "max", "report_checks -path_delay max reg to reg": "reg_to_reg",
@@ -405,6 +408,27 @@ def _synth_digests(results_dir: Path) -> dict[str, str]:
     return out
 
 
+def _only_clock(results_dir: Path) -> tuple[str, float] | None:
+    path = next((p for name in LATE_SDCS if (p := results_dir / name).is_file()), None)
+    if path is None:
+        return None
+    try:
+        with open(path, "rb") as f:
+            commands = _CREATE_CLOCK_RE.findall(f.read(_REPORT_LIMIT).decode(errors="replace"))
+    except OSError:
+        return None
+    if len(commands) != 1:
+        return None
+    name, period = _CLOCK_NAME_RE.search(commands[0]), _CLOCK_PERIOD_RE.search(commands[0])
+    if not name or not period:
+        return None
+    try:
+        value = float(period[1])
+    except ValueError:
+        return None
+    return (name[1], value) if math.isfinite(value) and value > 0 else None
+
+
 def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path, Path]:
     return (flow_dir / "logs" / platform / design / tag,
             flow_dir / "reports" / platform / design / tag)
@@ -419,7 +443,9 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
         run.observations += _log_observations(st)
     run.paths = _report_paths(run)
     # logs_dir is <flow>/logs/<platform>/<design>/<tag>
-    run.synth = _synth_digests(run.logs_dir.parent.parent.parent.parent / "results" / platform / design / tag)
+    results = run.logs_dir.parent.parent.parent.parent / "results" / platform / design / tag
+    run.synth = _synth_digests(results)
+    run.clock = _only_clock(results)
     return run
 
 

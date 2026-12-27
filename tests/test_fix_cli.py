@@ -476,15 +476,22 @@ def test_timing_stops_when_synthesis_differs(tmp_path, fake_docker, monkeypatch,
 
 def test_timing_without_a_candidate(tmp_path, capsys):
     assert main(_argv(tmp_path / "work", flow=FIXTURES / "nangate45_gcd_base")) == 4
-    assert capsys.readouterr().out == ("nangate45/gcd/base: FIRST FAILURE 4_1_cts\nNO KNOWN FIX APPLIES\n")
+    first, *reached, last = capsys.readouterr().out.splitlines()
+    assert (first, last) == ("nangate45/gcd/base: FIRST FAILURE 4_1_cts", "NO KNOWN FIX APPLIES")
+    assert reached[0] == ("CLOCK PERIOD REACHED by this run: 0.493 for core_clock, 0.46 asked "
+                          "(setup only, from fmax at 6_report)")
+    assert len(reached) == 3 and "needs about 0.501" in reached[1]
 
 
 def test_timing_without_synth_results(tmp_path, fake_docker, capsys):
+    flow = tmp_path / "flow"
+    for part in ("logs", "reports"):
+        shutil.copytree(AES / part, flow / part)
     note = "NOTE: the original run has no readable 1_synth.sdc or 1_2_yosys.v or 6_final.sdc in "
-    assert main(_timing_argv(tmp_path / "work", AES)) == 0
+    assert main(_timing_argv(tmp_path / "work", flow)) == 0
     out = capsys.readouterr().out
     assert note in out and "TRY 1 of 1" in out
-    assert main(_timing_argv(tmp_path / "work", AES, "--execute")) == 4
+    assert main(_timing_argv(tmp_path / "work", flow, "--execute")) == 4
     assert note in capsys.readouterr().out
     assert not (fake_docker / "calls").exists() and not (tmp_path / "work").exists()
 

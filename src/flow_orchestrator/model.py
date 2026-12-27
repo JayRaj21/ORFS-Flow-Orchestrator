@@ -112,6 +112,7 @@ class Run:
     observations: list[Observation] = field(default_factory=list)
     paths: list[SetupPath] = field(default_factory=list)
     synth: dict[str, str] = field(default_factory=dict)  # file name -> SHA-256, only for files that exist
+    clock: tuple[str, float] | None = None  # name and period, if the latest SDC creates exactly one clock
 
     def metric(self, stage_id: str, suffix: str) -> float | None:
         """The measured value; None if it was not recorded or there were no paths to measure."""

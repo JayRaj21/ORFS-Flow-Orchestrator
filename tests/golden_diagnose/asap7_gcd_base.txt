@@ -24,6 +24,8 @@ WORST SETUP PATH AT 2_1_floorplan (2_floorplan_final.rpt:62): register to regist
   required 301.03 = clock edge 310.00 + clock network 0.00 - library setup time 8.97
   largest cell delays: _628_ (HAxp5_ASAP7_75t_R) 69.05, fanout 7; _640_ (HAxp5_ASAP7_75t_R) 53.11, fanout 5; _371_ (OR2x2_ASAP7_75t_R) 30.17, fanout 4
   1 of the 16 cells have "buf" in their type name; together 21.80
+CLOCK PERIOD REACHED by this run: 391.247 for core_clock, 310.00 asked (setup only, from fmax at 6_report)
+  (inferred) This describes the finished layout. A new run at that period can still miss. Half-cycle, multicycle and cross-clock paths, and other I/O delays that grow with the period, may need longer
 REPAIR GAVE UP AT 2_1_floorplan (RSZ-0062): repair_timing at 2_1_floorplan started at WNS -141.886 with 26 violating endpoints and stopped at WNS -131.47 with 18, after growing area +0.2%
   observed 2_1_floorplan.log:41: 0* | 0 | 0 | 0 | 0 | 0 | +0.0% | -141.886 | -3004.1 | -2170.7 | 26 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
   observed 2_1_floorplan.log:81: final | 0 | 3 | 0 | 0 | 11 | +0.2% | -131.470 | -2793.8 | -2010.5 | 18 | dpath.a_reg.out\[11\]$_DFFE_PP_/D
