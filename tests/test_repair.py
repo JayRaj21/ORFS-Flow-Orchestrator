@@ -12,6 +12,8 @@ MARK = "REPAIR GAVE UP AT"
 GCD_BASE = [
     "REPAIR GAVE UP AT 4_1_cts (RSZ-0062): repair_timing at 4_1_cts started at WNS -0.065 with 12 violating"
     " endpoints and stopped at WNS -0.03 with 22, after growing area +16.6%",
+    "  columns: iteration | removed buffers | resized | inserted buffers | cloned | pin swaps | area | WNS | StTNS |"
+    " EnTNS | violating endpoints | worst endpoint",
     "  observed 4_1_cts.log:85: 0* | 0 | 0 | 0 | 0 | 0 | +0.0% | -0.065 | -1.4 | -0.5 | 12 | resp_msg[14]",
     "  observed 4_1_cts.log:159: final | 0 | 139 | 22 | 0 | 36 | +16.6% | -0.030 | -0.7 | -0.3 | 22 | resp_msg[14]",
     "  observed 4_1_cts.log:164: [WARNING RSZ-0062] Unable to repair all setup violations.",
@@ -40,14 +42,14 @@ def _cli(tmp_path, log, capsys):
     d.mkdir(parents=True)
     (d / "2_1_floorplan.log").write_text(log)
     (d / "2_1_floorplan.json").write_text(json.dumps(JSON))
-    rc = cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p",
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(tmp_path), "--platform", "p",
                    "--design", "d", "--tag", "t"])
     return rc, capsys.readouterr().out
 
 
 def _fixture(name, capsys):
     m = json.loads((FIXTURES / name / "MANIFEST.json").read_text())
-    rc = cli.main(["diagnose", "--flow-dir", str(FIXTURES / name), "--platform", m["platform"],
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(FIXTURES / name), "--platform", m["platform"],
                    "--design", m["design"], "--tag", m["tag"]])
     return rc, capsys.readouterr().out
 
@@ -117,7 +119,8 @@ def test_moved_stage_repair_blocks(tmp_path, capsys, stages):
     for stage, ws, fmax in (("2_1_floorplan", -0.1, 100.0), ("5_1_grt", -0.5, 90.0)):
         (d / f"{stage}.log").write_text(_log() if stage in stages else "")
         (d / f"{stage}.json").write_text(json.dumps({"x__timing__setup__ws": ws, "x__timing__fmax": fmax}))
-    cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d", "--tag", "t"])
+    cli.main(["diagnose", "--verbose", "--flow-dir", str(tmp_path), "--platform", "p", "--design", "d",
+              "--tag", "t"])
     out = capsys.readouterr().out
-    assert "FIRST FAILURE: 5_1_grt " in out
+    assert "FIRST FAILURE: 2_1_floorplan " in out and "  got much worse at 5_1_grt: -0.100 -> -0.500" in out
     assert [ln.split()[4] for ln in out.splitlines() if ln.startswith(MARK)] == list(stages)

@@ -27,6 +27,31 @@ class Reached:
     scaled: float | None  # what the worst path needs if its I/O delay grows with the period
 
 
+def time_unit(run: Run) -> str | None:
+    """"ns" or "ps", if at some stage the clock period less setup slack is 1/fmax in that unit and only that one."""
+    if run.clock:
+        asked = run.clock[1]
+    else:
+        logged = verify.observed_values(run, "clock_period")
+        if len(logged) != 1:
+            return None
+        asked = logged[0]
+    if asked <= 0:
+        return None
+    measured = [(run.metric(s.id, _SETUP), run.metric(s.id, "timing__fmax")) for s in run.stages]
+    units = {unit for unit, per_second in zip(("ns", "ps"), _PER_SECOND)
+             for ws, fmax in measured
+             if ws is not None and fmax is not None and fmax > 0
+             and abs(per_second / fmax - (asked - ws)) <= _TOLERANCE * asked}
+    return units.pop() if len(units) == 1 else None
+
+
+def times(*runs: Run) -> str:
+    units = {time_unit(run) for run in runs}
+    unit = units.pop() if len(units) == 1 else None
+    return "times in " + (unit or "the platform's unit")
+
+
 def reached(run: Run) -> Reached | None:
     ws = run.metric(FINAL_STAGE, _SETUP)
     if ws is None or ws >= 0:
@@ -83,6 +108,17 @@ def lines(run: Run, who: str = "this run") -> list[str]:
     out.append("  (inferred) This describes the finished layout. A new run at that period can still miss. "
                "Half-cycle, multicycle and cross-clock paths, and other I/O delays that grow with the period, "
                "may need longer")
+    return out
+
+
+def brief(run: Run) -> list[str]:
+    r = reached(run)
+    if r is None:
+        return []
+    out = [f"CLOCK PERIOD REACHED: {r.period:.3f}, asked {_asked(r.asked)} ({r.clock}, setup only)",
+           "  (inferred) A new run at that period can still miss"]
+    if r.scaled is not None:
+        out.append(f"  (inferred) About {r.scaled:.3f} if the {r.io_delay:.2f} I/O delay grows with the period")
     return out
 
 

@@ -12,6 +12,7 @@ from flow_orchestrator.ingest import ingest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 GOLDEN = Path(__file__).parent / "golden_diagnose"
+GOLDEN_VERBOSE = Path(__file__).parent / "golden_diagnose_verbose"
 
 
 @pytest.fixture
@@ -126,6 +127,30 @@ def test_stopped_early(logs, capsys):
                       "the flow was stopped there or interrupted between steps")
 
 
+def _stop_after_place(logs, suffix):
+    for p in logs.iterdir():
+        if p.name > "3_6":
+            p.unlink()
+    _set(logs, "3_5_place_dp", suffix, -0.5)
+
+
+def test_setup_miss_in_a_stopped_flow(logs, capsys):
+    _stop_after_place(logs, "timing__setup__ws")
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 1
+    assert out[1].endswith("(-0.500) at 3_5_place_dp, the last stage measured")
+    assert "WHAT TO DO: this run did not reach 6_report, so no change is proposed" in out
+    assert not any("no known setting" in x for x in out)
+
+
+def test_no_final_setup_slack_at_6_report(logs, capsys):
+    _set(logs, "6_report", "timing__setup__ws", None)
+    _set(logs, "6_report", "timing__hold__ws", -0.1)
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 1
+    assert "WHAT TO DO: no setup slack was measured at 6_report, so no change is proposed" in out
+
+
 def test_empty_log_dir(logs, capsys):
     for p in logs.iterdir():
         p.unlink()
@@ -142,9 +167,11 @@ def test_hold_from_cts(logs, capsys):
     rc, out = _diagnose(logs, capsys)
     assert rc == 1
     assert out[1:] == [
-        "FIRST FAILURE: 4_1_cts — hold worst slack is negative from 4_1_cts (-0.120) "
-        "through the final measured stage 6_report (-0.095)",
-        "  hold at 6_report: TNS -3.100, 41 violating endpoints"]
+        "FIRST FAILURE: 4_1_cts — hold worst slack is negative from there (-0.120) to 6_report (-0.095)",
+        "  hold at 6_report: TNS -3.100, 41 violating endpoints",
+        "WHAT TO DO: no known setting fixes this",
+        "KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path",
+        "  ends; times in ns."]
 
 
 def test_hold_dip_that_recovers(logs):
@@ -397,10 +424,12 @@ def test_no_hold_paths_is_ok(logs, capsys):
     assert "e+39" not in _stages(logs, capsys)
 
 
-@pytest.mark.parametrize("golden", sorted(GOLDEN.glob("*.txt")), ids=lambda p: p.stem)
-def test_diagnose_output_unchanged(golden, capsys):
-    fx = FIXTURES / golden.stem
+@pytest.mark.parametrize("folder, extra", [(GOLDEN, ()), (GOLDEN_VERBOSE, ("--verbose",))],
+                         ids=["default", "verbose"])
+@pytest.mark.parametrize("name", sorted(p.stem for p in GOLDEN.glob("*.txt")))
+def test_diagnose_output_unchanged(name, folder, extra, capsys):
+    fx = FIXTURES / name
     m = json.loads((fx / "MANIFEST.json").read_text())
-    rc = cli.main(["diagnose", "--flow-dir", str(fx), "--platform", m["platform"],
+    rc = cli.main(["diagnose", *extra, "--flow-dir", str(fx), "--platform", m["platform"],
                    "--design", m["design"], "--tag", m["tag"]])
-    assert capsys.readouterr().out + f"exit={rc}\n" == golden.read_text()
+    assert capsys.readouterr().out + f"exit={rc}\n" == (folder / f"{name}.txt").read_text()

@@ -64,7 +64,7 @@ def _ident(fx):
 
 def _diagnose(fx, capsys):
     p, d, t = _ident(fx)
-    rc = cli.main(["diagnose", "--flow-dir", str(fx), "--platform", p, "--design", d, "--tag", t])
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(fx), "--platform", p, "--design", d, "--tag", t])
     return rc, capsys.readouterr().out
 
 
@@ -98,7 +98,7 @@ def _cli(tmp_path, files, capsys):
     d.mkdir(parents=True)
     for name, body in files.items():
         (d / name).write_text(body if isinstance(body, str) else json.dumps(body))
-    rc = cli.main(["diagnose", "--flow-dir", str(tmp_path), "--platform", "p",
+    rc = cli.main(["diagnose", "--verbose", "--flow-dir", str(tmp_path), "--platform", "p",
                    "--design", "d", "--tag", "t"])
     return rc, capsys.readouterr().out
 

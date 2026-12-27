@@ -1097,3 +1097,11 @@ the final layout in the results, because a killed GDS merge can leave a log that
 
 **Limits.** Few designs and platforms, and no run that was short by between 11% and 20% and then recovered or
 failed to say where the line should be. The warning is not a certainty.
+
+## 2026-12-27 — Answer first in diagnose, report and compare
+
+`diagnose` now prints the answer and `--verbose` the evidence; `compare` starts with what got worse and better. No
+verdict or exit code changed. The first failure shown is where setup slack turned negative, with a later material
+worsening on its own line. The TNS by endpoint count quotient was dropped, since it is not an average miss. The time
+unit is named only when the clock period and fmax tell it. GPL-0301's catalog entry comes from its message text alone;
+the OpenROAD source was not read.

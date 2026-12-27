@@ -1,7 +1,8 @@
 """Catalog of known message ids: what they mean, likely causes and what to try.
 
-Every item comes from reading the OpenROAD and ORFS sources. An item that is
-reasoned from them rather than stated in them is marked inferred. The README
+Every item comes from reading the OpenROAD and ORFS sources, except GPL-0301,
+which is taken from its message text alone. An item that is reasoned rather
+than stated in a source is marked inferred. The README
 holds the compact table (`flow-orch catalog --compact`) and docs/messages.md
 holds the full table (`flow-orch catalog --markdown`); both are generated from
 this module.
@@ -158,6 +159,15 @@ ENTRIES: tuple[Entry, ...] = (
         "The message asks to check PLACE_DENSITY_LB_ADDON is 0-0.99",
     ),
     Entry(
+        "GPL-0301", E, "capacity",
+        "Global placement stopped because the utilization it computed is above 100%.",
+        (_i("The core is too small for the cell area, for example because CORE_UTILIZATION is very high"),),
+        (_i("Lower CORE_UTILIZATION or use a larger core"),),
+        "Message text only; OpenROAD source not read",
+        "Global placement stopped: utilization is above 100%",
+        "Lower CORE_UTILIZATION or use a larger core",
+    ),
+    Entry(
         "GRT-0116", E, "capacity",
         "Global routing finished with congestion (overflow). An error unless congestion is allowed or CUGR is used, when it is warning GRT-0115.",
         (
@@ -292,6 +302,11 @@ def hint_lines(e: Entry) -> list[str]:
         f"likely cause: {'; '.join(_causes(e, _plain))}",
         f"what to try: {try_text(e)}",
     ]
+
+
+def short_lines(e: Entry) -> list[str]:
+    advice = _plain(Item(e.try_short, e.fixes[0].inferred)) if e.fixes else NO_FIX
+    return [f"meaning: {e.meaning}", f"what to try: {advice}"]
 
 
 def _ordered() -> list[Entry]:

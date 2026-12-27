@@ -5,7 +5,9 @@ flow-orch report [--flow-dir DIR] --platform P --design D -o report.html
                  [--tag base] [--force] [--fix-dir FIX_WORK_DIR]
 ```
 
-- The page shows the verdict, what to do, a stage table and the rest of [`diagnose`](diagnose.md) collapsed.
+- The page shows the verdict, what to do, a stage table and the short [`diagnose`](diagnose.md) output.
+- What `diagnose --verbose` prints is collapsed under `Full detail`.
+- The stage table marks `FIRST FAILURE`, and `GOT MUCH WORSE` if that is a later stage.
 - For a setup miss it may show [`CLOCK PERIOD REACHED`](diagnose.md#setup-timing-blocks) for the original run and, with `--fix-dir`, for the best run after the tries.
 - It has no script and loads nothing.
 - The output name must end in `.html`.

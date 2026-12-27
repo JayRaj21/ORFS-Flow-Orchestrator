@@ -1,6 +1,8 @@
 import json
 import os
+import re
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -268,3 +270,60 @@ def test_leftover_sdc_after_the_stop_is_not_used(tmp_path):
     assert c.blocked is None
     assert exit_code(c) == 1
     assert "timing not compared: constraints differ" not in c.missing
+
+
+def _edit_floorplan(flow, pattern, new):
+    path = _log(flow, "2_1_floorplan.log")
+    text, count = re.subn(pattern, new, path.read_text())
+    assert count
+    path.write_text(text)
+
+
+@pytest.mark.parametrize("was, shown", [("55", "core utilization 55% -> 45%, "),
+                                        ("45", "core utilization 45% in both, ")])
+def test_core_utilization(tmp_path, was, shown):
+    old, new = _copy(tmp_path, "old"), _copy(tmp_path, "new")
+    for flow, value in ((old, was), (new, "45")):
+        _edit_floorplan(flow, r"using utilization: [\d.]+%", f"using utilization: {value}.00%")
+    assert compare(_load(old), _load(new)).inputs.startswith(shown)
+
+
+def test_core_utilization_missing(tmp_path):
+    old, new = _copy(tmp_path, "old"), _copy(tmp_path, "new")
+    for flow in (old, new):
+        _edit_floorplan(flow, r".*IFP-0107.*\n", "")
+    assert compare(_load(old), _load(new)).inputs.startswith("clock period ")
+
+
+def test_earlier_stages_only_are_counted(tmp_path):
+    old, new = _copy(tmp_path, "old"), _copy(tmp_path, "new")
+    _set(new, "4_1_cts", "cts__timing__setup__ws", 1.0)
+    out = lines(compare(_load(old), _load(new)))
+    assert out[:2] == ["WORSE: nothing beyond the thresholds",
+                       "BETTER: nothing at the final stage (1 earlier stage, below)"]
+
+
+def test_one_sided_rows_are_collapsed():
+    out = lines(_compare("base", "killed_place"))
+    assert not any(x.endswith("-> -") or " - -> " in x for x in out)
+    assert any(x.startswith("  only in the old run: setup WS ") for x in out)
+
+
+def test_status_and_path_lines():
+    out = lines(_compare("base", "util_75"))
+    at = next(i for i, x in enumerate(out) if x.startswith("OLD: "))
+    assert out[at:at + 4] == [
+        "OLD: fails at 4_1_cts (setup)", f"  {run_dirs(FIXTURES / 'nangate45_gcd_base', P, D, T)[0]}",
+        "NEW: stops at 4_1_cts [ERROR DPL-0038]", f"  {run_dirs(FIXTURES / 'nangate45_gcd_util_75', P, D, T)[0]}"]
+
+
+def test_not_comparable_still_says_why_a_run_is_not_verified(tmp_path):
+    old, new = _copy(tmp_path, "old"), _copy(tmp_path, "new")
+    _set(new, "6_report", "timing__setup__ws", None)
+    old_run, new_run = _load(old), _load(new)
+    new_run = replace(new_run, sdcs={name: replace(sdc, clock=("core_clock", 2.0))
+                                     for name, sdc in new_run.sdcs.items()})
+    out = lines(compare(old_run, new_run))
+    assert out[0].startswith("NOT COMPARABLE: clock period")
+    assert "  the new run is not verified: no setup slack was measured at 6_report" in out
+    assert "  the clock period is not known in both runs" not in out

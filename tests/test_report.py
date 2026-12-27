@@ -87,11 +87,14 @@ def test_everything_diagnose_and_stages_print_is_on_the_page(fx, tmp_path, capsy
     p, d, t = _ident(fx)
     page = _page(fx, tmp_path, p=p, d=d, t=t)
     capsys.readouterr()
-    main(_args("diagnose", fx, p, d, t))
-    lines = capsys.readouterr().out.splitlines()
-    for line in lines:
-        assert _shown(line) in page.text
-    assert page.text.count("(inferred)") >= sum(x.count("(inferred)") for x in lines)
+    for extra in ((), ("--verbose",)):
+        main([*_args("diagnose", fx, p, d, t), *extra])
+        # the page's own "What to do" says this with the full command
+        out = capsys.readouterr().out.replace("Full detail: --verbose", "")
+        lines = [x for x in out.splitlines() if not x.startswith("WHAT TO DO:")]
+        for line in lines:
+            assert _shown(line) in page.text
+        assert page.text.count("(inferred)") >= sum(x.count("(inferred)") for x in lines)
     logs, reports = run_dirs(fx, p, d, t)
     headers, cells = trend.table_cells(trend.stage_rows(ingest(p, d, t, logs, reports)))
     rows = {row[0]: row for row in page.rows}
@@ -188,7 +191,7 @@ def test_many_errors(tmp_path):
     flow = _flow(tmp_path, {"3_1_place_gp_skip_io.log": "[ERROR FLW-0024] Place density exceeds 1.0\n" * 100000})
     page = _page(flow, tmp_path)
     assert "5 of 100000 messages shown" in page.text
-    assert page.text.count("[ERROR FLW-0024]") == 5
+    assert page.text.count("[ERROR FLW-0024]") == 10  # shown openly, and again in the full detail
     assert (tmp_path / "out.html").stat().st_size < 100_000
 
 
@@ -310,3 +313,29 @@ def test_flow_dir_is_not_written(tmp_path):
     before = _snapshot(flow)
     _page(flow, tmp_path)
     assert _snapshot(flow) == before
+
+
+def test_stopped_flow_says_no_change_is_proposed(tmp_path):
+    flow = _flow(tmp_path, {"3_5_place_dp.json": {"detailedplace__timing__setup__ws": -0.5}})
+    text = _page(flow, tmp_path).text
+    assert "This run did not reach 6_report, so no change is proposed." in text
+    assert "No known fix applies" not in text
+
+
+@pytest.mark.parametrize("name", ["nangate45_gcd_base", "nangate45_gcd_util_75"])
+def test_page_does_not_point_at_verbose(tmp_path, name):
+    assert "--verbose" not in _page(FIXTURES / name, tmp_path).text
+
+
+@pytest.mark.parametrize("tag, command", [("v1", True), ("v1.2", False)])
+def test_diagnose_offers_fix_only_for_names_fix_accepts(tmp_path, capsys, tag, command):
+    flow = tmp_path / "flow"
+    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", flow)
+    for top in ("logs", "reports"):
+        base = flow / top / "nangate45" / "gcd" / "base"
+        if base.exists():
+            base.rename(base.with_name(tag))
+    main(_args("diagnose", flow, t=tag))
+    out = capsys.readouterr().out
+    assert "WHAT TO DO: (inferred) try CORE_UTILIZATION=45" in out
+    assert ("flow-orch fix" in out) == command

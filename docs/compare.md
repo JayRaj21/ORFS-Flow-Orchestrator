@@ -13,12 +13,14 @@ Says what got worse and better between an old and a new run of one design. It on
 ## Sample
 ```
 $ flow-orch compare --flow-dir tests/fixtures/nangate45_gcd_hold --new-flow-dir tests/fixtures/nangate45_gcd_drc --platform nangate45 --design gcd
-nangate45/gcd, in the platform's time unit
-OLD tests/fixtures/nangate45_gcd_hold/logs/nangate45/gcd/base: FIRST FAILURE: 4_1_cts — hold worst slack is negative from 4_1_cts (-0.186) through the final measured stage 6_report (-0.186)
-NEW tests/fixtures/nangate45_gcd_drc/logs/nangate45/gcd/base: FIRST FAILURE: 5_2_route — detailed routing at 5_2_route left 9 routing DRC violation(s)
-INPUTS: clock period 2 in both, netlist not known, constraints not known, OpenROAD same
+nangate45/gcd, old -> new, times in ns
 WORSE: routed DRC 0 -> 9
 BETTER: hold WS -0.186 -> 0.114, hold TNS -5.944 -> 0.000
+INPUTS: core utilization 55% in both, clock period 2 in both, netlist not known, constraints not known, OpenROAD same
+OLD: fails at 4_1_cts (hold)
+  tests/fixtures/nangate45_gcd_hold/logs/nangate45/gcd/base
+NEW: fails at 5_2_route (routing)
+  tests/fixtures/nangate45_gcd_drc/logs/nangate45/gcd/base
 FINAL
   setup WS     1.170 -> 1.170
   setup TNS    0.000 -> 0.000
@@ -31,7 +33,19 @@ FINAL
 BY STAGE (labelled changes only)
   4_1_cts: BETTER hold WS -0.186 -> 0.114, hold TNS -5.942 -> 0.000
   5_1_grt: BETTER hold WS -0.184 -> 0.116, hold TNS -5.853 -> 0.000
+KEY: WS = worst slack, TNS = sum of negative slacks, negative is a miss
+  Labelled: slack or TNS changing sign or by over 5%, area by over 5%, any DRC or antenna change
 ```
+
+## Output
+
+- `WORSE` and `BETTER` come first. They list the labelled numbers at the final stage, and stops.
+- `INCOMPLETE COMPARISON` lists what could not be compared. `NOT COMPARABLE` replaces `WORSE` and `BETTER`.
+- `INPUTS` starts with core utilization, from the IFP-0107 line of each run. A floorplan set by `DIE_AREA` and
+  `CORE_AREA` may log none, and then it is `not known`, or left out if neither run has it.
+- `OLD` and `NEW` give each run's status and its log directory.
+- A final number that only one run has is listed under `only in the old run` or `only in the new run`.
+- The unit of time is named only if both runs' clock period, setup slack and fmax tell it.
 
 ## Exit codes
 | Exit | Meaning |

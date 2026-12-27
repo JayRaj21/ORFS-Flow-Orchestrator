@@ -1,0 +1,8 @@
+nangate45/gcd/base: 1 stages, 1 findings
+FIRST FAILURE: 1_1_yosys_canonicalize — 1 error message(s) logged
+  [ERROR YOSYS-ERROR] /OpenROAD-flow-scripts/flow/designs/nangate45/gcd/config.mk:1: syntax error, unexpected TOK_ID  (1_1_yosys_canonicalize.log:8)
+      category: input
+      meaning: Synthesis (Yosys) stopped with an error. This id is made up by this tool; the text after it is Yosys's own and can name the file and line.
+      likely cause: (inferred) A wrong file in a design setting, such as a non-Verilog file listed in VERILOG_FILES; (inferred) A syntax or content error in the RTL or another file Yosys reads
+      what to try: No documented fix; (inferred) Open the file and line named in the message, and check which setting points Yosys at that file
+exit=1

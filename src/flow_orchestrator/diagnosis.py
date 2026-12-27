@@ -242,6 +242,56 @@ def routing_lines(run: Run, dx: Diagnosis) -> list[str]:
     return [*out, f"  listed in {files} in the reports directory"] if files else out
 
 
+def shown_stage(dx: Diagnosis) -> str | None:
+    """The stage to name as the first failure: where setup slack turned negative, if it did."""
+    return dx.onset or dx.first_failure
+
+
+def headline(run: Run, dx: Diagnosis) -> list[str]:
+    stage = shown_stage(dx)
+    if dx.onset is not None:
+        kind, suffix, fmt = "setup", _SETUP, "{:.3f}".format
+    elif dx.hold is not None:
+        kind, suffix, fmt = "hold", _HOLD, format_hold
+    else:
+        return [f"{stage} — {dx.reason}"]
+    ws = [(st.id, v) for st in run.stages if (v := run.metric(st.id, suffix)) is not None]
+    values = dict(ws)
+    final, final_v = ws[-1]
+    last = "" if final == FINAL_STAGE else ", the last stage measured"
+    if stage == final:
+        at = f" at {final}{last}" if last else ""
+        text = f"is negative ({fmt(final_v)}){at}"
+    else:
+        text = f"is negative from there ({fmt(values[stage])}) to {final} ({fmt(final_v)}){last}"
+    out = [f"{stage} — {kind} worst slack {text}"]
+    if dx.first_failure != stage:
+        before = ws[list(values).index(dx.first_failure) - 1][1]
+        out.append(f"  got much worse at {dx.first_failure}: {fmt(before)} -> {fmt(values[dx.first_failure])}")
+    return out
+
+
+def _short_failure(dx: Diagnosis) -> str | None:
+    if dx.first_failure is None:
+        return None
+    codes = dict.fromkeys(f"[ERROR {f.code}]" for f in dx.evidence if f.severity == Severity.ERROR)
+    if codes:
+        return f"stops at {dx.first_failure} {' '.join(codes)}"
+    kinds = [kind for kind, failed in (("setup", dx.onset), ("hold", dx.hold), ("routing", dx.routing)) if failed]
+    also = f"; also fails {', '.join(kinds[1:])}" if kinds[1:] else ""
+    return f"fails at {shown_stage(dx)} ({kinds[0]}){also}"
+
+
+def short_status(run: Run, dx: Diagnosis) -> str:
+    failure = _short_failure(dx)
+    if dx.cut:
+        what = "did not succeed at" if dx.cut.kind == "no_table" else "did not finish"
+        return "; ".join(filter(None, (f"{what} {dx.cut.stage}", failure)))
+    if failure:
+        return failure
+    return "not verified" if dx.unverified else ok_status(run)
+
+
 def first_failure(run: Run) -> Diagnosis:
     for st in run.stages:  # flow order
         errors = [f for f in run.findings if f.stage == st.id and f.severity == Severity.ERROR]

@@ -1,0 +1,3 @@
+nangate45/ibex/base: 20 stages, 1011 findings
+OK: no errors; setup worst slack at the final measured stage 6_report is 0.005
+exit=0

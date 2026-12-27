@@ -27,7 +27,6 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 | setup timing | `ABC_AREA=1` | `1_2_yosys` logged ABC's speed script and an ABC pass |
 
 - The utilization change aims for about 50% design area at the last stage before the failure.
-- GPL-0301 has a fix but no hint.
 - Setup timing changes are only for runs with no logged error.
 - They are tried in the table's order. At most two are tried: the first two that apply.
 - The changes are not combined, and it stops after the first `FIXED`.
