@@ -13,7 +13,7 @@ from .model import FINAL_STAGE, Finding, Run, Severity
 
 _SLACK = "timing__setup__ws"
 _HOLD_SLACK = "timing__hold__ws"
-_REL_TOL = 1e-6
+REL_TOL = 1e-6
 _GONE = "ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS"
 _AREA = "design__instance__area"
 _REPEATED_EVERY_STAGE = (_SLACK, "timing__setup__tns", _HOLD_SLACK, _AREA, "design__io")
@@ -28,9 +28,9 @@ _REPORTED = (
     ("routed DRC", "5_2_route", DRC_COUNT),
     ("antenna nets", "5_2_route", ANTENNA_COUNT),
 )
-_MIN_GAIN = 0.05  # share of the original setup miss
-_MAX_TNS_GROWTH = 0.05
-_MAX_AREA_GROWTH = 0.05
+MIN_GAIN = 0.05  # share of the original setup miss
+MAX_TNS_GROWTH = 0.05
+MAX_AREA_GROWTH = 0.05
 
 
 @dataclass(frozen=True)
@@ -102,7 +102,7 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
             notes = ["same-design check not possible"]
         else:
             compared = True
-            if not math.isclose(a, b, rel_tol=_REL_TOL):
+            if not math.isclose(a, b, rel_tol=REL_TOL):
                 was, now = (_shown(run, check.stage, suffix) for run in (original, rerun))
                 differs.append(f"{suffix} at {check.stage} was {was} originally and {now} in the re-run")
     if differs:
@@ -183,7 +183,7 @@ def _differing(original: Run, rerun: Run, names: tuple[str, ...]) -> list[str]:
             if name in original.synth and name in rerun.synth and original.synth[name] != rerun.synth[name]]
 
 
-def _final_sdc(original: Run, rerun: Run) -> str | None:
+def final_sdc(original: Run, rerun: Run) -> str | None:
     return next((name for name in LATE_SDCS if name in original.synth and name in rerun.synth), None)
 
 
@@ -194,7 +194,7 @@ def _worse(suffix: str, a: float | None, b: float | None) -> bool:
         return b < 0 and b < a
     if suffix in (DRC_COUNT, ANTENNA_COUNT):
         return b > a
-    return suffix == _AREA and b > a * (1 + _MAX_AREA_GROWTH)
+    return suffix == _AREA and b > a * (1 + MAX_AREA_GROWTH)
 
 
 def _value(suffix: str, value: float | None) -> str:
@@ -241,7 +241,7 @@ def _unmeasured_routing(original: Run, rerun: Run) -> list[str]:
             if _reported(run, stage, suffix) is None]
 
 
-def _observed_values(run: Run, kind: str) -> list:
+def observed_values(run: Run, kind: str) -> list:
     return sorted({o.values[0] for o in run.observations if o.kind == kind})
 
 
@@ -249,11 +249,11 @@ def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tupl
     """Whether any logged line or metric could be compared, and what differs."""
     compared, differs = False, []
     for kind in change.same_obs:
-        a, b = (_observed_values(run, kind) for run in (original, rerun))
+        a, b = (observed_values(run, kind) for run in (original, rerun))
         if not a and not b:
             continue
         compared = True
-        if len(a) != len(b) or not all(math.isclose(x, y, rel_tol=_REL_TOL) for x, y in zip(a, b)):
+        if len(a) != len(b) or not all(math.isclose(x, y, rel_tol=REL_TOL) for x, y in zip(a, b)):
             was, now = (", ".join(f"{x:g}" for x in values) or "not logged" for values in (a, b))
             differs.append(f"{kind} was {was} originally and {now} in the re-run")
     for stage, suffix in change.same_metrics:
@@ -261,10 +261,10 @@ def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tupl
         if a is None and b is None:
             continue
         compared = True
-        if a is None or b is None or not math.isclose(a, b, rel_tol=_REL_TOL):
+        if a is None or b is None or not math.isclose(a, b, rel_tol=REL_TOL):
             was, now = (_shown(run, stage, suffix) for run in (original, rerun))
             differs.append(f"{suffix} at {stage} was {was} originally and {now} in the re-run")
-    final = _final_sdc(original, rerun)
+    final = final_sdc(original, rerun)
     differs += [f"{name} differs between the original run and the re-run"
                 for name in _differing(original, rerun, (*SYNTH_FILES, *([final] if final else [])))]
     return compared, differs
@@ -309,7 +309,7 @@ def _metric_differences(original: Run, control: Run) -> list[str]:
             a, b = original.recorded(stage, suffix), control.recorded(stage, suffix)
             if a is None and b is None:
                 continue
-            if a is None or b is None or not math.isclose(a, b, rel_tol=_REL_TOL):
+            if a is None or b is None or not math.isclose(a, b, rel_tol=REL_TOL):
                 was, now = (_shown(run, stage, suffix) for run in (original, control))
                 out.append(f"{suffix} at {stage} was {was} originally and {now} in the control run")
     for label, suffix in (("routed DRC", DRC_COUNT), ("antenna nets", ANTENNA_COUNT)):
@@ -326,11 +326,11 @@ def judge_control(original: Run, control: Control) -> Verdict | None:
         return _inconclusive("the control run timed out")
     if not any(s.log for s in rerun.stages):
         return _inconclusive("the control run wrote no stage logs; see make.out")
-    was, now = (_observed_values(run, "openroad_version") for run in (original, rerun))
+    was, now = (observed_values(run, "openroad_version") for run in (original, rerun))
     if was and now and was != now:
         return _inconclusive("the control run used a different OpenROAD version",
                              f"{', '.join(was)} originally and {', '.join(now)} in the control run")
-    final = _final_sdc(original, rerun)
+    final = final_sdc(original, rerun)
     if files := _differing(original, rerun, (*SYNTH_FILES, *([final] if final else []))):
         return _not_reproduced(*(f"{name} differs between the original run and the control run" for name in files))
     order = {s.id: s.order for s in rerun.stages}
@@ -383,13 +383,13 @@ def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int |
     if not seen or (value is not None and any(o.values[0] != value for o in seen)):
         notes = (f"the re-run logged an error at {errors[0].stage}",) if errors else ()
         return _inconclusive(f"the change to {change.variable} did not take effect", *notes)
-    was, now = (_observed_values(run, "openroad_version") for run in (original, rerun))
+    was, now = (observed_values(run, "openroad_version") for run in (original, rerun))
     if was and now and was != now:
         return _inconclusive("the two runs used different OpenROAD versions",
                              f"{', '.join(was)} originally and {', '.join(now)} in the re-run")
     if control is not None:
         # the same command and paths as the control run, so only the design can change this hash
-        was, now = (_observed_values(run, "rtlil_sha1") for run in (control, rerun))
+        was, now = (observed_values(run, "rtlil_sha1") for run in (control, rerun))
         if not was or not now:
             return _inconclusive("the RTLIL sha1 of 1_1_yosys_canonicalize was not logged in both the control run "
                                  "and the re-run")
@@ -401,13 +401,13 @@ def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int |
     missing = [f"{name} is missing from the results of {where}"
                for names, where in ((missing_synth(original), "the original run"), (needed(rerun), "the re-run"))
                for name in names]
-    if not missing and not errors and _final_sdc(original, rerun) is None:
+    if not missing and not errors and final_sdc(original, rerun) is None:
         missing = ["no SDC written after synthesis is in the results of both runs"]
     if missing:
         return _inconclusive("the constraints and netlist of the two runs cannot be compared", *missing)
     compared, differs = _design_differences(original, change, rerun)
     if not change.keeps_netlist:
-        constraints = ("1_synth.sdc", *filter(None, [_final_sdc(original, rerun)]))
+        constraints = ("1_synth.sdc", *filter(None, [final_sdc(original, rerun)]))
         if changed := _differing(original, rerun, constraints):
             return _inconclusive(f"the change also changed the constraints: {' and '.join(changed)}",
                                  "this change can rename cells, so an SDC that names cells differs too")
@@ -454,8 +454,8 @@ def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int |
     also_routing = f", and it also fails routing: {dx.routing}" if dx.routing else ""
     gain = new - old
     old_tns, new_tns = (run.metric(FINAL_STAGE, "timing__setup__tns") for run in (original, rerun))
-    if not (gain >= _MIN_GAIN * -old and old_tns is not None and new_tns is not None
-            and new_tns >= old_tns - _MAX_TNS_GROWTH * abs(old_tns)):
+    if not (gain >= MIN_GAIN * -old and old_tns is not None and new_tns is not None
+            and new_tns >= old_tns - MAX_TNS_GROWTH * abs(old_tns)):
         return Verdict("not_improved", f"NO CLEAR IMPROVEMENT{also_routing}", notes)
     measured = f"setup {slacks} ({gain:+.3f}, {gain / -old * 100:.1f}% of the miss)"
     if worse:

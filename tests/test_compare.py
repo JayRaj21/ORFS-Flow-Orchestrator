@@ -1,0 +1,270 @@
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from flow_orchestrator.cli import main
+from flow_orchestrator.compare import compare, exit_code, lines
+from flow_orchestrator.ingest import ingest, run_dirs
+
+FIXTURES = Path(__file__).parent / "fixtures"
+P, D, T = "nangate45", "gcd", "base"
+BASE = FIXTURES / "nangate45_gcd_base"
+WS, TNS = -0.0331449, -0.314956
+AREA = 869.82
+
+
+def _load(flow):
+    return ingest(P, D, T, *run_dirs(flow, P, D, T))
+
+
+def _compare(old, new):
+    return compare(*(_load(FIXTURES / f"nangate45_gcd_{name}") for name in (old, new)))
+
+
+def _copy(tmp_path, name="run"):
+    shutil.copytree(BASE, tmp_path / name, copy_function=shutil.copyfile)
+    return tmp_path / name
+
+
+def _set(flow, stage, suffix, value):
+    path = run_dirs(flow, P, D, T)[0] / f"{stage}.json"
+    data = json.loads(path.read_text())
+    keys = [k for k in data if k.endswith(suffix)]
+    assert keys
+    for k in keys:
+        if value is None:
+            del data[k]
+        else:
+            data[k] = value
+    path.write_text(json.dumps(data))
+
+
+def _edited(tmp_path, suffix, old, new):
+    flows = _copy(tmp_path, "old"), _copy(tmp_path, "new")
+    for flow, value in zip(flows, (old, new)):
+        _set(flow, "6_report", suffix, value)
+    return compare(*map(_load, flows))
+
+
+def _kinds(c):
+    return {x.label: x.kind for x in c.final}
+
+
+def _main(old, new, *extra):
+    return main(["compare", "--flow-dir", str(old), "--new-flow-dir", str(new), "--platform", P, "--design", D,
+                 *extra])
+
+
+def test_hold_to_drc():
+    c = _compare("hold", "drc")
+    assert exit_code(c) == 1
+    assert c.worse == ("routed DRC 0 -> 9",)
+    assert any(x.startswith("hold WS") for x in c.better) and any(x.startswith("hold TNS") for x in c.better)
+
+
+def test_different_period_is_not_comparable():
+    c = _compare("base", "hold")
+    assert exit_code(c) == 3
+    assert c.blocked == "clock period 0.46 -> 2"
+    assert not c.worse and not c.better and not c.stages
+    assert c.final and not any(x.kind for x in c.final)
+    assert not any(x.startswith(("WORSE", "BETTER", "BY STAGE")) for x in lines(c))
+
+
+@pytest.mark.parametrize("new, stop", [("util_75", "stops at 4_1_cts [ERROR DPL-0038]"),
+                                       ("bad_verilog", "stops at 1_1_yosys_canonicalize [ERROR YOSYS-ERROR]")])
+def test_new_stop_is_worse(new, stop):
+    c = _compare("base", new)
+    assert exit_code(c) == 1
+    assert c.worse == (stop,)
+
+
+def test_stop_gone_is_better_and_finals_are_not_compared():
+    c = _compare("high_util", "base")
+    assert exit_code(c) == 3
+    assert c.better == ("no longer stops at 3_1_place_gp_skip_io [ERROR FLW-0024]",)
+    assert all(x.old is None and not x.kind for x in c.final)
+
+
+def test_cut_off_run_is_incomplete_not_worse():
+    c = _compare("base", "killed_place")
+    assert exit_code(c) == 3
+    assert not c.worse
+    assert c.missing == ("the new run did not finish 3_3_place_gp",)
+    assert "WORSE: nothing found in what could be compared" in lines(c)
+
+
+def test_copy_of_a_run(tmp_path, capsys):
+    assert _main(BASE, _copy(tmp_path)) == 0
+    out = capsys.readouterr().out
+    assert "WORSE: nothing beyond the thresholds" in out and "INCOMPLETE" not in out
+
+
+def test_run_against_itself(capsys):
+    assert _main(BASE, BASE) == 2
+    assert "both runs are" in capsys.readouterr().err
+
+
+def test_no_logs(tmp_path, capsys):
+    assert _main(BASE, tmp_path) == 2
+    assert "no logs at " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("suffix, value", [("finish__timing__setup__ws", WS), ("finish__timing__setup__tns", TNS),
+                                           ("finish__design__instance__area", AREA)])
+@pytest.mark.parametrize("factor, labelled", [(1.04, False), (1.06, True), (0.96, False), (0.94, True)])
+def test_threshold(tmp_path, suffix, value, factor, labelled):
+    c = _edited(tmp_path, suffix, value, value * factor)
+    assert bool(c.worse or c.better) == labelled
+
+
+@pytest.mark.parametrize("old, new, kind", [(0.001, -0.001, "worse"), (-0.001, 0.001, "better"),
+                                            (0.0, -0.001, "worse"), (0.001, 0.5, "")])
+def test_sign_crossing(tmp_path, old, new, kind):
+    assert _kinds(_edited(tmp_path, "finish__timing__setup__ws", old, new))["setup WS"] == kind
+
+
+def test_final_hold_missing_in_one(tmp_path):
+    new = _copy(tmp_path)
+    _set(new, "6_report", "finish__timing__hold__ws", None)
+    c = compare(_load(BASE), _load(new))
+    assert exit_code(c) == 3
+    assert "hold WS was not measured in the new run" in c.missing
+
+
+def test_leftover_final_report_is_not_compared(tmp_path):
+    new = _copy(tmp_path)
+    with open(run_dirs(new, P, D, T)[0] / "4_1_cts.log", "a") as f:
+        f.write("[ERROR XYZ-0001] boom\n")
+    c = compare(_load(BASE), _load(new))
+    assert exit_code(c) == 1
+    assert all(x.new is None for x in c.final)
+
+
+def test_same_sdc_different_logged_period(tmp_path):
+    new = _copy(tmp_path)
+    log = run_dirs(new, P, D, T)[0] / "1_2_yosys.log"
+    canonical = log.with_name("1_1_yosys_canonicalize.log")
+    for path in (log, canonical):
+        path.write_text(path.read_text().replace("Setting clock period to 0.46", "Setting clock period to 2"))
+    c = compare(_load(BASE), _load(new))
+    assert c.blocked == "clock period 0.46 -> 2"
+    assert exit_code(c) == 3
+
+
+def _sdc(flow):
+    return flow / "results" / P / D / T / "6_final.sdc"
+
+
+def _rewrite(path, old, new):
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new))
+
+
+def _append(path, text):
+    with open(path, "a") as f:
+        f.write(text)
+
+
+def _delay(value, port):
+    return f"set_input_delay {value} -clock [get_clocks {{core_clock}}] -add_delay [get_ports {{{port}}}]\n"
+
+
+def _log(flow, name):
+    return run_dirs(flow, P, D, T)[0] / name
+
+
+def _failing_pair(tmp_path):
+    """Two copies where the new one has clearly better setup timing and more area."""
+    old, new = _copy(tmp_path, "old"), _copy(tmp_path, "new")
+    for flow, ws, area in ((old, WS, AREA), (new, WS / 2, AREA * 1.1)):
+        _set(flow, "6_report", "finish__timing__setup__ws", ws)
+        _set(flow, "6_report", "finish__design__instance__area", area)
+    return old, new
+
+
+def _assert_timing_unlabelled(c):
+    assert exit_code(c) == 1
+    assert [x.split()[0] for x in c.worse] == ["area"] and not c.better
+    assert "timing not compared: constraints differ" in c.missing
+    assert not any(x.label.startswith(("setup", "hold")) for _, changes in c.stages for x in changes)
+
+
+def test_relaxed_io_delay_labels_no_timing(tmp_path):
+    old, new = _failing_pair(tmp_path)
+    _append(_sdc(old), _delay("0.0920", "a[0]"))
+    _append(_sdc(new), _delay("0.0100", "a[0]"))
+    _assert_timing_unlabelled(compare(_load(old), _load(new)))
+
+
+@pytest.mark.parametrize("periods", [(None, "0.9"), ("0.9", "0.8")])
+def test_second_clock_labels_no_timing(tmp_path, periods):
+    old, new = _failing_pair(tmp_path)
+    for flow, period in zip((old, new), periods):
+        if period:
+            _append(_sdc(flow), f"create_clock -name other -period {period} [get_ports {{clk2}}]\n")
+    _assert_timing_unlabelled(compare(_load(old), _load(new)))
+
+
+def test_identical_multi_clock_sdcs_are_labelled(tmp_path):
+    old, new = _failing_pair(tmp_path)
+    for flow in (old, new):
+        _append(_sdc(flow), "create_clock -name other -period 0.9 [get_ports {clk2}]\n")
+    assert any(x.startswith("setup WS") for x in compare(_load(old), _load(new)).better)
+
+
+def test_added_port_is_not_a_constraint_change(tmp_path):
+    old, new = _failing_pair(tmp_path)
+    _append(_sdc(old), _delay("0.0920", "a[0]"))
+    _append(_sdc(new), _delay("0.0920", "a[0]") + _delay("0.0920", "extra[0]"))
+    c = compare(_load(old), _load(new))
+    assert any(x.startswith("setup WS") for x in c.better)
+    assert not any("constraints" in x for x in c.missing)
+
+
+@pytest.mark.parametrize("fixture", sorted(p.name for p in FIXTURES.iterdir() if (p / "logs").is_dir()))
+def test_fixtures_have_no_stale_stages(fixture):
+    for logs in (FIXTURES / fixture / "logs").glob("*/*/*"):
+        platform, design, tag = logs.parts[-3:]
+        assert not ingest(platform, design, tag, *run_dirs(FIXTURES / fixture, platform, design, tag)).stale
+
+
+def test_files_of_later_steps_left_from_an_earlier_run(tmp_path):
+    new = _copy(tmp_path)
+    for path in (new / "logs" / P / D / T).iterdir():
+        if path.name >= "4":
+            os.utime(path, (path.stat().st_atime, path.stat().st_mtime - 3600))
+    c = compare(_load(BASE), _load(new))
+    assert exit_code(c) == 3
+    assert all(x.new is None for x in c.final)
+    assert any(x.startswith("the new run has files left from an earlier run") and "6_report" in x for x in c.missing)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_value_is_not_measured(tmp_path, value):
+    c = _edited(tmp_path, "finish__timing__setup__ws", value, value)
+    assert exit_code(c) == 3
+    assert "setup WS was not measured in the old run and the new run" in c.missing
+    assert "setup WS" not in _kinds(c)
+
+
+def test_missing_gds_merge_is_listed_when_timing_fails(tmp_path):
+    new = _copy(tmp_path)
+    _log(new, "6_1_merge.log").unlink()
+    _set(new, "6_report", "finish__timing__setup__ws", -1.0)
+    c = compare(_load(BASE), _load(new))
+    assert "the new run has no log of the GDS merge" in c.missing
+
+
+def test_leftover_sdc_after_the_stop_is_not_used(tmp_path):
+    new = _copy(tmp_path)
+    _append(_log(new, "3_3_place_gp.log"), "[ERROR XYZ-0001] boom\n")
+    _rewrite(_sdc(new), "-period 0.4600", "-period 2.0000")
+    c = compare(_load(BASE), _load(new))
+    assert c.blocked is None
+    assert exit_code(c) == 1
+    assert "timing not compared: constraints differ" not in c.missing

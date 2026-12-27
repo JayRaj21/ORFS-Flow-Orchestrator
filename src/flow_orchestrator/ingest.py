@@ -17,8 +17,8 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
-from .model import (PHASES, Finding, Measurement, Observation, PathCell, PathDetail, Run, SetupPath,
-                    Severity, Stage)
+from .model import (PHASES, Finding, Measurement, Observation, PathCell, PathDetail, Run, Sdc, SetupPath,
+                    Severity, Stage, run_order)
 
 _STAGE_RE = re.compile(r"^(\d+)(?:_(\d+))?_(.+)$")
 _MSG_RE = re.compile(r"^\[(ERROR|WARNING)\s+([A-Z]+-\d+)\]\s*(.*)$")
@@ -71,12 +71,25 @@ REPORTS = {
 DRC_REPORT = "5_route_drc.rpt"  # these two are not in REPORTS, which fix fingerprints
 ANTENNA_REPORT = "drt_antennas.log"
 SYNTH_FILES = ("1_synth.sdc", "1_2_yosys.v")  # the constraints and the netlist synthesis wrote
-LATE_SDCS = ("6_final.sdc", "6_1_fill.sdc", "5_route.sdc", "5_1_grt.sdc", "4_cts.sdc", "3_place.sdc",
-             "2_floorplan.sdc", "2_1_floorplan.sdc")  # constraints written after synthesis, latest first
+# constraints written after synthesis, latest first, each with the step that wrote it
+_LATE_SDC_STAGES = {
+    "6_final.sdc": "6_report",
+    "6_1_fill.sdc": "6_1_fill",
+    "5_route.sdc": "5_3_fillcell",
+    "5_1_grt.sdc": "5_1_grt",
+    "4_cts.sdc": "4_1_cts",
+    "3_place.sdc": "3_5_place_dp",
+    "2_floorplan.sdc": "2_4_floorplan_pdn",
+    "2_1_floorplan.sdc": "2_1_floorplan",
+}
+LATE_SDCS = tuple(_LATE_SDC_STAGES)
+SDC_STAGES = {**_LATE_SDC_STAGES, SYNTH_FILES[0]: "1_synth"}
+STALE_SECONDS = 60
 # the netlist records where each source file was
 _SRC_ATTR = rb'\(\* src = "[^"\\\n]*(?:\\.[^"\\\n]*)*" \*\)'
 _SRC_ATTR_RE = re.compile(rb"(?m)^[ \t]*" + _SRC_ATTR + rb"\r?\n|" + _SRC_ATTR + rb" ?")
-_CREATE_CLOCK_RE = re.compile(r"(?m)^[ \t]*create_clock\b.*$")
+_OBJECTS_RE = re.compile(r"\[get_(?:ports|pins|nets|cells)\s+(?:\{[^{}]*\}|[^\[\]{}\s]+)\s*\]")
+_EMPTY_LIST_RE = re.compile(r"\[list\s*\]")
 _CLOCK_NAME_RE = re.compile(r"\s-name\s+(\S+)")
 _CLOCK_PERIOD_RE = re.compile(r"\s-period\s+(\S+)")
 _REPORT_LIMIT = 8 * 1024 * 1024
@@ -121,6 +134,16 @@ def discover_stages(logs_dir: Path) -> list[Stage]:
             sid, (major, minor, sid), PHASES.get(major, f"phase{major}"), log, js
         )
     return sorted(stages.values(), key=lambda s: s.order)
+
+
+def _stale_stages(stages: list[Stage]) -> tuple[str, ...]:
+    newest, out = 0.0, []
+    for stage in sorted(stages, key=run_order):
+        written = max(p.stat().st_mtime for p in (stage.log, stage.metrics_json) if p)
+        if written < newest - STALE_SECONDS:
+            out.append(stage.id)
+        newest = max(newest, written)
+    return tuple(out)
 
 
 def writes_table(stage_id: str) -> bool:
@@ -218,7 +241,7 @@ def _json_measurements(stage: Stage) -> list[Measurement]:
         return [
             Measurement(stage.id, k, float(v))
             for k, v in data.items()
-            if isinstance(v, (int, float)) and not isinstance(v, bool)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
         ]
     except (OSError, ValueError, OverflowError):
         return []
@@ -408,15 +431,7 @@ def _synth_digests(results_dir: Path) -> dict[str, str]:
     return out
 
 
-def _only_clock(results_dir: Path) -> tuple[str, float] | None:
-    path = next((p for name in LATE_SDCS if (p := results_dir / name).is_file()), None)
-    if path is None:
-        return None
-    try:
-        with open(path, "rb") as f:
-            commands = _CREATE_CLOCK_RE.findall(f.read(_REPORT_LIMIT).decode(errors="replace"))
-    except OSError:
-        return None
+def _only_clock(commands: list[str]) -> tuple[str, float] | None:
     if len(commands) != 1:
         return None
     name, period = _CLOCK_NAME_RE.search(commands[0]), _CLOCK_PERIOD_RE.search(commands[0])
@@ -427,6 +442,23 @@ def _only_clock(results_dir: Path) -> tuple[str, float] | None:
     except ValueError:
         return None
     return (name[1], value) if math.isfinite(value) and value > 0 else None
+
+
+def _read_sdc(path: Path) -> Sdc | None:
+    try:
+        if not path.is_file():
+            return None
+        with open(path, "rb") as f:
+            text = f.read(_REPORT_LIMIT).decode(errors="replace")
+    except OSError:
+        return None
+    commands = []
+    for line in text.replace("\\\n", " ").split("\n"):
+        words = _EMPTY_LIST_RE.sub("", _OBJECTS_RE.sub("", line)).split()
+        if words and not words[0].startswith("#"):
+            commands.append(" ".join(words))
+    clocks = [c for c in commands if c.split()[0] == "create_clock"]
+    return Sdc(frozenset(commands), len(clocks), _only_clock(clocks))
 
 
 def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path, Path]:
@@ -445,7 +477,10 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
     # logs_dir is <flow>/logs/<platform>/<design>/<tag>
     results = run.logs_dir.parent.parent.parent.parent / "results" / platform / design / tag
     run.synth = _synth_digests(results)
-    run.clock = _only_clock(results)
+    run.sdcs = {name: sdc for name in SDC_STAGES if (sdc := _read_sdc(results / name))}
+    latest = next((run.sdcs[name] for name in LATE_SDCS if name in run.sdcs), None)
+    run.clock = latest and latest.clock
+    run.stale = _stale_stages(run.stages)
     return run
 
 
