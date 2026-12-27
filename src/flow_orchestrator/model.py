@@ -87,7 +87,7 @@ class PathDetail:
 @dataclass(frozen=True)
 class SetupPath:
     stage: str  # Stage.id
-    section: str  # "max" or "reg_to_reg"
+    section: str  # setup: "max" or "reg_to_reg"; hold: "min" or "min_reg_to_reg"
     group: str
     startpoint: str
     start_desc: str

@@ -5,7 +5,7 @@ tool follows whatever stages this ORFS version actually ran. Findings come from
 the tool message ids in the logs; numbers come from the per-stage metrics JSON
 that ORFS already writes, not from scraping report text. A few INFO and report lines
 are also read as observations, which only the cause-versus-symptom rules use.
-Stage metrics still come from the JSON; report text supplies setup path detail only.
+Stage metrics still come from the JSON; report text supplies setup and hold path detail only.
 """
 
 from __future__ import annotations
@@ -81,7 +81,8 @@ _CLOCK_NAME_RE = re.compile(r"\s-name\s+(\S+)")
 _CLOCK_PERIOD_RE = re.compile(r"\s-period\s+(\S+)")
 _REPORT_LIMIT = 8 * 1024 * 1024
 _LINE_LIMIT = 4096
-_SECTIONS = {"report_checks -path_delay max": "max", "report_checks -path_delay max reg to reg": "reg_to_reg"}
+_SECTIONS = {"report_checks -path_delay max": "max", "report_checks -path_delay max reg to reg": "reg_to_reg",
+             "report_checks -path_delay min": "min", "report_checks -path_delay min reg to reg": "min_reg_to_reg"}
 _SLACK_RE = re.compile(r"^\s*(-?\d+\.\d\d)\s+slack \((?:MET|VIOLATED)\)\s*$")
 _END_RE = re.compile(r"^(\S+) \((.+)\)$")
 _ROW_RE = re.compile(r"^(?P<nums>(?:-?\d+(?:\.\d+)?\s+)*)(?:(?P<edge>[\^v])\s+)?(?P<desc>\S.*)$")
@@ -90,7 +91,8 @@ _PIN_RE = re.compile(r"^(\S+) \((\S+)\)$")
 _NET_RE = re.compile(r"^\S+ \(net\)$")
 _TWO_DECIMALS_RE = re.compile(r"^-?\d+\.\d\d$")
 _ADJUSTMENTS = ("clock reconvergence pessimism", "clock uncertainty", "output external delay",
-                "library setup time", "library recovery time", "clock gating setup time")
+                "library setup time", "library recovery time", "clock gating setup time",
+                "library hold time", "library removal time", "clock gating hold time")
 _TOTALS = ("data arrival time", "data required time")
 _NAMED_ROWS = {"clock network delay (ideal)", "clock network delay (propagated)", "clock source latency",
                "input external delay", *_ADJUSTMENTS, *_TOTALS}
@@ -270,7 +272,8 @@ def _merged_cells(drivers: list[tuple]) -> tuple[PathCell, ...]:
     return tuple(cells)
 
 
-def _path_detail(lines: list[str], startpoint: str, start_desc: str, slack: float) -> PathDetail | None:
+def _path_detail(lines: list[str], startpoint: str, start_desc: str, slack: float,
+                 hold: bool) -> PathDetail | None:
     rows = []
     for line in lines:
         if not line.strip("- "):
@@ -320,7 +323,7 @@ def _path_detail(lines: list[str], startpoint: str, start_desc: str, slack: floa
         return None
     capture_clock = next(row[1][-1] for row in reversed(capture[:first]) if row[1]) - capture_edge
     arrival, required = rows[a][1][0], rows[r][1][0]
-    if abs(required - arrival - slack) > 0.015:
+    if abs((arrival - required if hold else required - arrival) - slack) > 0.015:
         return None
     return PathDetail(
         launch_edge, launch_clock, _named(launch, "input external delay"), port_delay, clk_to_output, arrival,
@@ -335,7 +338,8 @@ def _path_block(stage: str, section: str, source: Path, lineno: int, block: list
 
     e, g, t = find("Endpoint:"), find("Path Group:"), find("Path Type:")
     s = next((i for i, x in enumerate(block) if _SLACK_RE.match(x)), None)
-    if None in (e, g, t, s) or not e < g < t < s or block[t].split(":", 1)[1].strip() != "max":
+    path_type = "min" if section.startswith("min") else "max"
+    if None in (e, g, t, s) or not e < g < t < s or block[t].split(":", 1)[1].strip() != path_type:
         return None
 
     def end(lines):
@@ -346,10 +350,10 @@ def _path_block(stage: str, section: str, source: Path, lineno: int, block: list
         return None
     slack = float(_SLACK_RE.match(block[s])[1])
     detail = None
-    if section == "max":
+    if section in ("max", "min"):
         rule = next((i for i in range(t + 1, s) if block[i].startswith("---")), None)
         if rule is not None:
-            detail = _path_detail(block[rule + 1:s], start[1], start[2], slack)
+            detail = _path_detail(block[rule + 1:s], start[1], start[2], slack, section == "min")
     return SetupPath(stage, section, block[g].split(":", 1)[1].strip(), start[1], start[2], stop[1], stop[2],
                      slack, source, lineno, detail)
 

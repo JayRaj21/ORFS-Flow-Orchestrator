@@ -997,6 +997,37 @@ against `rerun2` from `3_3_place_gp` on (final setup WS -1.810 and -1.786, with 
 7. A file edited and reverted during a run is not seen by the file hashes; an RTL edit is still seen through the RTLIL
    SHA-1 if synthesis read it.
 
+## 2026-12-26 — Combining timing settings: not added to `fix`
+
+**Question.** Do settings that help on their own help more together with `ABC_AREA=1`? Times in ns, all sky130hd. PicoRV32 is at a 3 ns clock. Each row is one full build.
+
+| Design and settings | Setup WS | TNS | Hold WS | Area |
+| --- | --- | --- | --- | --- |
+| `riscv32i`, `ABC_AREA=1` | -0.557 | -32.5 | 0.598 | 78460 |
+| with `REMOVE_ABC_BUFFERS=0` | -0.564 | -9.36 | 0.686 | 78304 |
+| PicoRV32, `ABC_AREA=1` | -0.117 | -1.1 | 0.345 | 114310 |
+| with `ENABLE_DPO=0` | -0.098 | -0.73 | 0.374 | 114600 |
+| with `CTS_BUF_DISTANCE=100` | -0.133 | -1.03 | 0.351 | 113895 |
+| with `ENABLE_DPO=0` and `CTS_BUF_DISTANCE=100` | -0.164 | -1.28 | 0.355 | 114009 |
+| with `REMOVE_ABC_BUFFERS=1` | -0.315 | -7.18 | 0.254 | 114393 |
+
+All builds finished with no routed DRC or antenna violations. The `ABC_AREA=1` rows are the earlier single-setting runs.
+
+**Decision.** `fix` keeps trying one change at a time.
+
+- No combination closed timing. The best gain in the worst slack over `ABC_AREA=1` alone was 0.019 ns.
+- Gains do not add up. `REMOVE_ABC_BUFFERS=1` helped PicoRV32 alone and made it much worse on top of `ABC_AREA=1`.
+- On `riscv32i` the combination cut TNS by about 70% and left the worst path where it was.
+
+**Limit.** Two designs, and only `riscv32i` had two of the tool's own changes to combine.
+
+## 2026-12-26 — Explaining hold failures
+
+`diagnose` and `report` now explain a hold failure from the `report_checks -path_delay min` sections: a from-the-start
+block and the worst hold path. The path is checked against `timing__hold__ws`, as for setup. Skew is computed from the
+two clock arrivals of the path, not taken from `clock__skew__hold`, which includes uncertainty. Setup output is
+unchanged. No advice is given. Tested on the fixtures and synthetic reports.
+
 ## 2026-12-26 — Clock period reached
 
 A finished run that misses setup, with nothing that closes it, now says what period its final layout reached:
