@@ -1067,3 +1067,10 @@ Netlist, constraints and OpenROAD version are only reported: no change is put do
 nothing. Per-stage labels are context and never change the exit code. Left-over files are recognised by the step
 reached and by modification times, so a copy that does not keep times can hide them or make current files look
 left over. Files left within 60 s are not told apart by time.
+
+## 2026-12-27 — Parallel `fix` builds: not built
+
+Measured on this 16-thread machine with PicoRV32, sky130hd, at 3.66 ns: one build alone took 344 s; two identical
+builds at once took 663 s and 665 s. That is about 1.9 times slower each, so running `fix`'s builds two at a time would
+save about 3% when two builds are needed, and take about twice as long when the first change already works. `fix` keeps
+building one at a time. One measurement on one design.
