@@ -1053,3 +1053,17 @@ The ibex figure shows why it is not a promise: the real 10 ns run missed by 0.05
 2. I/O delays that grow with the period need longer. Only the worst path's is estimated, as an inference.
 3. Half-cycle, multicycle and cross-clock paths may need longer.
 4. Nothing is said for more than one clock, without a readable SDC, or when fmax and setup WS disagree.
+
+## 2026-12-27 — Comparing two runs
+
+`compare` says what got worse and better between an old and a new run of one design. A different clock period
+makes the numbers incomparable, so none is labelled. Other constraint differences leave only setup and hold
+unlabelled. A stopped run is compared only up to the step it stopped at. A later step whose files are more than 60 s
+older than an earlier step's is taken as left from an earlier attempt and not compared. The thresholds are the ones
+`fix` judges with.
+Netlist, constraints and OpenROAD version are only reported: no change is put down to the RTL.
+
+**Limits.** One run of each is compared, so a flow that does not repeat exactly can show a change that means
+nothing. Per-stage labels are context and never change the exit code. Left-over files are recognised by the step
+reached and by modification times, so a copy that does not keep times can hide them or make current files look
+left over. Files left within 60 s are not told apart by time.

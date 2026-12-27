@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import catalog, designfiles, fixes, fixresult, inputs, period, report, timing, trend, verify
+from . import catalog, compare, designfiles, fixes, fixresult, inputs, period, report, timing, trend, verify
 from .diagnosis import Diagnosis, cut_lines, first_failure, ok_lines
 from .ingest import ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Run, Severity
@@ -482,6 +482,27 @@ def _report(a) -> int:
     return 0
 
 
+def _compare(a) -> int:
+    new_tag = a.tag if a.new_tag is None else a.new_tag
+    dirs = [run_dirs(a.flow_dir, a.platform, a.design, a.tag),
+            run_dirs(a.new_flow_dir or a.flow_dir, a.platform, a.design, new_tag)]
+    if dirs[0][0].resolve() == dirs[1][0].resolve():
+        print(f"error: both runs are {dirs[0][0]}", file=sys.stderr)
+        return 2
+    runs = []
+    for (logs, reports), tag in zip(dirs, (a.tag, new_tag)):
+        run = ingest(a.platform, a.design, tag, logs, reports) if logs.is_dir() else None
+        if run is None or not run.stages:
+            print(f"no logs at {logs}", file=sys.stderr)
+            return 2
+        runs.append(run)
+    result = compare.compare(*runs)
+    print(f"{a.platform}/{a.design}, in the platform's time unit")
+    for line in compare.lines(result):
+        print(line)
+    return compare.exit_code(result)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="flow-orch")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -498,6 +519,9 @@ def main(argv=None) -> int:
     r.add_argument("-o", "--output", type=Path, required=True, metavar="FILE.html")
     r.add_argument("--force", action="store_true", help="replace an earlier report at that path")
     r.add_argument("--fix-dir", type=Path, help="work directory of a fix --execute run, to include its results")
+    m = sub.add_parser("compare", parents=[run_args], help="what got worse and better between an old and a new run")
+    m.add_argument("--new-flow-dir", type=Path, help="flow directory of the new run (default: --flow-dir)")
+    m.add_argument("--new-tag", help="tag of the new run (default: --tag)")
     f = sub.add_parser("fix", parents=[run_args], help="propose one change for a failed run and, with --execute, re-run and judge it")
     f.add_argument("--work-dir", type=Path, required=True, help="new or empty directory for the re-run")
     f.add_argument("--image", default=docker.DEFAULT_IMAGE, help="default: %(default)s")
@@ -527,6 +551,8 @@ def main(argv=None) -> int:
         return _fix(a)
     if a.cmd == "report":
         return _report(a)
+    if a.cmd == "compare":
+        return _compare(a)
 
     logs, reports = run_dirs(a.flow_dir, a.platform, a.design, a.tag)
     if not logs.is_dir():

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 
 from . import catalog
 from .ingest import ANTENNA_REPORT, DRC_REPORT, has_finished_log, run_by_synth_sh, writes_table
-from .model import FINAL_STAGE, PHASES, Finding, Run, Severity, Stage
+from .model import FINAL_STAGE, PHASES, Finding, Run, Severity, Stage, run_order
 
 MATERIAL_RATIO = 2.0
 MATERIAL_PERIOD_GROWTH = 0.01
@@ -21,8 +21,6 @@ ANTENNA_COUNT = "antenna__violating__nets"
 _ROUTE_STAGE = "5_2_route"
 _ROUTE_PREFIX = "detailedroute__"
 _MERGE_STAGE = "6_1_merge"
-# these have no step number, so they sort before steps that run earlier
-_RUN_ORDER = {"1_synth": (1, 3, ""), FINAL_STAGE: (6, 1, "6_1_fill~")}
 _FIRST_HOLD_PHASE = 4  # hold is only repaired at CTS, so earlier negative hold is expected
 
 
@@ -73,10 +71,6 @@ def _timing_findings(run: Run, stage: str) -> list[Finding]:
             and e.category == "timing"]
 
 
-def _run_order(stage: Stage) -> tuple:
-    return _RUN_ORDER.get(stage.id, stage.order)
-
-
 def _unfinished_stages(run: Run) -> list[Stage]:
     judged = [s for s in run.stages if s.log_end is not None]
     any_footer = any(s.log_end in ("no_table", "done") for s in judged)
@@ -93,7 +87,7 @@ def _unfinished_stages(run: Run) -> list[Stage]:
 
 
 def cut_off(run: Run, before: Stage | None = None) -> CutOff | None:
-    candidates = [s for s in _unfinished_stages(run) if before is None or _run_order(s) < _run_order(before)]
+    candidates = [s for s in _unfinished_stages(run) if before is None or run_order(s) < run_order(before)]
     stage = next((s for s in candidates if s.log_end == "tmp"), candidates[0] if candidates else None)
     if stage is None:
         return None
@@ -199,7 +193,7 @@ def routing_counts(run: Run) -> dict[str, tuple[str, float] | None]:
     cut = {s.id for s in _unfinished_stages(run)}
     out: dict[str, tuple[str, float] | None] = {DRC_COUNT: None, ANTENNA_COUNT: None}
     routed = False
-    for st in sorted(run.stages, key=_run_order):
+    for st in sorted(run.stages, key=run_order):
         # a hook that routes again in a later step records its counts without the detailed routing prefix
         later, routed = routed, routed or st.id == _ROUTE_STAGE
         if st.id in cut:
@@ -225,7 +219,7 @@ def _routing_failure(run: Run) -> tuple[str, str] | None:
             left.setdefault(stage, []).append(f"{n:.0f} {what}")
     if not left:
         return None
-    stages = [s.id for s in sorted(run.stages, key=_run_order) if s.id in left]
+    stages = [s.id for s in sorted(run.stages, key=run_order) if s.id in left]
     return stages[0], " and ".join(f"detailed routing at {s} left {' and '.join(left[s])}" for s in stages)
 
 

@@ -1,0 +1,312 @@
+"""What got worse and better between an old and a new run of one design. Pure comparison of two ingested Runs."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, replace
+
+from . import report, verify
+from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, Diagnosis, first_failure, format_hold, ok_status, routing_counts,
+                        why_unverified)
+from .ingest import LATE_SDCS, SDC_STAGES, SYNTH_FILES
+from .model import FINAL_STAGE, Run, Severity, Stage, run_order
+
+_AREA = "design__instance__area"
+_UTIL = "design__instance__utilization"
+_COUNTS = (DRC_COUNT, ANTENNA_COUNT)
+_TIMING = (
+    ("setup WS", "timing__setup__ws"),
+    ("setup TNS", "timing__setup__tns"),
+    ("hold WS", "timing__hold__ws"),
+    ("hold TNS", "timing__hold__tns"),
+)
+_TIMING_LABELS = frozenset(label for label, _ in _TIMING)
+_PER_STAGE = (*_TIMING, ("area", _AREA))
+_FINAL = (*_PER_STAGE, ("utilization", _UTIL), ("routed DRC", DRC_COUNT), ("antenna nets", ANTENNA_COUNT))
+_SUFFIX = dict(_FINAL)
+_SLACK_LIMIT = {suffix: verify.MAX_TNS_GROWTH if suffix.endswith("tns") else verify.MIN_GAIN
+                for _, suffix in _TIMING}
+_FIRST_HOLD_PHASE = 4  # hold is only repaired at CTS, so earlier negative hold is expected
+
+
+@dataclass(frozen=True)
+class Change:
+    label: str
+    old: float | None
+    new: float | None
+    kind: str  # "worse", "better" or ""
+
+
+@dataclass(frozen=True)
+class Comparison:
+    blocked: str | None  # why no number of the two runs can be compared
+    worse: tuple[str, ...]
+    better: tuple[str, ...]
+    missing: tuple[str, ...]
+    inputs: str
+    status: tuple[tuple[str, ...], tuple[str, ...]]  # old lines, new lines
+    final: tuple[Change, ...]
+    stages: tuple[tuple[str, tuple[Change, ...]], ...]  # labelled changes only
+
+
+@dataclass(frozen=True)
+class _Side:
+    run: Run
+    dx: Diagnosis
+    stop: Stage | None  # the step that was cut off, else the one that logged an error
+    codes: str  # "[ERROR X]" of the logged error, else ""
+
+    def reached(self, stage_id: str) -> bool:
+        stage = next((s for s in self.run.stages if s.id == stage_id), None)
+        return stage is not None and (self.stop is None or run_order(stage) < run_order(self.stop))
+
+    def passed(self, stage: Stage) -> bool:
+        return (any(run_order(s) >= run_order(stage) for s in self.run.stages)
+                and (self.stop is None or run_order(self.stop) > run_order(stage)))
+
+    def has_sdc(self, name: str) -> bool:
+        """Whether the SDC exists and is not left over from a step this run did not get to."""
+        return name in self.run.sdcs and self.reached(SDC_STAGES[name])
+
+    @property
+    def error_stop(self) -> Stage | None:
+        return self.stop if self.codes and not self.dx.cut else None
+
+
+def _without_stale(run: Run) -> Run:
+    def kept(items):
+        return [x for x in items if x.stage not in run.stale]
+
+    return replace(run, stages=[s for s in run.stages if s.id not in run.stale], findings=kept(run.findings),
+                   measurements=kept(run.measurements), observations=kept(run.observations), paths=kept(run.paths))
+
+
+def _side(run: Run) -> _Side:
+    run = _without_stale(run)
+    dx = first_failure(run)
+    logged = any(f.severity == Severity.ERROR for f in run.findings)
+    stop_id = dx.cut.stage if dx.cut else dx.first_failure if logged else None
+    codes = " ".join(dict.fromkeys(f"[ERROR {f.code}]" for f in dx.evidence if f.severity == Severity.ERROR))
+    side = _Side(run, dx, next((s for s in run.stages if s.id == stop_id), None), codes)
+    latest = next((run.sdcs[name] for name in LATE_SDCS if side.has_sdc(name)), None)
+    return replace(side, run=replace(run, clock=latest and latest.clock))
+
+
+def _status(side: _Side) -> tuple[str, ...]:
+    head = [line for line in report.summarize(side.run, side.dx).head if not line.startswith(" ")]
+    if side.codes:
+        head = [f"{line} {side.codes}" if line.startswith("FIRST FAILURE") else line for line in head]
+    return f"{side.run.logs_dir}: {head[0]}", *head[1:]
+
+
+def _clock(old: Run, new: Run) -> tuple[str | None, str | None]:
+    """(how the period changed, the period both runs used); both None if it is not known."""
+    sources = (
+        [[run.clock[1]] if run.clock else [] for run in (old, new)],
+        [verify.observed_values(run, "clock_period") for run in (old, new)],
+    )
+    known = None
+    for a, b in sources:
+        if not a or not b:
+            continue
+        was, now = (", ".join(f"{x:g}" for x in values) for values in (a, b))
+        if len(a) != len(b) or not all(math.isclose(x, y, rel_tol=verify.REL_TOL) for x, y in zip(a, b)):
+            return f"{was} -> {now}", None
+        known = known or was
+    return None, known
+
+
+def _constraints_differ(old: _Side, new: _Side) -> bool:
+    shared = [name for name in SDC_STAGES if old.has_sdc(name) and new.has_sdc(name)]
+    if any(side.run.sdcs[name].clocks > 1 for side in (old, new) for name in SDC_STAGES if side.has_sdc(name)):
+        # without the object lists, a change of which ports belong to which clock would not show
+        return not shared or any(old.run.synth.get(name) != new.run.synth.get(name) for name in shared)
+    return any(old.run.sdcs[name].commands != new.run.sdcs[name].commands for name in shared)
+
+
+def _kind(suffix: str, a: float | None, b: float | None) -> str:
+    if a is None or b is None or suffix == _UTIL:
+        return ""
+    if suffix in _COUNTS:
+        return "worse" if b > a else "better" if b < a else ""
+    if suffix == _AREA:
+        limit = verify.MAX_AREA_GROWTH * a
+        return "worse" if b - a > limit else "better" if a - b > limit else ""
+    if a >= 0 and b >= 0:
+        return ""
+    if a < 0 and b < 0 and abs(b - a) <= _SLACK_LIMIT[suffix] * -a:
+        return ""
+    return "worse" if b < a else "better"
+
+
+def _final_value(side: _Side, suffix: str) -> float | None:
+    if suffix in _COUNTS:
+        count = routing_counts(side.run)[suffix]
+        return count[1] if count and side.reached(count[0]) else None
+    return side.run.metric(FINAL_STAGE, suffix) if side.reached(FINAL_STAGE) else None
+
+
+def _final(old: _Side, new: _Side, labelled: bool, unlabelled: frozenset[str]) -> tuple[Change, ...]:
+    out = []
+    for label, suffix in _FINAL:
+        a, b = (_final_value(side, suffix) for side in (old, new))
+        if a is not None or b is not None:
+            out.append(Change(label, a, b, _kind(suffix, a, b) if labelled and label not in unlabelled else ""))
+    return tuple(out)
+
+
+def _by_stage(old: _Side, new: _Side, unlabelled: frozenset[str]) -> tuple[tuple[str, tuple[Change, ...]], ...]:
+    out = []
+    for stage in sorted(old.run.stages, key=run_order):
+        if stage.id == FINAL_STAGE or not (old.reached(stage.id) and new.reached(stage.id)):
+            continue
+        changes = []
+        for label, suffix in _PER_STAGE:
+            if label in unlabelled:
+                continue
+            if label.startswith("hold") and stage.order[0] < _FIRST_HOLD_PHASE:
+                continue
+            a, b = (side.run.metric(stage.id, suffix) for side in (old, new))
+            if kind := _kind(suffix, a, b):
+                changes.append(Change(label, a, b, kind))
+        if changes:
+            out.append((stage.id, tuple(changes)))
+    return tuple(out)
+
+
+def _stop_changes(old: _Side, new: _Side) -> tuple[list[str], list[str]]:
+    worse, better = [], []
+    if (stop := new.error_stop) and old.passed(stop):
+        worse.append(f"stops at {stop.id} {new.codes}")
+    if (stop := old.error_stop) and new.passed(stop):
+        better.append(f"no longer stops at {stop.id} {old.codes}")
+    return worse, better
+
+
+def _missing(old: _Side, new: _Side, period: str | None) -> tuple[str, ...]:
+    sides = (("old", old), ("new", new))
+    out = []
+    for who, side in sides:
+        if side.dx.cut:
+            out.append(f"the {who} run did not finish {side.stop.id}")
+        elif side.stop:
+            out.append(f"the {who} run stops at {side.stop.id}")
+        elif not side.reached(FINAL_STAGE):
+            out.append(f"the {who} run has no {FINAL_STAGE}")
+        if why := why_unverified(side.run):
+            out.append(f"the {who} run is not verified: {why}")
+        if side.run.stale:
+            out.append(f"the {who} run has files left from an earlier run, not counted: {', '.join(side.run.stale)}")
+    if not new.stop and new.reached(FINAL_STAGE) and ok_status(new.run) != "OK":
+        out.append("the new run has no log of the GDS merge")
+    ended = [(who, side) for who, side in sides if side.reached(FINAL_STAGE)]
+    for label, suffix in _FINAL:
+        if suffix == _UTIL:
+            continue
+        no_paths = [side.run.recorded(FINAL_STAGE, suffix) is not None and side.run.metric(FINAL_STAGE, suffix) is None
+                    for _, side in ended]
+        if len(ended) == 2 and all(no_paths):
+            continue
+        if lacking := [f"the {who} run" for who, side in ended if _final_value(side, suffix) is None]:
+            out.append(f"{label} was not measured in {' and '.join(lacking)}")
+    if period is None:
+        out.append("the clock period is not known in both runs")
+    return tuple(out)
+
+
+def _same(a: object, b: object) -> str:
+    if a is None or b is None:
+        return "not known"
+    return "same" if a == b else "differs"
+
+
+def _inputs(old: _Side, new: _Side, changed: str | None, period: str | None) -> str:
+    sides = (old, new)
+    clock = "differs" if changed else f"{period} in both" if period else "not known"
+    synth_stopped = any(side.stop and side.stop.phase == "synth" for side in sides)
+    sdc, netlist_file = SYNTH_FILES
+    if not all(sdc in side.run.synth for side in sides):
+        final = verify.final_sdc(old.run, new.run)
+        sdc = final if all(side.reached(FINAL_STAGE) for side in sides) else None
+    netlist, constraints = ("not known" if synth_stopped else _same(*(side.run.synth.get(name) for side in sides))
+                            for name in (netlist_file, sdc))
+    version = _same(*(verify.observed_values(side.run, "openroad_version") or None for side in sides))
+    return f"clock period {clock}, netlist {netlist}, constraints {constraints}, OpenROAD {version}"
+
+
+def _value(label: str, value: float | None) -> str:
+    if value is None:
+        return "-"
+    suffix = _SUFFIX[label]
+    if suffix in _COUNTS:
+        return f"{value:.0f}"
+    if suffix == _UTIL:
+        return f"{value * 100:.1f}%"
+    return f"{value:.1f}" if suffix == _AREA else format_hold(value)
+
+
+def _arrow(change: Change) -> str:
+    return f"{_value(change.label, change.old)} -> {_value(change.label, change.new)}"
+
+
+def _text(change: Change) -> str:
+    return f"{change.label} {_arrow(change)}"
+
+
+def compare(old: Run, new: Run) -> Comparison:
+    a, b = _side(old), _side(new)
+    changed, period = _clock(a.run, b.run)
+    differ = _constraints_differ(a, b)
+    unlabelled = _TIMING_LABELS if differ else frozenset()
+    final = _final(a, b, period is not None, unlabelled)
+    worse, better = ([], []) if changed else _stop_changes(a, b)
+    worse += [_text(c) for c in final if c.kind == "worse"]
+    better += [_text(c) for c in final if c.kind == "better"]
+    missing = _missing(a, b, period) + (("timing not compared: constraints differ",) if differ else ())
+    return Comparison(changed and f"clock period {changed}", tuple(worse), tuple(better), missing,
+                      _inputs(a, b, changed, period), (_status(a), _status(b)), final,
+                      _by_stage(a, b, unlabelled) if period else ())
+
+
+def exit_code(c: Comparison) -> int:
+    if c.blocked:
+        return 3
+    if c.worse:
+        return 1
+    return 3 if c.missing else 0
+
+
+def _status_lines(c: Comparison) -> list[str]:
+    return [f"  {line}" if i else f"{who} {line}"
+            for who, lines_ in zip(("OLD", "NEW"), c.status) for i, line in enumerate(lines_)]
+
+
+def _final_lines(c: Comparison) -> list[str]:
+    out = ["FINAL"] if c.final else []
+    for change in c.final:
+        line = f"  {change.label:<13}{_arrow(change)}"
+        if change.label == "area" and change.old and change.new is not None:
+            line += f" ({(change.new / change.old - 1) * 100:+.1f}%)"
+        out.append(f"{line}  {change.kind}" if change.kind else line)
+    return out
+
+
+def _stage_lines(c: Comparison) -> list[str]:
+    out = ["BY STAGE (labelled changes only)"] if c.stages else []
+    for stage, changes in c.stages:
+        parts = [f"{kind.upper()} {', '.join(found)}" for kind in ("worse", "better")
+                 if (found := [_text(x) for x in changes if x.kind == kind])]
+        out.append(f"  {stage}: {'; '.join(parts)}")
+    return out
+
+
+def lines(c: Comparison) -> list[str]:
+    if c.blocked:
+        return [f"NOT COMPARABLE: {c.blocked}", *_status_lines(c), *_final_lines(c)]
+    out = [*_status_lines(c), f"INPUTS: {c.inputs}"]
+    nothing = "nothing beyond the thresholds"
+    if c.missing:
+        out.append(f"INCOMPLETE COMPARISON: {'; '.join(c.missing)}")
+    worse = ", ".join(c.worse) or ("nothing found in what could be compared" if c.missing else nothing)
+    out += [f"WORSE: {worse}", f"BETTER: {', '.join(c.better) or nothing}"]
+    return [*out, *_final_lines(c), *_stage_lines(c)]

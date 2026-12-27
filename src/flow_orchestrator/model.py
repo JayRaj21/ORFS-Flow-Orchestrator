@@ -16,6 +16,8 @@ from pathlib import Path
 PHASES = {1: "synth", 2: "floorplan", 3: "place", 4: "cts", 5: "route", 6: "finish"}
 FINAL_STAGE = "6_report"
 _NO_PATHS = 1e38  # OpenSTA reports the slack of no paths as +/-1e39
+# these have no step number, so they sort before steps that run earlier
+_RUN_ORDER = {"1_synth": (1, 3, ""), FINAL_STAGE: (6, 1, "6_1_fill~")}
 
 
 class Severity(enum.IntEnum):
@@ -32,6 +34,10 @@ class Stage:
     log: Path | None = None
     metrics_json: Path | None = None
     log_end: str | None = None  # "tmp", "no_footer", "no_table", "done"; None: not judged
+
+
+def run_order(stage: Stage) -> tuple:
+    return _RUN_ORDER.get(stage.id, stage.order)
 
 
 @dataclass(frozen=True)
@@ -99,6 +105,13 @@ class SetupPath:
     detail: PathDetail | None
 
 
+@dataclass(frozen=True)
+class Sdc:
+    commands: frozenset[str]  # without the port and object lists
+    clocks: int  # create_clock commands
+    clock: tuple[str, float] | None  # name and period, if there is exactly one
+
+
 @dataclass
 class Run:
     platform: str
@@ -113,6 +126,8 @@ class Run:
     paths: list[SetupPath] = field(default_factory=list)
     synth: dict[str, str] = field(default_factory=dict)  # file name -> SHA-256, only for files that exist
     clock: tuple[str, float] | None = None  # name and period, if the latest SDC creates exactly one clock
+    sdcs: dict[str, Sdc] = field(default_factory=dict)  # file name -> content, only for files that exist
+    stale: tuple[str, ...] = ()  # Stage.id of steps whose files predate an earlier step's
 
     def metric(self, stage_id: str, suffix: str) -> float | None:
         """The measured value; None if it was not recorded or there were no paths to measure."""
