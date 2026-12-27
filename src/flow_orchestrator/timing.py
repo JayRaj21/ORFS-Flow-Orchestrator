@@ -1,15 +1,15 @@
-"""Say why setup timing misses, from the run's own metrics and worst paths.
+"""Say why setup or hold timing misses, from the run's own metrics and worst paths.
 
 Only numbers the flow recorded are printed, plus sums and ratios of them. A
 missing metric drops its line, and a path is shown only when its slack agrees
-with the stage's worst-slack metric. The one reasoned line is marked inferred.
+with the stage's worst-slack metric. Reasoned lines are marked inferred.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .diagnosis import Diagnosis
+from .diagnosis import Diagnosis, format_hold
 from .model import PathDetail, Run, SetupPath
 
 _WS_TOLERANCE = 0.006
@@ -66,6 +66,14 @@ def worst_path(run: Run, stage: str) -> SetupPath | None:
     return path
 
 
+def worst_hold_path(run: Run, stage: str) -> SetupPath | None:
+    path = _lowest(run, stage, "min")
+    ws = run.metric(stage, "timing__hold__ws")
+    if path is None or ws is None or abs(path.slack - ws) > _WS_TOLERANCE or path.slack > 0:
+        return None
+    return path
+
+
 def _end_kind(desc: str, port: str) -> str | None:
     if port in desc:
         return port.split()[0]
@@ -81,7 +89,7 @@ def _share(value: float, between: float) -> str:
     return f" ({abs(value) / between * 100:.0f}% of {between:.2f})" if between > 0 else ""
 
 
-def _arrival_line(d: PathDetail, between: float) -> str:
+def _launch_terms(d: PathDetail, between: float) -> tuple[list[str], float]:
     terms = [f"clock edge {d.launch_edge:.2f}"] if d.launch_edge else []
     terms.append(f"clock to startpoint {d.launch_clock:.2f}")
     if d.input_delay:
@@ -91,7 +99,16 @@ def _arrival_line(d: PathDetail, between: float) -> str:
     terms.append(f"clock-to-output {d.clk_to_output:.2f}")
     rest = (d.arrival - d.launch_edge - d.launch_clock - d.input_delay - d.input_port_delay
             - d.clk_to_output)
-    terms.append(f"{round(rest, 2) + 0.0:.2f} through {len(d.cells)} cells and their wires")
+    return terms, round(rest, 2) + 0.0
+
+
+def _through_term(d: PathDetail, rest: float) -> str:
+    return f"{rest:.2f} through {len(d.cells)} cells and their wires"
+
+
+def _arrival_line(d: PathDetail, between: float) -> str:
+    terms, rest = _launch_terms(d, between)
+    terms.append(_through_term(d, rest))
     return f"  arrival {d.arrival:.2f} = " + " + ".join(terms)
 
 
@@ -120,12 +137,14 @@ def _cell_lines(d: PathDetail) -> list[str]:
 
 def _other_lines(run: Run, p: SetupPath) -> list[str]:
     out = []
-    reg = _lowest(run, p.stage, "reg_to_reg")
+    section, reg_section = (("min", "min_reg_to_reg") if p.section.startswith("min")
+                            else ("max", "reg_to_reg"))
+    reg = _lowest(run, p.stage, reg_section)
     if reg is not None and _path_type(p) != "register to register":
         out.append(f"  worst register-to-register path: slack {reg.slack:.2f} ({reg.source.name}:{reg.line})")
     others: dict[str, float] = {}
     for q in run.paths:
-        if q.stage == p.stage and q.section == "max" and q.group != p.group:
+        if q.stage == p.stage and q.section == section and q.group != p.group:
             others[q.group] = min(q.slack, others.get(q.group, q.slack))
     if others:
         out.append("  worst slack in other path groups: "
@@ -163,7 +182,84 @@ def path_lines(run: Run, p: SetupPath) -> list[str]:
     return out + _cell_lines(d) + _other_lines(run, p) + io_lines(p)
 
 
-def explain_lines(run: Run, dx: Diagnosis) -> list[str]:
+def hold_start_lines(run: Run) -> list[str]:
+    ws = _measured(run, "timing__hold__ws")
+    if len(ws) < 2 or not all(v < 0 for _, v in ws):
+        return []
+    (first, first_v), (final, final_v) = ws[0], ws[-1]
+    best, best_v = max(ws, key=lambda x: x[1])
+    return [f"HOLD FAILS FROM THE START: hold slack is negative at all {len(ws)} stages that measured it",
+            f"  hold WS: {format_hold(first_v)} at {first}, {format_hold(final_v)} at {final} "
+            f"(best: {format_hold(best_v)} at {best})"]
+
+
+def _hold_arrival_line(d: PathDetail) -> str:
+    terms, rest = _launch_terms(d, 0.0)
+    measured = bool(d.cells) and rest >= 0
+    if measured:
+        terms.append(_through_term(d, rest))
+    line = f"  arrival {d.arrival:.2f} = " + " + ".join(terms)
+    total = d.arrival - rest
+    if measured or abs(rest) < 0.005:
+        return line
+    return f"{line} (these rounded terms add up to {round(total, 2) + 0.0:.2f})"
+
+
+def _hold_required_lines(d: PathDetail) -> list[str]:
+    line = _required_line(d, 0.0)
+    total = d.capture_edge + d.capture_clock + sum(v for _, v in d.adjustments)
+    off = abs(d.required - total)
+    if off < 0.005:
+        return [line]
+    # each term and the total are rounded to 0.01, so each can be off by 0.005
+    if off <= 0.005 * (len(d.adjustments) + 2) + 1e-9:
+        return [f"{line} (these rounded terms add up to {round(total, 2) + 0.0:.2f})"]
+    return []
+
+
+def _uncertainty_lines(p: SetupPath) -> list[str]:
+    uncertainty = sum(v for label, v in p.detail.adjustments if label == "clock uncertainty")
+    if uncertainty <= 0:
+        return []
+    without = p.slack + uncertainty
+    if without < -_IO_MARGIN:
+        return [f"  (inferred) The clock uncertainty alone does not explain the miss: without the "
+                f"{uncertainty:.2f} this path would still miss hold by {-without:.2f}"]
+    if without > _IO_MARGIN:
+        return [f"  (inferred) Without the {uncertainty:.2f} clock uncertainty this path would meet hold "
+                f"by {without:.2f}"]
+    return []
+
+
+def hold_path_lines(run: Run, p: SetupPath) -> list[str]:
+    d = p.detail
+    head = f"WORST HOLD PATH AT {p.stage} ({p.source.name}:{p.line}): "
+    kind = _path_type(p)
+    if kind:
+        head += f"{kind}, "
+    early = f"{abs(p.slack):.2f}"
+    head += f"data arrives {'less than 0.01' if early == '0.00' else early} too early"
+    out = [head, f"  from {p.startpoint} ({p.start_desc})", f"  to {p.endpoint} ({p.end_desc})"]
+    if d is None:
+        return out + _other_lines(run, p)
+    out += [_hold_arrival_line(d), *_hold_required_lines(d)]
+    if kind == "register to register":
+        out.append(f"  clock skew {round(d.capture_clock - d.launch_clock, 2) + 0.0:.2f} = clock to endpoint "
+                   f"{d.capture_clock:.2f} - clock to startpoint {d.launch_clock:.2f}")
+    return out + _cell_lines(d) + _other_lines(run, p) + _uncertainty_lines(p)
+
+
+def hold_explain_lines(run: Run, dx: Diagnosis) -> list[str]:
+    if dx.hold is None:
+        return []
+    out = hold_start_lines(run)
+    path = worst_hold_path(run, _measured(run, "timing__hold__ws")[-1][0])
+    if path is not None:
+        out += hold_path_lines(run, path)
+    return out
+
+
+def _setup_explain_lines(run: Run, dx: Diagnosis) -> list[str]:
     if dx.onset is None:
         return []
     ws = _measured(run, "timing__setup__ws")
@@ -176,3 +272,7 @@ def explain_lines(run: Run, dx: Diagnosis) -> list[str]:
         if (path := worst_path(run, stage)) is not None:
             out += path_lines(run, path)
     return out
+
+
+def explain_lines(run: Run, dx: Diagnosis) -> list[str]:
+    return _setup_explain_lines(run, dx) + hold_explain_lines(run, dx)

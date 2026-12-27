@@ -1020,3 +1020,10 @@ All builds finished with no routed DRC or antenna violations. The `ABC_AREA=1` r
 - On `riscv32i` the combination cut TNS by about 70% and left the worst path where it was.
 
 **Limit.** Two designs, and only `riscv32i` had two of the tool's own changes to combine.
+
+## 2026-12-26 — Explaining hold failures
+
+`diagnose` and `report` now explain a hold failure from the `report_checks -path_delay min` sections: a from-the-start
+block and the worst hold path. The path is checked against `timing__hold__ws`, as for setup. Skew is computed from the
+two clock arrivals of the path, not taken from `clock__skew__hold`, which includes uncertainty. Setup output is
+unchanged. No advice is given. Tested on the fixtures and synthetic reports.

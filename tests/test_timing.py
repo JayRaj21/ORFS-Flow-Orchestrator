@@ -37,6 +37,19 @@ WORST SETUP PATH AT 2_1_floorplan (2_floorplan_final.rpt:62): register to regist
   1 of the 16 cells have "buf" in their type name; together 21.80
 """.splitlines()
 
+HOLD = """\
+HOLD FAILS FROM THE START: hold slack is negative at all 7 stages that measured it
+  hold WS: -0.191 at 2_1_floorplan, -0.186 at 6_report (best: -0.184 at 5_1_grt)
+WORST HOLD PATH AT 6_report (6_finish.rpt:36): register to register, data arrives 0.19 too early
+  from dpath.b_reg.out[8]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  to dpath.b_reg.out[8]$_DFFE_PP_ (rising edge-triggered flip-flop clocked by core_clock)
+  arrival 0.19 = clock to startpoint 0.07 + clock-to-output 0.09 + 0.03 through 2 cells and their wires
+  required 0.38 = clock edge 0.00 + clock network 0.07 + clock uncertainty 0.30 (these rounded terms add up to 0.37)
+  clock skew 0.00 = clock to endpoint 0.07 - clock to startpoint 0.07
+  largest cell delays: _807_ (INV_X1) 0.02, fanout 1; _808_ (OAI21_X2) 0.01, fanout 1
+  (inferred) Without the 0.30 clock uncertainty this path would meet hold by 0.11
+""".splitlines()
+
 KEY_LINES = {
     "nangate45_gcd_base": [
         "register to output, misses by 0.03, 7% of the 0.46 between its clock edges",
@@ -65,15 +78,34 @@ def _diagnose(fx, capsys):
     return rc, capsys.readouterr().out.splitlines()
 
 
-def _explained(fx):
+def _ingested(fx):
     m = json.loads((fx / "MANIFEST.json").read_text())
     p, d, t = m["platform"], m["design"], m["tag"]
-    run = ingest(p, d, t, fx / "logs" / p / d / t, fx / "reports" / p / d / t)
+    return ingest(p, d, t, fx / "logs" / p / d / t, fx / "reports" / p / d / t)
+
+
+def _explained(fx):
+    run = _ingested(fx)
     return timing.explain_lines(run, first_failure(run))
 
 
 def test_golden_block():
     assert _explained(FIXTURES / "asap7_gcd_base") == ASAP7
+
+
+def test_golden_hold_block():
+    assert _explained(FIXTURES / "nangate45_gcd_hold") == HOLD
+
+
+@pytest.mark.parametrize("fx", [p for p in CASES if p.name != "nangate45_gcd_hold"], ids=lambda p: p.name)
+def test_no_other_fixture_has_hold_lines(fx):
+    assert not any("HOLD" in x for x in _explained(fx))
+
+
+@pytest.mark.parametrize("fx", CASES, ids=lambda p: p.name)
+def test_every_fixture_min_path_has_detail(fx):
+    paths = [p for p in _ingested(fx).paths if p.stage == "6_report" and p.section == "min"]
+    assert [(p.source.name, p.line) for p in paths if p.detail is None] == []
 
 
 @pytest.mark.parametrize("name", sorted(KEY_LINES))
@@ -428,3 +460,181 @@ def test_missing_metrics(tmp_path, first, final, tns, quotient):
     assert any(x.startswith("  setup TNS:") for x in out) == tns
     assert ("  setup TNS divided by violating endpoint count at 6_report: -0.500 (worst slack -1.000)"
             in out) == quotient
+
+
+HOLD_ROWS = """\
+                  0.00    0.00    0.00   clock clk (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                  0.00    0.00    0.00 ^ a/CLK (dff)
+     1    0.00    0.05    0.10    0.10 ^ a/Q (dff)
+                                         n1 (net)
+                  0.05    0.00    0.10 ^ u1/A (buf_1)
+     2    0.00    0.05    0.10    0.20 ^ u1/X (buf_1)
+                                         n2 (net)
+                  0.05    0.00    0.20 ^ b/D (dff)
+                                  0.20   data arrival time
+
+                  0.00    0.00    0.00   clock clk (rise edge)
+                          0.00    0.00   clock network delay (ideal)
+                          0.60    0.60   clock uncertainty
+                          0.00    0.60   clock reconvergence pessimism
+                                  0.60 ^ b/CLK (dff)
+                          0.10    0.70   library hold time
+                                  0.70   data required time
+"""
+
+WORST_HOLD = "WORST HOLD PATH AT"
+
+
+def _min_report(rows=HOLD_ROWS, slack="-0.50", title="min", **kwargs):
+    return _report(rows=rows, slack=slack, title=title, **kwargs).replace("Path Type: max", "Path Type: min")
+
+
+def _hold_run(tmp_path, report, ws=-0.5, setup=1.0):
+    logs, reports = tmp_path / "logs", tmp_path / "reports"
+    logs.mkdir()
+    reports.mkdir()
+    (logs / "6_report.json").write_text(
+        json.dumps({"finish__timing__setup__ws": setup, "finish__timing__hold__ws": ws}))
+    if report is not None:
+        (reports / "6_finish.rpt").write_text(report)
+    return ingest("p", "d", "t", logs, reports)
+
+
+def test_synthetic_hold_path(tmp_path):
+    assert _lines(_hold_run(tmp_path, _min_report())) == [
+        "WORST HOLD PATH AT 6_report (6_finish.rpt:4): register to register, data arrives 0.50 too early",
+        "  from a (rising edge-triggered flip-flop clocked by clk)",
+        "  to b (rising edge-triggered flip-flop clocked by clk)",
+        "  arrival 0.20 = clock to startpoint 0.00 + clock-to-output 0.10 + 0.10 through 1 cells and their wires",
+        "  required 0.70 = clock edge 0.00 + clock network 0.00 + clock uncertainty 0.60 + library hold time 0.10",
+        "  clock skew 0.00 = clock to endpoint 0.00 - clock to startpoint 0.00",
+        "  largest cell delays: u1 (buf_1) 0.10, fanout 2",
+        '  1 of the 1 cells have "buf" in their type name; together 0.10',
+        "  (inferred) Without the 0.60 clock uncertainty this path would meet hold by 0.10",
+    ]
+
+
+@pytest.mark.parametrize("arrival, slack, note", [
+    ("0.09", "-0.61", " (these rounded terms add up to 0.10)"),
+    ("0.10", "-0.60", ""),
+    ("0.11", "-0.59", " (these rounded terms add up to 0.10)"),
+])
+def test_hold_arrival_with_no_cells_between(tmp_path, arrival, slack, note):
+    start = HOLD_ROWS.index("                  0.05    0.00    0.10 ^ u1/A")
+    end = HOLD_ROWS.index("                  0.05    0.00    0.20 ^ b/D (dff)")
+    rows = (HOLD_ROWS[:start] + HOLD_ROWS[end:]).replace(
+        "0.00    0.20 ^ b/D", f"0.00    {arrival} ^ b/D").replace(
+        "0.20   data arrival time", f"{arrival}   data arrival time")
+    out = _lines(_hold_run(tmp_path, _min_report(rows, slack=slack), ws=float(slack)))
+    assert out[3] == f"  arrival {arrival} = clock to startpoint 0.00 + clock-to-output 0.10{note}"
+
+
+def test_hold_arrival_never_has_a_negative_cell_term(tmp_path):
+    rows = HOLD_ROWS.replace("0.20   data arrival time", "0.09   data arrival time").replace(
+        "0.00    0.20 ^ b/D", "0.00    0.09 ^ b/D")
+    out = _lines(_hold_run(tmp_path, _min_report(rows, slack="-0.61"), ws=-0.61))
+    assert out[3] == ("  arrival 0.09 = clock to startpoint 0.00 + clock-to-output 0.10"
+                      " (these rounded terms add up to 0.10)")
+
+
+def test_uncertainty_does_not_explain_the_miss(tmp_path):
+    rows = HOLD_ROWS.replace("0.60    0.60   clock uncertainty", "0.30    0.30   clock uncertainty").replace(
+        "0.10    0.70   library hold time", "0.40    0.70   library hold time")
+    assert _lines(_hold_run(tmp_path, _min_report(rows)))[-1] == (
+        "  (inferred) The clock uncertainty alone does not explain the miss: without the 0.30 "
+        "this path would still miss hold by 0.20")
+
+
+@pytest.mark.parametrize("uncertainty", ["0.49", "0.50", "0.51"])
+def test_uncertainty_margin(tmp_path, uncertainty):
+    rows = HOLD_ROWS.replace("0.60    0.60   clock uncertainty",
+                             f"{uncertainty}    {uncertainty}   clock uncertainty").replace(
+        "0.10    0.70   library hold time", f"{0.70 - float(uncertainty):.2f}    0.70   library hold time")
+    out = _lines(_hold_run(tmp_path, _min_report(rows)))
+    assert out and not any("(inferred)" in x for x in out)
+
+
+def test_hold_skew_and_negative_pessimism(tmp_path):
+    rows = HOLD_ROWS.replace("0.00    0.00   clock network delay (ideal)\n                          0.60",
+                             "0.25    0.25   clock network delay (ideal)\n                          0.60").replace(
+        "0.00    0.60   clock reconvergence pessimism", "-0.25    0.60   clock reconvergence pessimism")
+    out = _lines(_hold_run(tmp_path, _min_report(rows)))
+    assert out[4] == ("  required 0.70 = clock edge 0.00 + clock network 0.25 + clock uncertainty 0.60"
+                      " - clock reconvergence pessimism 0.25 + library hold time 0.10")
+    assert out[5] == "  clock skew 0.25 = clock to endpoint 0.25 - clock to startpoint 0.00"
+
+
+def test_hold_input_port_start_has_no_skew(tmp_path):
+    rows = HOLD_ROWS.replace("0.00 ^ a/CLK (dff)", "0.00 ^ din (in)").replace("a/Q (dff)", "u0/X (buf_1)")
+    out = _lines(_hold_run(tmp_path, _min_report(rows, startpoint=DIN)))
+    assert "input to register" in out[0]
+    assert out[3].startswith("  arrival 0.20 =")
+    assert not any("skew" in x for x in out)
+
+
+def test_hold_required_terms_too_far_apart(tmp_path):
+    rows = HOLD_ROWS.replace("0.10    0.70   library hold time", "0.20    0.70   library hold time")
+    out = _lines(_hold_run(tmp_path, _min_report(rows)))
+    assert out[3].startswith("  arrival")
+    assert not any(x.startswith("  required") for x in out)
+
+
+def test_hold_slack_rounding_to_zero(tmp_path):
+    rows = HOLD_ROWS.replace("0.60    0.60   clock uncertainty", "0.10    0.10   clock uncertainty").replace(
+        "0.70   data required time", "0.20   data required time")
+    out = _lines(_hold_run(tmp_path, _min_report(rows, slack="-0.00"), ws=-0.001))
+    assert out[0].endswith("data arrives less than 0.01 too early")
+
+
+def test_hold_other_path_group_and_reg_to_reg(tmp_path):
+    text = (_min_report(group="other", slack="-0.30") + _min_report()
+            + _min_report(endpoint="Endpoint: y (output port clocked by clk)", title="min reg to reg", slack="-0.10")
+            + _report(group="third", slack="-9.00"))
+    out = _lines(_hold_run(tmp_path, text))
+    assert "  worst slack in other path groups: other -0.30" in out
+    assert not any("register-to-register" in x or "third" in x for x in out)
+
+
+def test_hold_missing_report(tmp_path):
+    assert _lines(_hold_run(tmp_path, None)) == []
+
+
+@pytest.mark.parametrize("marker", ["data arrival time", "slack (VIOLATED)"])
+def test_truncated_min_block_is_dropped(tmp_path, marker):
+    text = _min_report()
+    assert _lines(_hold_run(tmp_path, text[:text.index(marker)])) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("library hold time", "library mystery time"),
+    ("     2    0.00", f"{'9' * 5000}    0.00"),
+])
+def test_bad_min_row_leaves_only_the_header(tmp_path, old, new):
+    out = _lines(_hold_run(tmp_path, _min_report().replace(old, new)))
+    assert len(out) == 3 and out[0].startswith(WORST_HOLD)
+
+
+@pytest.mark.parametrize("report, ws", [
+    (_report(title="min", rows=HOLD_ROWS), -0.5),
+    (_min_report(), -0.6),
+])
+def test_hold_path_not_shown(tmp_path, report, ws):
+    assert _lines(_hold_run(tmp_path, report, ws=ws)) == []
+
+
+def test_setup_lines_come_before_hold_lines(tmp_path):
+    out = _lines(_hold_run(tmp_path, _report() + _min_report(), setup=-0.5))
+    at = next(i for i, x in enumerate(out) if x.startswith(WORST_HOLD))
+    assert out[0].startswith(WORST)
+    assert not any("HOLD" in x for x in out[:at])
+
+
+@pytest.mark.parametrize("floorplan, finish, shown", [
+    (-1, -1, True), (0, -1, False), (None, -1, False), (float("nan"), -1, False), (-1, float("nan"), False),
+])
+def test_hold_start_lines(tmp_path, floorplan, finish, shown):
+    stages = {"finish": {"hold__ws": finish}}
+    if floorplan is not None:
+        stages["floorplan"] = {"hold__ws": floorplan}
+    assert any(x.startswith("HOLD FAILS FROM THE START") for x in _staged(tmp_path, **stages)) == shown
