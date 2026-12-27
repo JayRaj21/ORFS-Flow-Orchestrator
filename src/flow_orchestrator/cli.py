@@ -16,6 +16,7 @@ from .diagnosis import Diagnosis, cut_lines, first_failure, headline, ok_lines, 
 from .ingest import ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Run, Severity
 from .runner import docker
+from .watch import watch
 
 _MAKE_CONTROL_VARS = {"MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKEFILES", "MAKE", "SHELL"}
 _VERDICT_EXIT = {"fixed": 0, "still_fails": 1, "not_fixed": 1, "inconclusive": 3}
@@ -499,6 +500,20 @@ def _compare(a) -> int:
     return compare.exit_code(result)
 
 
+def _watch(a) -> int:
+    if not a.flow_dir.is_dir():
+        print(f"error: no such directory: {a.flow_dir}", file=sys.stderr)
+        return 2
+    logs, reports = run_dirs(a.flow_dir, a.platform, a.design, a.tag)
+    try:
+        return watch(a.platform, a.design, a.tag, logs, reports, a.idle_timeout, a.exit_on_likely,
+                     sleep=time.sleep, monotonic=time.monotonic, wall=time.time,
+                     out=functools.partial(print, flush=True))
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="flow-orch")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -519,6 +534,10 @@ def main(argv=None) -> int:
     m = sub.add_parser("compare", parents=[run_args], help="what got worse and better between an old and a new run")
     m.add_argument("--new-flow-dir", type=Path, help="flow directory of the new run (default: --flow-dir)")
     m.add_argument("--new-tag", help="tag of the new run (default: --tag)")
+    w = sub.add_parser("watch", parents=[run_args], help="follow a run and say early when it failed or probably will")
+    w.add_argument("--idle-timeout", type=_positive_int, default=900,
+                   help="give up after this many seconds without new output (default: %(default)s)")
+    w.add_argument("--exit-on-likely", action="store_true", help="exit 4 as soon as the run is likely to fail")
     f = sub.add_parser("fix", parents=[run_args], help="propose one change for a failed run and, with --execute, re-run and judge it")
     f.add_argument("--work-dir", type=Path, required=True, help="new or empty directory for the re-run")
     f.add_argument("--image", default=docker.DEFAULT_IMAGE, help="default: %(default)s")
@@ -550,6 +569,8 @@ def main(argv=None) -> int:
         return _report(a)
     if a.cmd == "compare":
         return _compare(a)
+    if a.cmd == "watch":
+        return _watch(a)
 
     logs, reports = run_dirs(a.flow_dir, a.platform, a.design, a.tag)
     if not logs.is_dir():

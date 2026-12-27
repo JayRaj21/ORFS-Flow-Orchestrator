@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from . import verify
 from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, Diagnosis, first_failure, format_hold, ok_status, routing_counts,
                         short_status, why_unverified)
-from .ingest import LATE_SDCS, SDC_STAGES, SYNTH_FILES
+from .ingest import LATE_SDCS, SDC_STAGES, SYNTH_FILES, without_stages
 from .model import FINAL_STAGE, Run, Severity, Stage, run_order
 
 _AREA = "design__instance__area"
@@ -73,16 +73,8 @@ class _Side:
         return self.stop if self.codes and not self.dx.cut else None
 
 
-def _without_stale(run: Run) -> Run:
-    def kept(items):
-        return [x for x in items if x.stage not in run.stale]
-
-    return replace(run, stages=[s for s in run.stages if s.id not in run.stale], findings=kept(run.findings),
-                   measurements=kept(run.measurements), observations=kept(run.observations), paths=kept(run.paths))
-
-
 def _side(run: Run) -> _Side:
-    run = _without_stale(run)
+    run = without_stages(run, run.stale)
     dx = first_failure(run)
     logged = any(f.severity == Severity.ERROR for f in run.findings)
     stop_id = dx.cut.stage if dx.cut else dx.first_failure if logged else None

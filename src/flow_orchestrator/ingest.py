@@ -71,6 +71,7 @@ REPORTS = {
 DRC_REPORT = "5_route_drc.rpt"  # these two are not in REPORTS, which fix fingerprints
 ANTENNA_REPORT = "drt_antennas.log"
 SYNTH_FILES = ("1_synth.sdc", "1_2_yosys.v")  # the constraints and the netlist synthesis wrote
+_LAYOUTS = ("6_final.gds", "6_final.oas")  # copied from the merge output, so written after its log
 # constraints written after synthesis, latest first, each with the step that wrote it
 _LATE_SDC_STAGES = {
     "6_final.sdc": "6_report",
@@ -136,14 +137,22 @@ def discover_stages(logs_dir: Path) -> list[Stage]:
     return sorted(stages.values(), key=lambda s: s.order)
 
 
-def _stale_stages(stages: list[Stage]) -> tuple[str, ...]:
+def stale_stages(stages: list[Stage], seconds: float = STALE_SECONDS) -> tuple[str, ...]:
     newest, out = 0.0, []
     for stage in sorted(stages, key=run_order):
         written = max(p.stat().st_mtime for p in (stage.log, stage.metrics_json) if p)
-        if written < newest - STALE_SECONDS:
+        if written < newest - seconds:
             out.append(stage.id)
         newest = max(newest, written)
     return tuple(out)
+
+
+def without_stages(run: Run, ids: tuple[str, ...]) -> Run:
+    def kept(items):
+        return [x for x in items if x.stage not in ids]
+
+    return replace(run, stages=[s for s in run.stages if s.id not in ids], findings=kept(run.findings),
+                   measurements=kept(run.measurements), observations=kept(run.observations), paths=kept(run.paths))
 
 
 def writes_table(stage_id: str) -> bool:
@@ -466,6 +475,19 @@ def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path
             flow_dir / "reports" / platform / design / tag)
 
 
+def _results_dir(logs_dir: Path, platform: str, design: str, tag: str) -> Path:
+    # logs_dir is <flow>/logs/<platform>/<design>/<tag>
+    return logs_dir.parent.parent.parent.parent / "results" / platform / design / tag
+
+
+def has_layout(run: Run, merge_log: Path, tolerance: float) -> bool:
+    """A non-empty merged layout no older than the merge log."""
+    results = _results_dir(run.logs_dir, run.platform, run.design, run.tag)
+    since = merge_log.stat().st_mtime - tolerance
+    return any(p.is_file() and (st := p.stat()).st_size > 0 and st.st_mtime >= since
+               for p in (results / name for name in _LAYOUTS))
+
+
 def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Path) -> Run:
     run = Run(platform, design, tag, Path(logs_dir), Path(reports_dir))
     run.stages = [replace(st, log_end=_log_end(st)) for st in discover_stages(run.logs_dir)]
@@ -474,13 +496,12 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
         run.measurements += _json_measurements(st)
         run.observations += _log_observations(st)
     run.paths = _report_paths(run)
-    # logs_dir is <flow>/logs/<platform>/<design>/<tag>
-    results = run.logs_dir.parent.parent.parent.parent / "results" / platform / design / tag
+    results = _results_dir(run.logs_dir, platform, design, tag)
     run.synth = _synth_digests(results)
     run.sdcs = {name: sdc for name in SDC_STAGES if (sdc := _read_sdc(results / name))}
     latest = next((run.sdcs[name] for name in LATE_SDCS if name in run.sdcs), None)
     run.clock = latest and latest.clock
-    run.stale = _stale_stages(run.stages)
+    run.stale = stale_stages(run.stages)
     return run
 
 
