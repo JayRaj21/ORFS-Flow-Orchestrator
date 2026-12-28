@@ -40,6 +40,10 @@ Any other key fails the test.
 Write it by hand from the raw `timing__setup__ws` and `timing__fmax` values, or, for a routing failure, from
 `detailedroute__route__drc_errors` and `detailedroute__antenna__violating__nets`.
 
+## tests/data/
+
+`drt_antennas_riscv32i.log` is a byte-for-byte copy of the `drt_antennas.log` of a real sky130hd riscv32i run with antenna violations.
+
 ## Good to know
 
 - `--dry-run` writes nothing. It prints the Docker command, or with `--from-workdir` the files it would package.
