@@ -287,21 +287,27 @@ def exit_code(c: Comparison) -> int:
     return 3 if c.missing else 0
 
 
-def _status_lines(c: Comparison) -> list[str]:
+def status_lines(c: Comparison) -> list[str]:
     out = [line for who, (status, logs) in zip(("OLD", "NEW"), c.status)
            for line in (f"{who}: {status}", f"  {logs}")]
     return [*out, "  merged layout not checked"] if c.layout_unchecked else out
 
 
-def _final_lines(c: Comparison) -> list[str]:
-    out = ["FINAL"] if c.final else []
+def final_rows(c: Comparison) -> list[tuple[str, str, str, str, str]]:
+    """(label, old, new, growth, kind) of each final number both runs have."""
+    out = []
     for change in c.final:
         if change.old is None or change.new is None:
             continue
-        line = f"  {change.label:<13}{_arrow(change)}"
-        if change.label == "area" and change.old:
-            line += f" ({(change.new / change.old - 1) * 100:+.1f}%)"
-        out.append(f"{line}  {change.kind}" if change.kind else line)
+        grown = change.label == "area" and change.old
+        growth = f"({(change.new / change.old - 1) * 100:+.1f}%)" if grown else ""
+        old, new = (_value(change.label, value) for value in (change.old, change.new))
+        out.append((change.label, old, new, growth, change.kind))
+    return out
+
+
+def one_sided_lines(c: Comparison) -> list[str]:
+    out = []
     for who, values in (("old", [(x.label, x.old) for x in c.final if x.new is None]),
                         ("new", [(x.label, x.new) for x in c.final if x.old is None])):
         if values:
@@ -310,7 +316,17 @@ def _final_lines(c: Comparison) -> list[str]:
     return out
 
 
-def _stage_lines(c: Comparison) -> list[str]:
+def _final_lines(c: Comparison) -> list[str]:
+    out = ["FINAL"] if c.final else []
+    for label, old, new, growth, kind in final_rows(c):
+        line = f"  {label:<13}{old} -> {new}"
+        if growth:
+            line += f" {growth}"
+        out.append(f"{line}  {kind}" if kind else line)
+    return out + one_sided_lines(c)
+
+
+def stage_lines(c: Comparison) -> list[str]:
     out = ["BY STAGE (labelled changes only)"] if c.stages else []
     for stage, changes in c.stages:
         parts = [f"{kind.upper()} {', '.join(found)}" for kind in ("worse", "better")
@@ -338,8 +354,17 @@ def _missing_lines(c: Comparison) -> list[str]:
     return ["INCOMPLETE COMPARISON:", *(f"  {why}" for why in c.missing)] if c.missing else []
 
 
+def key_lines(c: Comparison) -> list[str]:
+    return [_KEY] if c.blocked else [_KEY, _LABELLED]
+
+
+def verdict_lines(c: Comparison) -> list[str]:
+    if c.blocked:
+        return [f"NOT COMPARABLE: {c.blocked}", *_missing_lines(c)]
+    return [f"WORSE: {_verdict(c, 'worse', c.worse)}", f"BETTER: {_verdict(c, 'better', c.better)}", *_missing_lines(c)]
+
+
 def lines(c: Comparison) -> list[str]:
     if c.blocked:
-        return [f"NOT COMPARABLE: {c.blocked}", *_missing_lines(c), *_status_lines(c), *_final_lines(c), _KEY]
-    out = [f"WORSE: {_verdict(c, 'worse', c.worse)}", f"BETTER: {_verdict(c, 'better', c.better)}", *_missing_lines(c)]
-    return [*out, f"INPUTS: {c.inputs}", *_status_lines(c), *_final_lines(c), *_stage_lines(c), _KEY, _LABELLED]
+        return [*verdict_lines(c), *status_lines(c), *_final_lines(c), *key_lines(c)]
+    return [*verdict_lines(c), f"INPUTS: {c.inputs}", *status_lines(c), *_final_lines(c), *stage_lines(c), *key_lines(c)]

@@ -1132,6 +1132,12 @@ Three finished sky130hd gcd runs are now fixtures: `base` (misses setup), `tight
 error line. `run.status` in the evaluation directories starts with the case name, which `make_fixture.py` does not
 read, so they were packaged from copies without the name. The image id is null, since it was not recorded with the runs.
 
+## 2026-12-27 — compare as a page
+
+The page is an option of `compare`, not of `report`, because it takes the same two runs and answers the same question.
+Its judgments and exit codes are `compare`'s own: both outputs are built from the same lines, and the page judges
+nothing. It starts with the same marker as `report`'s page, so `--force` of either command can replace either page.
+
 ## 2026-12-27 — Explaining routing DRC violations
 
 **Evidence.** The stored final `5_route_drc.rpt` files hold three-line entries: rule, sources, box and layer. In

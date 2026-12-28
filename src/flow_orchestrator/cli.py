@@ -481,23 +481,38 @@ def _report(a) -> int:
 
 
 def _compare(a) -> int:
-    new_tag = a.tag if a.new_tag is None else a.new_tag
-    dirs = [run_dirs(a.flow_dir, a.platform, a.design, a.tag),
-            run_dirs(a.new_flow_dir or a.flow_dir, a.platform, a.design, new_tag)]
-    if dirs[0][0].resolve() == dirs[1][0].resolve():
-        print(f"error: both runs are {dirs[0][0]}", file=sys.stderr)
+    if a.force and a.html is None:
+        print("error: --force needs --html", file=sys.stderr)
         return 2
-    runs = []
-    for (logs, reports), tag in zip(dirs, (a.tag, new_tag)):
-        run = ingest(a.platform, a.design, tag, logs, reports) if logs.is_dir() else None
-        if run is None or not run.stages:
-            print(f"no logs at {logs}", file=sys.stderr)
+    try:
+        if a.html is not None and (refusal := _refusal(a.html, a.force)):
+            print(f"error: {refusal}", file=sys.stderr)
             return 2
-        runs.append(run)
-    result = compare.compare(*runs)
-    print(f"{a.platform}/{a.design}, old -> new, {period.times(*runs)}")
-    for line in compare.lines(result):
-        print(line)
+        new_tag = a.tag if a.new_tag is None else a.new_tag
+        dirs = [run_dirs(a.flow_dir, a.platform, a.design, a.tag),
+                run_dirs(a.new_flow_dir or a.flow_dir, a.platform, a.design, new_tag)]
+        if dirs[0][0].resolve() == dirs[1][0].resolve():
+            print(f"error: both runs are {dirs[0][0]}", file=sys.stderr)
+            return 2
+        runs = []
+        for (logs, reports), tag in zip(dirs, (a.tag, new_tag)):
+            run = ingest(a.platform, a.design, tag, logs, reports) if logs.is_dir() else None
+            if run is None or not run.stages:
+                print(f"no logs at {logs}", file=sys.stderr)
+                return 2
+            runs.append(run)
+        result = compare.compare(*runs)
+        heading = f"{a.platform}/{a.design}, old -> new, {period.times(*runs)}"
+        if a.html is not None:
+            page = report.compare_html(result, heading, time.strftime("%Y-%m-%d %H:%M"))
+            fixresult.write_atomic(a.html, page, functools.partial(_publish, force=a.force))
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    written = [] if a.html is None else [f"REPORT: {a.html}"]
+    for line in (heading, *compare.lines(result), *written):
+        # a path that is not valid UTF-8 must not replace the exit code with a traceback
+        print(line.encode(errors="backslashreplace").decode())
     return compare.exit_code(result)
 
 
@@ -543,6 +558,8 @@ def main(argv=None) -> int:
     m = sub.add_parser("compare", parents=[run_args], help="what got worse and better between an old and a new run")
     m.add_argument("--new-flow-dir", type=Path, help="flow directory of the new run (default: --flow-dir)")
     m.add_argument("--new-tag", help="tag of the new run (default: --tag)")
+    m.add_argument("--html", type=Path, metavar="FILE.html", help="also write the comparison as one HTML page")
+    m.add_argument("--force", action="store_true", help="replace an earlier report at the --html path")
     w = sub.add_parser("watch", parents=[run_args], help="follow a run and say early when it failed or probably will")
     w.add_argument("--idle-timeout", type=_positive_int, default=900,
                    help="give up after this many seconds without new output (default: %(default)s)")

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from html import escape
 
-from . import catalog, causes, drc, fixes, period, timing, trend, verify
+from . import catalog, causes, compare, drc, fixes, period, timing, trend, verify
 from .diagnosis import (Diagnosis, cut_lines, first_failure, headline, hold_lines, ok_lines, ok_status, routing_lines,
                         shown_stage)
 from .fixresult import Results, Tried
@@ -273,8 +273,8 @@ def _action(action: str) -> str:
     return f"<li>{_text(action, None if action.startswith('flow-orch ') else _TEXT_LIMIT)}</li>"
 
 
-def _line(line: str) -> str:
-    return f'<div class="line">{_text(line.strip())}</div>'
+def _line(line: str, limit: int | None = _TEXT_LIMIT) -> str:
+    return f'<div class="line">{_text(line.strip(), limit)}</div>'
 
 
 def _details(summary: str, body: list[str]) -> str:
@@ -351,13 +351,17 @@ def _fix_results(results: Results) -> list[str]:
     return out
 
 
+def _head(title: str) -> list[str]:
+    return [MARKER,
+            '<html lang="en"><head><meta charset="utf-8">',
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">',
+            f"<title>{_text(title)}</title><style>{_STYLE}</style></head><body>"]
+
+
 def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], actions: list[str],
             results: Results | None, source: str, made: str) -> str:
     name = f"{run.platform}/{run.design}/{run.tag}"
-    out = [MARKER,
-           '<html lang="en"><head><meta charset="utf-8">',
-           '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">',
-           f"<title>{_text(f'{name}: {summary.status}')}</title><style>{_STYLE}</style></head><body>",
+    out = [*_head(f"{name}: {summary.status}"),
            f"<h1>{_text(name)}</h1>",
            f'<p class="status">{_text(summary.status)}</p>',
            *map(_line, summary.head),
@@ -377,4 +381,27 @@ def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], ac
     if full:
         out.append(f"<details><summary>Full detail</summary>{''.join(full)}</details>")
     out += [f'<p class="note">{_text(f"Made {made} from {source}")}</p>', "</body></html>"]
+    return "\n".join(out) + "\n"
+
+
+def compare_html(c: compare.Comparison, heading: str, made: str) -> str:
+    first, *more = compare.verdict_lines(c)
+    out = [*_head(heading),
+           f"<h1>{_text(heading)}</h1>",
+           *map(_line, compare.status_lines(c)),
+           f'<p class="status">{_text(first, None)}</p>',
+           *(_line(line, None) for line in more)]
+    if not c.blocked:
+        out.append(_line(f"INPUTS: {c.inputs}"))
+    if c.final:
+        out.append("<h2>Final</h2>")
+    if rows := compare.final_rows(c):
+        body = "".join(_row((label, old, new, " ".join(filter(None, (growth, kind)))))
+                       for label, old, new, growth, kind in rows)
+        out.append(f'<div class="scroll"><table>{_row(("number", "old", "new", "change"), "th")}{body}</table></div>')
+    out += map(_line, compare.one_sided_lines(c))
+    if stages := compare.stage_lines(c):
+        out.append(_details(stages[0], stages[1:]))
+    out += [f'<p class="note">{_text(note.strip())}</p>' for note in (*compare.key_lines(c), f"Made {made}")]
+    out.append("</body></html>")
     return "\n".join(out) + "\n"
