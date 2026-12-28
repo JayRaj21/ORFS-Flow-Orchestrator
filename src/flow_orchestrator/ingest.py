@@ -6,7 +6,7 @@ the tool message ids in the logs; numbers come from the per-stage metrics JSON
 that ORFS already writes, not from scraping report text. A few INFO and report lines
 are also read as observations, which only the cause-versus-symptom rules use.
 Stage metrics still come from the JSON; report text supplies only setup and hold path detail and the final
-routing DRC violations.
+routing DRC and antenna violations.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
-from .model import (PHASES, DrcViolation, Finding, Measurement, Observation, PathCell, PathDetail, Run, Sdc,
-                    SetupPath, Severity, Stage, run_order)
+from .model import (PHASES, AntennaViolation, DrcViolation, Finding, Measurement, Observation, PathCell, PathDetail,
+                    Run, Sdc, SetupPath, Severity, Stage, run_order)
 
 _STAGE_RE = re.compile(r"^(\d+)(?:_(\d+))?_(.+)$")
 _MSG_RE = re.compile(r"^\[(ERROR|WARNING)\s+([A-Z]+-\d+)\]\s*(.*)$")
@@ -107,6 +107,12 @@ _DRC_TYPE_RE = re.compile(r"^violation type: (\S.*)$")
 _DRC_SRCS_RE = re.compile(r"^\tsrcs:((?: +[^\s:]+:\S*)*)$")
 _DRC_COMMENT_RE = re.compile(r"^\tcomment:(?: .*)?$")
 _DRC_BBOX_RE = re.compile(r"^\tbbox = \((\S+), (\S+)\) - \((\S+), (\S+)\) on Layer (\S+)$")
+_ANTENNA_NET_RE = re.compile(r"^Net: *(\S+)$")
+_ANTENNA_PIN_RE = re.compile(r"^  Pin: *(\S+) \((\S+)\)$")
+_ANTENNA_LAYER_RE = re.compile(r"^    Layer: *(\S+)$")
+_ANTENNA_RATIO_RE = re.compile(r"^      (Partial|Cumulative) area ratio: *(-?\d+(?:\.\d+)?)$")
+_ANTENNA_REQUIRED_RE = re.compile(r"^      Required ratio: *(-?\d+(?:\.\d+)?)"
+                                  r" \(((?:Gate|Side|Cumulative|Cumulative side) area)\)( \(VIOLATED\))?$")
 _SECTIONS = {"report_checks -path_delay max": "max", "report_checks -path_delay max reg to reg": "reg_to_reg",
              "report_checks -path_delay min": "min", "report_checks -path_delay min reg to reg": "min_reg_to_reg"}
 _SLACK_RE = re.compile(r"^\s*(-?\d+\.\d\d)\s+slack \((?:MET|VIOLATED)\)\s*$")
@@ -437,8 +443,8 @@ def _report_paths(run: Run) -> list[SetupPath]:
     return paths
 
 
-def _read_drc(path: Path) -> tuple[DrcViolation, ...] | None:
-    """Every violation the report lists, or None unless all of it is understood."""
+def _report_lines(path: Path) -> list[str] | None:
+    """The report's lines, right-stripped, or None if it is missing, unreadable or too large."""
     try:
         if not path.is_file():
             return None
@@ -448,12 +454,19 @@ def _read_drc(path: Path) -> tuple[DrcViolation, ...] | None:
         return None
     if len(data) > _REPORT_LIMIT:
         return None
+    lines = data.decode(errors="replace").split("\n")
+    if any(len(line) > _LINE_LIMIT for line in lines):
+        return None
+    return [line.rstrip() for line in lines]
+
+
+def _read_drc(path: Path) -> tuple[DrcViolation, ...] | None:
+    """Every violation the report lists, or None unless all of it is understood."""
+    if (lines := _report_lines(path)) is None:
+        return None
     out, entry = [], []  # entry: (line number, match) of each line of the entry so far
     commented = False  # one comment may come between the sources and the box
-    for n, line in enumerate(data.decode(errors="replace").split("\n"), 1):
-        if len(line) > _LINE_LIMIT:
-            return None
-        line = line.rstrip()
+    for n, line in enumerate(lines, 1):
         if not line:
             continue
         if len(entry) == 2 and not commented and _DRC_COMMENT_RE.match(line):
@@ -475,6 +488,56 @@ def _read_drc(path: Path) -> tuple[DrcViolation, ...] | None:
         out.append(DrcViolation(kind[1], bbox[5], (x1, y1, x2, y2), tuple(srcs[1].split()), path, start))
         entry, commented = [], False
     return None if entry else tuple(out)
+
+
+def _read_antennas(path: Path) -> tuple[AntennaViolation, ...] | None:
+    """Every ratio the report marks as violated, or None unless all of it is understood."""
+    if (lines := _report_lines(path)) is None:
+        return None
+    out = []
+    nets, pins, layers = set(), set(), set()
+    net = pin = cell = layer = None
+    pending = None  # (label, value) of an area ratio whose required ratio comes next
+    for n, line in enumerate(lines, 1):
+        if not line:
+            continue
+        if pending:
+            m = _ANTENNA_REQUIRED_RE.match(line)
+            label, ratio = pending
+            if not m or m[2].startswith("Cumulative") != (label == "Cumulative"):
+                return None
+            required = float(m[1])
+            if not math.isfinite(required):
+                return None
+            if m[3]:
+                if required <= 0 or ratio < required:
+                    return None
+                out.append(AntennaViolation(net, pin, cell, layer, m[2].lower(), ratio, required, path, n))
+            pending = None
+        elif layer and (m := _ANTENNA_RATIO_RE.match(line)):
+            pending = m[1], float(m[2])
+            if not math.isfinite(pending[1]):
+                return None
+        elif pin and (m := _ANTENNA_LAYER_RE.match(line)):
+            if m[1] in layers:
+                return None
+            layer = m[1]
+            layers.add(layer)
+        elif net and (m := _ANTENNA_PIN_RE.match(line)):
+            if m[1] in pins:
+                return None
+            pin, cell = m.groups()
+            pins.add(pin)
+            layer, layers = None, set()
+        elif m := _ANTENNA_NET_RE.match(line):
+            if m[1] in nets:
+                return None
+            net = m[1]
+            nets.add(net)
+            pin, layer, pins = None, None, set()
+        else:
+            return None
+    return None if pending else tuple(out)
 
 
 def _synth_digests(results_dir: Path) -> dict[str, str]:
@@ -572,6 +635,7 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
         run.observations += _log_observations(st)
     run.paths = _report_paths(run)
     run.drc = _read_drc(run.reports_dir / DRC_REPORT)
+    run.antennas = _read_antennas(run.reports_dir / ANTENNA_REPORT)
     results = _results_dir(run.logs_dir, platform, design, tag)
     run.synth = _synth_digests(results)
     run.sdcs = {name: sdc for name in SDC_STAGES if (sdc := _read_sdc(results / name))}

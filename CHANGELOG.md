@@ -4,6 +4,7 @@
 
 - `compare --html FILE.html` also writes the comparison as one HTML page.
 - `diagnose` and `report` say which routing DRC rules break, on which layers, where and between which nets.
+- `diagnose` and `report` say which nets, pins and layers break antenna limits, and by how much.
 
 ## 0.1.0
 

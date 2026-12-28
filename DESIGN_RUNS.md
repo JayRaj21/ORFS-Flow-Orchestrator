@@ -1154,3 +1154,17 @@ many violations. A place is boxes on one layer that touch, transitively. No caus
 3. Antenna violations are not explained, since no stored run has one to show the format.
 4. With setup and routing failures together, the default output can reach 16 lines (`nangate45_aes_base` with its
    iteration 5 report as the final one).
+
+## 2026-12-27 — Explaining antenna violations
+
+**Evidence.** The `drt_antennas.log` of a sky130hd riscv32i run lists 21 pins with their ratios per layer. Six ratios
+are marked `(VIOLATED)`, on 6 pins of 3 nets, which equals the run's counted nets and pins.
+
+**Rule.** `diagnose` names nets, pins and layers only when the count is from `5_2_route` and the marked ratios give the
+same numbers of nets and pins. No cause or advice is given.
+
+**Limits.**
+
+1. Only side area on met3 has been seen violated.
+2. A report left from an earlier run with the same counts would be believed.
+3. A report over 8 MB gets no block.
