@@ -141,7 +141,8 @@ def test_timing_observations():
 
 
 def test_synth_digests_and_version(tmp_path):
-    shutil.copytree(Path(__file__).parent / "fixtures" / "nangate45_gcd_base" / "logs", tmp_path / "logs")
+    shutil.copytree(Path(__file__).parent / "fixtures" / "nangate45_gcd_base" / "logs", tmp_path / "logs",
+                    copy_function=shutil.copyfile)
     results = tmp_path / "results" / "nangate45" / "gcd" / "base"
     results.mkdir(parents=True)
     (results / "1_synth.sdc").write_text("create_clock\n")

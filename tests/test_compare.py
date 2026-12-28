@@ -327,3 +327,28 @@ def test_not_comparable_still_says_why_a_run_is_not_verified(tmp_path):
     assert out[0].startswith("NOT COMPARABLE: clock period")
     assert "  the new run is not verified: no setup slack was measured at 6_report" in out
     assert "  the clock period is not known in both runs" not in out
+
+
+@pytest.mark.parametrize("side,code", [("new", 3), ("old", 0)])
+def test_merge_without_layout(tmp_path, side, code):
+    flows = {name: _copy(tmp_path, name) for name in ("old", "new")}
+    (flows[side] / "results" / P / D / T / "6_final.odb").write_text("x")
+    c = compare(_load(flows["old"]), _load(flows["new"]))
+    assert exit_code(c) == code
+    assert c.missing == (("the new run is not verified: 6_1_merge has a log, but the results hold no complete "
+                          "merged layout from this run",) if side == "new" else ())
+    assert any(x.startswith("INCOMPLETE") for x in lines(c)) == (side == "new")
+
+
+@pytest.mark.parametrize("layout", [True, False])
+def test_says_when_the_new_layout_was_not_checked(tmp_path, layout):
+    flows = [tmp_path / name for name in ("old", "new")]
+    for flow in flows:
+        shutil.copytree(FIXTURES / "nangate45_ibex_base" / "logs", flow / "logs", copy_function=shutil.copyfile)
+    if layout:
+        results = flows[1] / "results" / P / "ibex" / T
+        results.mkdir(parents=True)
+        (results / "6_final.gds").write_text("x")
+    c = compare(*(ingest(P, "ibex", T, *run_dirs(flow, P, "ibex", T)) for flow in flows))
+    assert exit_code(c) == 0
+    assert ("  merged layout not checked" in lines(c)) != layout
