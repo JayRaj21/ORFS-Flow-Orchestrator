@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `compare --html FILE.html` also writes the comparison as one HTML page.
 - `diagnose` and `report` say which routing DRC rules break, on which layers, where and between which nets.
