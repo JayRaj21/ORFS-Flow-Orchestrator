@@ -9,6 +9,7 @@ import shutil
 import sys
 import time
 import uuid
+from importlib import metadata
 from pathlib import Path
 
 from . import catalog, compare, designfiles, fixes, fixresult, inputs, period, report, timing, trend, verify
@@ -514,8 +515,16 @@ def _watch(a) -> int:
         return 130
 
 
+def _version() -> str:
+    try:
+        return metadata.version("orfs-flow-orchestrator")
+    except metadata.PackageNotFoundError:
+        return "unknown (package not installed)"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="flow-orch")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     run_args = argparse.ArgumentParser(add_help=False)
     run_args.add_argument("--flow-dir", type=Path, default=Path("flow"))

@@ -6,7 +6,7 @@ Finds the first stage where an OpenROAD-flow-scripts (ORFS) run goes wrong, from
 and quotes the log lines that show it.
 For some failures it can also propose a make-variable change, re-run the flow and compare.
 
-**Status:** early.
+**Status:** early. Changes per release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 ```
@@ -101,3 +101,6 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest -q   # variable only needed if a plugin 
 <!-- END message-catalog -->
 
 </details>
+
+## License
+MIT, see [LICENSE](LICENSE).
