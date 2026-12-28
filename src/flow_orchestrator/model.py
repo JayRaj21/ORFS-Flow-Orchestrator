@@ -122,6 +122,19 @@ class DrcViolation:
     line: int  # the "violation type:" line
 
 
+@dataclass(frozen=True)
+class AntennaViolation:
+    net: str
+    pin: str  # instance/pin
+    cell: str
+    layer: str
+    kind: str  # e.g. "side area"
+    ratio: float
+    required: float
+    source: Path
+    line: int  # the line marked (VIOLATED)
+
+
 @dataclass
 class Run:
     platform: str
@@ -141,6 +154,8 @@ class Run:
     layout: bool | None = None  # whether the GDS merge wrote its layout; None: not checked
     # final routing DRC violations; None: the report is missing, unreadable or not understood
     drc: tuple[DrcViolation, ...] | None = None
+    # final antenna violations; None: the report is missing, unreadable or not understood
+    antennas: tuple[AntennaViolation, ...] | None = None
 
     def metric(self, stage_id: str, suffix: str) -> float | None:
         """The measured value; None if it was not recorded or there were no paths to measure."""

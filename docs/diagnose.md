@@ -14,6 +14,7 @@ By default it prints the answer first.
 - `ALSO FAILS HOLD` or `ALSO FAILS ROUTING` when a second check also fails.
 - For counts from `5_2_route`, the report that lists the violations. It is `5_route_drc.rpt` or `drt_antennas.log`, in the reports directory.
 - `ROUTING DRC`, which nets and where, in short. See [Routing DRC block](#routing-drc-block).
+- `ANTENNA`, which nets, pins and layers break antenna limits, in short. See [Antenna block](#antenna-block).
 - For logged errors, up to five of them, each with what the message means and what to try. See [messages.md](messages.md).
 - For timing, the worst path at the last stage that measured it, `CLOCK PERIOD REACHED` and `REPAIR GAVE UP`, in short.
 - `LIKELY SET EARLIER (inferred)` for DPL-0038, FLW-0024 and DRT-0155, with the file and line of each log line it rests on.
@@ -128,7 +129,20 @@ Negative hold before CTS is common, because hold is only repaired at CTS.
 
 It is left out when detailed routing left no DRC violations, when the count is from a later step, and when the report
 is missing or not understood. If the report does not list as many violations as were counted, one line says so.
-Antenna violations are not explained.
+
+## Antenna block
+
+`ANTENNA at 5_2_route` comes from the final `drt_antennas.log`. `grt_antennas.log` is not read.
+
+- Only ratios the report marks `(VIOLATED)` count. Pins without a mark are not shown.
+- The first line gives the counted nets and pins, then the violations by kind of ratio and layer. It shows three, `--verbose` all.
+- `worst` is the violation with the highest ratio relative to its limit.
+- `nets` lists up to four nets, worst first, with the number of violating pins on each.
+- `--verbose` adds one line per violation, for up to ten, worst first, with the line of the report.
+
+It is left out when detailed routing left no antenna violations, when the count is from a later step, when no count of
+violating pins was recorded, and when the report is missing or not understood. If the nets and pins in the report do not
+match the counted ones, one line says so.
 
 ## How it decides
 
