@@ -9,8 +9,13 @@ For some failures it can also propose a make-variable change, re-run the flow an
 **Status:** early. Changes per release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
+Needs Python 3.10+.
 ```
-pip install -e .   # needs Python 3.10+
+git clone https://github.com/JayRaj21/ORFS-Flow-Orchestrator.git
+cd ORFS-Flow-Orchestrator
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
 ```
 
 ## Commands
@@ -31,7 +36,7 @@ flow-orch report   --flow-dir tests/fixtures/nangate45_gcd_high_util --platform 
 This example run fails, so `diagnose` exits 1. For your own run:
 
 - `--flow-dir` is the ORFS `flow/` directory that holds `logs/<platform>/<design>/<tag>/`. It defaults to `flow`, and `--tag` to `base`.
-- `fix` only prints a plan unless you add `--execute`, which needs Docker and the ORFS image already present.
+- `fix` only prints a plan unless you add `--execute`, which needs Docker and the ORFS image (`docker pull openroad/orfs:latest`).
 - `--execute` re-runs the ORFS image's copy of the design. For your own, add `--design-config`; your `config.mk` then runs as code in the container.
 
 ## Example
