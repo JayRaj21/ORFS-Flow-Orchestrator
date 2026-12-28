@@ -1124,3 +1124,10 @@ run may be a copy of the logs alone, which keeps exit 0 and gets a note.
 2. So can a copy that does not keep modification times.
 3. A copy of a killed merge without its results still exits 0. Only the note in `diagnose` and `compare` says so.
 4. `report --fix-dir` judges stored re-runs again, so an earlier verdict can change.
+
+## 2026-12-27 — sky130hd test runs
+
+Three finished sky130hd gcd runs are now fixtures: `base` (misses setup), `tight_clock` (0.6 ns) and `high_util`
+(GPL-0301). gcd only, to keep the repository small. Their `expected.json` was written from the raw metrics and the
+error line. `run.status` in the evaluation directories starts with the case name, which `make_fixture.py` does not
+read, so they were packaged from copies without the name. The image id is null, since it was not recorded with the runs.

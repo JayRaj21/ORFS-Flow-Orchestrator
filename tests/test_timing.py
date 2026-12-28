@@ -13,8 +13,9 @@ CASES = sorted(p.parent for p in FIXTURES.glob("*/MANIFEST.json")
                if not p.parent.name.endswith((".tmp", ".old")))
 WORST = "WORST SETUP PATH AT"
 START = "FAILS FROM THE START"
-WITH_PATH = {"nangate45_gcd_base", "nangate45_aes_base", "asap7_gcd_base", "nangate45_ibex_tight_clock"}
-FROM_START = {"asap7_gcd_base", "nangate45_ibex_tight_clock"}
+WITH_PATH = {"nangate45_gcd_base", "nangate45_aes_base", "asap7_gcd_base", "nangate45_ibex_tight_clock",
+             "sky130hd_gcd_base", "sky130hd_gcd_tight_clock"}
+FROM_START = {"asap7_gcd_base", "nangate45_ibex_tight_clock", "sky130hd_gcd_base", "sky130hd_gcd_tight_clock"}
 
 ASAP7 = """\
 FAILS FROM THE START: setup slack is negative at all 7 stages that measured it

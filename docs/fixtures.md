@@ -19,14 +19,14 @@ Or package a finished run:
 python scripts/make_fixture.py --platform nangate45 --design gcd --scenario base --from-workdir /path/to/finished/run
 ```
 
-Only `nangate45` and `asap7` are accepted.
+Only `nangate45`, `asap7` and `sky130hd` are accepted.
 
 ## results/
 
-The script packages no results. `asap7_gcd_base`, `nangate45_aes_base`, `nangate45_gcd_base` and
-`nangate45_ibex_tight_clock` also have `results/<platform>/<design>/<tag>/6_final.sdc`, added by hand for the asked
-clock period. Each holds only the `create_clock` line of the real run. It is not counted in `MANIFEST.json`, and
-`--force` removes it.
+The script packages no results. `asap7_gcd_base`, `nangate45_aes_base`, `nangate45_gcd_base`,
+`nangate45_ibex_tight_clock`, `sky130hd_gcd_base` and `sky130hd_gcd_tight_clock` also have
+`results/<platform>/<design>/<tag>/6_final.sdc`, added by hand for the asked clock period. Each holds only the
+`create_clock` line of the real run. It is not counted in `MANIFEST.json`, and `--force` removes it.
 
 ## expected.json
 

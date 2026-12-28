@@ -1,0 +1,110 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib
+read_db -hier /work/results/sky130hd/gcd/base/3_3_place_gp.odb
+[WARNING ORD-0012] Hierarchical flow (-hier) is currently in development and may cause multiple issues. Do not use in production environments.
+read_sdc /work/results/sky130hd/gcd/base/2_floorplan.sdc
+source /OpenROAD-flow-scripts/flow//platforms/sky130hd/setRC.tcl
+estimate_parasitics -placement
+replace_arith_modules -path_count 1000 -target setup -slack_threshold 0.0
+[INFO RSZ-0151] Starting arithmetic module replacement to optimize 'setup' target
+[INFO RSZ-0152] Analyzing 1000 critical paths with slack < 0.00
+[INFO RSZ-0153] Identified 85 violating endpoints
+[INFO RSZ-0154] Identified 1 critical arithmetic instances
+[INFO RSZ-0160] 0 arithmetic instances have swapped to improve 'setup' target
+[INFO GPL-0083] Execute incremental mode global placement.
+[INFO GPL-0001] ---- Initialize GPL Main Data Structures
+[INFO GPL-0002] DBU: 1000
+[INFO GPL-0003] SiteSize: (  0.460  2.720 ) um
+[INFO GPL-0004] CoreBBox: (  1.380  2.720 ) ( 76.820 76.160 ) um
+[INFO GPL-0036] Movable instances area:       4106.438 um^2
+[INFO GPL-0037] Total instances area:         4196.525 um^2
+[INFO GPL-0035] Pin density area adjust:       242.056 um^2
+[INFO GPL-0032] ---- Initialize Region: Top-level
+[INFO GPL-0006] Number of instances:               488
+[INFO GPL-0007] Movable instances:                 416
+[INFO GPL-0008] Fixed instances:                    72
+[INFO GPL-0009] Dummy instances:                     0
+[INFO GPL-0010] Number of nets:                    452
+[INFO GPL-0011] Number of pins:                   1323
+[INFO GPL-0012] Die BBox:  (  0.000  0.000 ) ( 78.050 78.050 ) um
+[INFO GPL-0013] Core BBox: (  1.380  2.720 ) ( 76.820 76.160 ) um
+[INFO GPL-0016] Core area:                    5540.314 um^2
+[INFO GPL-0014] Region name: top-level.
+[INFO GPL-0015] Region area:                  5540.314 um^2
+[INFO GPL-0017] Fixed instances area:           90.086 um^2
+[INFO GPL-0018] Movable instances area:       4348.495 um^2
+[INFO GPL-0019] Utilization:                    79.786 %
+[INFO GPL-0020] Standard cells area:          4348.495 um^2
+[INFO GPL-0021] Large instances area:            0.000 um^2
+[INFO GPL-0154] Identified 416 placed instances
+[INFO GPL-0155] Identified 0 not placed instances
+[INFO GPL-0156] Identified all instances as placed. Skipping incremental mode
+Perform buffer insertion and gate resizing...
+repair_design -verbose -match_cell_footprint
+Iteration |   Area    | Resized | Buffers | Nets repaired | Remaining
+---------------------------------------------------------------------
+        0 |     +0.0% |       0 |       0 |             0 |       454
+       10 |     +0.0% |       0 |       0 |             0 |       444
+       20 |     +0.0% |       0 |       0 |             0 |       434
+       30 |     +0.0% |       0 |       0 |             0 |       424
+       40 |     +0.0% |       0 |       0 |             0 |       414
+       50 |     +0.0% |       0 |       0 |             0 |       404
+       60 |     +0.0% |       0 |       0 |             0 |       394
+       70 |     +0.0% |       0 |       0 |             0 |       384
+       80 |     +0.0% |       0 |       0 |             0 |       374
+       90 |     +0.0% |       0 |       0 |             0 |       364
+      100 |     +0.0% |       0 |       0 |             0 |       354
+      110 |     +0.0% |       0 |       0 |             0 |       344
+      120 |     +0.0% |       0 |       0 |             0 |       334
+      130 |     +0.0% |       0 |       0 |             0 |       324
+      140 |     +0.0% |       0 |       0 |             0 |       314
+      150 |     +0.0% |       0 |       0 |             0 |       304
+      160 |     +0.0% |       0 |       0 |             0 |       294
+      170 |     +0.0% |       0 |       0 |             0 |       284
+      180 |     +0.0% |       0 |       0 |             0 |       274
+      190 |     +0.0% |       0 |       0 |             0 |       264
+      200 |     +0.0% |       0 |       0 |             0 |       254
+      210 |     +0.0% |       0 |       0 |             0 |       244
+      220 |     +0.0% |       0 |       0 |             0 |       234
+      230 |     +0.0% |       0 |       0 |             0 |       224
+      240 |     +0.0% |       0 |       0 |             0 |       214
+      250 |     +0.0% |       0 |       0 |             0 |       204
+      260 |     +0.0% |       0 |       0 |             0 |       194
+      270 |     +0.0% |       0 |       0 |             0 |       184
+      280 |     +0.0% |       0 |       0 |             0 |       174
+      290 |     +0.0% |       0 |       0 |             0 |       164
+      300 |     +0.0% |       0 |       0 |             0 |       154
+      310 |     +0.0% |       0 |       0 |             0 |       144
+      320 |     +0.0% |       0 |       0 |             0 |       134
+      330 |     +0.0% |       0 |       0 |             0 |       124
+      340 |     +0.0% |       0 |       0 |             0 |       114
+      350 |     +0.0% |       0 |       0 |             0 |       104
+      360 |     +0.0% |       0 |       0 |             0 |        94
+      370 |     +0.0% |       0 |       0 |             0 |        84
+      380 |     +0.0% |       0 |       0 |             0 |        74
+      390 |     +0.0% |       0 |       0 |             0 |        64
+      400 |     +0.0% |       0 |       0 |             0 |        54
+      410 |     +0.0% |       0 |       0 |             0 |        44
+      420 |     +0.0% |       0 |       0 |             0 |        34
+      430 |     +0.0% |       0 |       0 |             0 |        24
+      440 |     +0.0% |       0 |       0 |             0 |        14
+      450 |     +0.0% |       0 |       0 |             0 |         4
+    final |     +0.0% |       0 |       0 |             0 |         0
+---------------------------------------------------------------------
+Floating nets: 
+Report metrics stage 3, resizer...
+
+==========================================================================
+resizer report_design_area
+--------------------------------------------------------------------------
+Design area 4197 um^2 76% utilization.
+Instance count before 488, after 488
+Pin count before 1271, after 1271
+write_db /work/results/sky130hd/gcd/base/3_4_place_resized.odb
+Elapsed time: 0:00.46[h:]min:sec. CPU time: user 0.37 sys 0.12 (106%). Peak memory: 143572KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+3_4_place_resized         .odb            0            140 8cc0b4b335f6f1ca61ab

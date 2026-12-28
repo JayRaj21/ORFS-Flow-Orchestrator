@@ -1,0 +1,17 @@
+{
+  "design": "gcd",
+  "file_count": 17,
+  "make_exit_status": 2,
+  "make_vars": {
+    "CORE_UTILIZATION": "95"
+  },
+  "mode": "from-workdir",
+  "orfs_image": null,
+  "orfs_image_id": null,
+  "platform": "sky130hd",
+  "scenario": "high_util",
+  "schema": 1,
+  "tag": "base",
+  "total_bytes": 78228,
+  "wall_clock_seconds": 7
+}

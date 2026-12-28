@@ -19,7 +19,8 @@ GCD_BASE = [
     "  observed 4_1_cts.log:164: [WARNING RSZ-0062] Unable to repair all setup violations.",
 ]
 # fixtures whose onset stage logs RSZ-0062 together with a repair table
-WITH_REPAIR = {"nangate45_gcd_base", "asap7_gcd_base", "nangate45_ibex_tight_clock"}
+WITH_REPAIR = {"nangate45_gcd_base", "asap7_gcd_base", "nangate45_ibex_tight_clock", "sky130hd_gcd_base",
+               "sky130hd_gcd_tight_clock"}
 
 ROW = "{it:>8} | 0 | 5 | 1 | 0 | 2 | {area:>+6.1f}% | {wns:>8.3f} | -1.0 | -0.5 | {viol:>6} | ep\n"
 JSON = {"floorplan__timing__setup__ws": -0.5}
