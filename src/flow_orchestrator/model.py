@@ -112,6 +112,16 @@ class Sdc:
     clock: tuple[str, float] | None  # name and period, if there is exactly one
 
 
+@dataclass(frozen=True)
+class DrcViolation:
+    rule: str
+    layer: str
+    box: tuple[float, float, float, float]  # x1, y1, x2, y2
+    sources: tuple[str, ...]  # as written, e.g. "net:clk"
+    source: Path
+    line: int  # the "violation type:" line
+
+
 @dataclass
 class Run:
     platform: str
@@ -129,6 +139,8 @@ class Run:
     sdcs: dict[str, Sdc] = field(default_factory=dict)  # file name -> content, only for files that exist
     stale: tuple[str, ...] = ()  # Stage.id of steps whose files predate an earlier step's
     layout: bool | None = None  # whether the GDS merge wrote its layout; None: not checked
+    # final routing DRC violations; None: the report is missing, unreadable or not understood
+    drc: tuple[DrcViolation, ...] | None = None
 
     def metric(self, stage_id: str, suffix: str) -> float | None:
         """The measured value; None if it was not recorded or there were no paths to measure."""

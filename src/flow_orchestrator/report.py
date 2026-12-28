@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from html import escape
 
-from . import catalog, causes, fixes, period, timing, trend, verify
+from . import catalog, causes, drc, fixes, period, timing, trend, verify
 from .diagnosis import (Diagnosis, cut_lines, first_failure, headline, hold_lines, ok_lines, ok_status, routing_lines,
                         shown_stage)
 from .fixresult import Results, Tried
@@ -70,6 +70,7 @@ def _detail_lines(run: Run, dx: Diagnosis) -> list[str]:
         out += causes.link_lines(link)
     for r in causes.find_repairs(run, dx):
         out += causes.repair_lines(r)
+    out += drc.explain_lines(run, dx)
     return out
 
 
@@ -82,6 +83,7 @@ def _brief_lines(run: Run, dx: Diagnosis) -> list[str]:
         out += causes.link_brief(link)
     for r in causes.find_repairs(run, dx):
         out += causes.repair_brief(r)
+    out += drc.brief_lines(run, dx)
     return out
 
 

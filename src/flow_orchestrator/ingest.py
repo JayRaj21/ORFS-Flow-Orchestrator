@@ -5,7 +5,8 @@ tool follows whatever stages this ORFS version actually ran. Findings come from
 the tool message ids in the logs; numbers come from the per-stage metrics JSON
 that ORFS already writes, not from scraping report text. A few INFO and report lines
 are also read as observations, which only the cause-versus-symptom rules use.
-Stage metrics still come from the JSON; report text supplies setup and hold path detail only.
+Stage metrics still come from the JSON; report text supplies only setup and hold path detail and the final
+routing DRC violations.
 """
 
 from __future__ import annotations
@@ -17,8 +18,8 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
-from .model import (PHASES, Finding, Measurement, Observation, PathCell, PathDetail, Run, Sdc, SetupPath,
-                    Severity, Stage, run_order)
+from .model import (PHASES, DrcViolation, Finding, Measurement, Observation, PathCell, PathDetail, Run, Sdc,
+                    SetupPath, Severity, Stage, run_order)
 
 _STAGE_RE = re.compile(r"^(\d+)(?:_(\d+))?_(.+)$")
 _MSG_RE = re.compile(r"^\[(ERROR|WARNING)\s+([A-Z]+-\d+)\]\s*(.*)$")
@@ -68,7 +69,8 @@ REPORTS = {
     "5_1_grt": "5_global_route.rpt",
     "6_report": "6_finish.rpt",
 }
-DRC_REPORT = "5_route_drc.rpt"  # these two are not in REPORTS, which fix fingerprints
+# these two are not in REPORTS, which fix fingerprints; mid-route 5_route_drc.rpt-N.rpt files are never read
+DRC_REPORT = "5_route_drc.rpt"
 ANTENNA_REPORT = "drt_antennas.log"
 SYNTH_FILES = ("1_synth.sdc", "1_2_yosys.v")  # the constraints and the netlist synthesis wrote
 _LAYOUTS = ("6_final.gds", "6_final.oas")  # copied from the merge output, so written after its log
@@ -100,6 +102,11 @@ _CLOCK_NAME_RE = re.compile(r"\s-name\s+(\S+)")
 _CLOCK_PERIOD_RE = re.compile(r"\s-period\s+(\S+)")
 _REPORT_LIMIT = 8 * 1024 * 1024
 _LINE_LIMIT = 4096
+_DRC_TYPE_RE = re.compile(r"^violation type: (\S.*)$")
+# each source is "kind:name"; OpenROAD writes an obstruction without a name, as "obstruction: "
+_DRC_SRCS_RE = re.compile(r"^\tsrcs:((?: +[^\s:]+:\S*)*)$")
+_DRC_COMMENT_RE = re.compile(r"^\tcomment:(?: .*)?$")
+_DRC_BBOX_RE = re.compile(r"^\tbbox = \((\S+), (\S+)\) - \((\S+), (\S+)\) on Layer (\S+)$")
 _SECTIONS = {"report_checks -path_delay max": "max", "report_checks -path_delay max reg to reg": "reg_to_reg",
              "report_checks -path_delay min": "min", "report_checks -path_delay min reg to reg": "min_reg_to_reg"}
 _SLACK_RE = re.compile(r"^\s*(-?\d+\.\d\d)\s+slack \((?:MET|VIOLATED)\)\s*$")
@@ -430,6 +437,46 @@ def _report_paths(run: Run) -> list[SetupPath]:
     return paths
 
 
+def _read_drc(path: Path) -> tuple[DrcViolation, ...] | None:
+    """Every violation the report lists, or None unless all of it is understood."""
+    try:
+        if not path.is_file():
+            return None
+        with open(path, "rb") as f:
+            data = f.read(_REPORT_LIMIT + 1)
+    except OSError:
+        return None
+    if len(data) > _REPORT_LIMIT:
+        return None
+    out, entry = [], []  # entry: (line number, match) of each line of the entry so far
+    commented = False  # one comment may come between the sources and the box
+    for n, line in enumerate(data.decode(errors="replace").split("\n"), 1):
+        if len(line) > _LINE_LIMIT:
+            return None
+        line = line.rstrip()
+        if not line:
+            continue
+        if len(entry) == 2 and not commented and _DRC_COMMENT_RE.match(line):
+            commented = True
+            continue
+        m = (_DRC_TYPE_RE, _DRC_SRCS_RE, _DRC_BBOX_RE)[len(entry)].match(line)
+        if not m:
+            return None
+        entry.append((n, m))
+        if len(entry) < 3:
+            continue
+        (start, kind), (_, srcs), (_, bbox) = entry
+        try:
+            x1, y1, x2, y2 = (float(g) for g in bbox.groups()[:4])
+        except ValueError:
+            return None
+        if not all(map(math.isfinite, (x1, y1, x2, y2))) or x1 > x2 or y1 > y2:
+            return None
+        out.append(DrcViolation(kind[1], bbox[5], (x1, y1, x2, y2), tuple(srcs[1].split()), path, start))
+        entry, commented = [], False
+    return None if entry else tuple(out)
+
+
 def _synth_digests(results_dir: Path) -> dict[str, str]:
     out = {}
     for name in (*SYNTH_FILES, *LATE_SDCS):
@@ -524,6 +571,7 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
         run.measurements += _json_measurements(st)
         run.observations += _log_observations(st)
     run.paths = _report_paths(run)
+    run.drc = _read_drc(run.reports_dir / DRC_REPORT)
     results = _results_dir(run.logs_dir, platform, design, tag)
     run.synth = _synth_digests(results)
     run.sdcs = {name: sdc for name in SDC_STAGES if (sdc := _read_sdc(results / name))}

@@ -18,7 +18,7 @@ _SETUP = "timing__setup__ws"
 _HOLD = "timing__hold__ws"
 DRC_COUNT = "route__drc_errors"
 ANTENNA_COUNT = "antenna__violating__nets"
-_ROUTE_STAGE = "5_2_route"
+ROUTE_STAGE = "5_2_route"
 _ROUTE_PREFIX = "detailedroute__"
 _MERGE_STAGE = "6_1_merge"
 NO_LAYOUT = f"{_MERGE_STAGE} has a log, but the results hold no complete merged layout from this run"
@@ -203,7 +203,7 @@ def routing_counts(run: Run) -> dict[str, tuple[str, float] | None]:
     routed = False
     for st in sorted(run.stages, key=run_order):
         # a hook that routes again in a later step records its counts without the detailed routing prefix
-        later, routed = routed, routed or st.id == _ROUTE_STAGE
+        later, routed = routed, routed or st.id == ROUTE_STAGE
         if st.id in cut:
             continue
         for m in run.measurements:
@@ -246,7 +246,7 @@ def routing_lines(run: Run, dx: Diagnosis) -> list[str]:
     out = [] if dx.reason == dx.routing else [f"ALSO FAILS ROUTING: {dx.routing}"]
     counts = routing_counts(run)
     files = " and ".join(name for suffix, name in ((DRC_COUNT, DRC_REPORT), (ANTENNA_COUNT, ANTENNA_REPORT))
-                         if counts[suffix] is not None and counts[suffix][0] == _ROUTE_STAGE and counts[suffix][1])
+                         if counts[suffix] is not None and counts[suffix][0] == ROUTE_STAGE and counts[suffix][1])
     return [*out, f"  listed in {files} in the reports directory"] if files else out
 
 

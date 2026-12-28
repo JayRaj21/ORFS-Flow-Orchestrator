@@ -13,6 +13,7 @@ By default it prints the answer first.
 - `got much worse at <stage>` if setup slack got materially worse at a later stage.
 - `ALSO FAILS HOLD` or `ALSO FAILS ROUTING` when a second check also fails.
 - For counts from `5_2_route`, the report that lists the violations. It is `5_route_drc.rpt` or `drt_antennas.log`, in the reports directory.
+- `ROUTING DRC`, which nets and where, in short. See [Routing DRC block](#routing-drc-block).
 - For logged errors, up to five of them, each with what the message means and what to try. See [messages.md](messages.md).
 - For timing, the worst path at the last stage that measured it, `CLOCK PERIOD REACHED` and `REPAIR GAVE UP`, in short.
 - `LIKELY SET EARLIER (inferred)` for DPL-0038, FLW-0024 and DRT-0155, with the file and line of each log line it rests on.
@@ -112,6 +113,22 @@ In the path block:
 - A line marked inferred says whether the miss would remain without the clock uncertainty.
 
 Negative hold before CTS is common, because hold is only repaired at CTS.
+
+## Routing DRC block
+
+`ROUTING DRC at 5_2_route` comes from the final `5_route_drc.rpt`. Mid-route `5_route_drc.rpt-N.rpt` files are not read.
+
+- The first line counts the violations by rule and layer. It shows three kinds, `--verbose` all.
+- A place is the violations on one layer whose boxes overlap or touch, directly or through other boxes.
+- `from (...) to (...)` spans all violations. Coordinates are as the report gives them.
+- `between` counts violations by the set of sources the report names. `instance X` is an instance, `an obstruction` is one
+  the report does not name; other names are nets.
+- `--verbose` adds one line per place, for up to ten places, most violations first, with the line of the report.
+- Above 2000 violations, places are not worked out.
+
+It is left out when detailed routing left no DRC violations, when the count is from a later step, and when the report
+is missing or not understood. If the report does not list as many violations as were counted, one line says so.
+Antenna violations are not explained.
 
 ## How it decides
 

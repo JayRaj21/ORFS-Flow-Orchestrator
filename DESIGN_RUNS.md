@@ -1131,3 +1131,20 @@ Three finished sky130hd gcd runs are now fixtures: `base` (misses setup), `tight
 (GPL-0301). gcd only, to keep the repository small. Their `expected.json` was written from the raw metrics and the
 error line. `run.status` in the evaluation directories starts with the case name, which `make_fixture.py` does not
 read, so they were packaged from copies without the name. The image id is null, since it was not recorded with the runs.
+
+## 2026-12-27 — Explaining routing DRC violations
+
+**Evidence.** The stored final `5_route_drc.rpt` files hold three-line entries: rule, sources, box and layer. In
+`nangate45_gcd_drc` the 9 violations are at 6 places. All stored antenna logs are empty.
+
+**Rule.** `diagnose` names rules, places and nets only when the count is from `5_2_route` and the report lists as
+many violations. A place is boxes on one layer that touch, transitively. No cause or advice is given.
+
+**Limits.**
+
+1. A report left from an earlier run with the same count would be believed.
+2. Sources without a name (`obstruction: `) and one `comment:` line before the box are read. Any other unfamiliar
+   line still drops the whole block, so another ORFS version may get none.
+3. Antenna violations are not explained, since no stored run has one to show the format.
+4. With setup and routing failures together, the default output can reach 16 lines (`nangate45_aes_base` with its
+   iteration 5 report as the final one).
