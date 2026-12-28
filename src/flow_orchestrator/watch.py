@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from . import report
-from .diagnosis import ANTENNA_COUNT, DRC_COUNT, cut_lines, first_failure, format_hold
+from .diagnosis import ANTENNA_COUNT, DRC_COUNT, NO_LAYOUT, cut_lines, first_failure, format_hold
 from .ingest import has_layout, ingest, stale_stages, without_stages
 from .model import FINAL_STAGE, Run, Severity, Stage, run_order
 
@@ -18,12 +19,13 @@ _OLD_SECONDS = 60
 _LARGEST_GAIN = 0.12
 _ROUTE_STAGE = "5_2_route"
 _MERGE_STAGE = "6_1_merge"
-_NO_LAYOUT = f"NOT CONFIRMED: {_MERGE_STAGE} has a log, but the results hold no merged layout as new as it"
+_NOT_CONFIRMED = f"NOT CONFIRMED: {NO_LAYOUT}"
 _SDCS = {"4_1_cts": "4_cts.sdc", "5_1_grt": "5_1_grt.sdc"}  # each step and the SDC it writes
 
 
 def current(run: Run) -> Run:
-    return without_stages(run, stale_stages(run.stages, LEFTOVER_SECONDS))
+    # watch checks the layout itself: it may still be being copied when the logs are complete
+    return replace(without_stages(run, stale_stages(run.stages, LEFTOVER_SECONDS)), layout=True)
 
 
 def ended(run: Run) -> list[Stage]:
@@ -154,7 +156,7 @@ def watch(platform: str, design: str, tag: str, logs: Path, reports: Path, idle_
                                 out(line)
                             return summary.exit_code
                         if monotonic() - changed_at >= SETTLE_SECONDS:
-                            out(_NO_LAYOUT)
+                            out(_NOT_CONFIRMED)
                             return 3
                     if miss:
                         stage, ws, period = miss
@@ -179,7 +181,7 @@ def watch(platform: str, design: str, tag: str, logs: Path, reports: Path, idle_
             if run is not None and run.stages:
                 summary = report.summarize(run, first_failure(run))
                 unmerged = summary.exit_code == 0 and finished(run) and not _merged(run)
-                for line in [_NO_LAYOUT] if unmerged else summary.head:
+                for line in [_NOT_CONFIRMED] if unmerged else summary.head:
                     out(line)
             return 3
         sleep(POLL_SECONDS)

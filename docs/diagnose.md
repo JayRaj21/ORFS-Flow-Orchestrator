@@ -37,7 +37,7 @@ An earlier stage is named only from numbers that earlier logs print. Every requi
 
 | Result | Meaning | Exit |
 | --- | --- | --- |
-| `OK` | No failure found | 0 |
+| `OK` | No failure found. A `merged layout not checked` line is added if the results have no final layout or database | 0 |
 | `OK SO FAR` | No failure found, but the logs stop before `6_report` or there is no `6_1_merge` log | 0 |
 | `FIRST FAILURE` | Error, setup, hold, routing DRC or antenna failure. Still 1 if a step was also cut off | 1 |
 | no logs | No logs found at that path | 2 |
@@ -45,6 +45,13 @@ An earlier stage is named only from numbers that earlier logs print. Every requi
 | `NOT VERIFIED` | No failure found, but the run cannot be called OK | 3 |
 
 `INCOMPLETE:` is printed when a step did not finish or did not succeed without logging an error it recognises.
+
+A run with a `6_1_merge` log is also `NOT VERIFIED` when any of these is true. A copy that does not keep
+modification times can cause this.
+
+- The log is more than 60 s older than an earlier step's files.
+- The results hold a final GDS, OAS, ODB or DEF, but no non-empty `6_final.gds` or `6_final.oas` that is at most 2 s
+  older than the log, `6_final.odb` and `6_final.def`, and the size of `6_1_merged.gds` or `.oas` if that exists.
 
 A run that reached `6_report` is `NOT VERIFIED` when any of these is true.
 

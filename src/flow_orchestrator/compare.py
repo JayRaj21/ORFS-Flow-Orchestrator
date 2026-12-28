@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from . import verify
 from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, Diagnosis, first_failure, format_hold, ok_status, routing_counts,
-                        short_status, why_unverified)
+                        short_status, unwritten_layout, why_unverified)
 from .ingest import LATE_SDCS, SDC_STAGES, SYNTH_FILES, without_stages
 from .model import FINAL_STAGE, Run, Severity, Stage, run_order
 
@@ -47,6 +47,7 @@ class Comparison:
     status: tuple[tuple[str, str], tuple[str, str]]  # (short status, logs directory) of the old and the new run
     final: tuple[Change, ...]
     stages: tuple[tuple[str, tuple[Change, ...]], ...]  # labelled changes only
+    layout_unchecked: bool  # the new run is OK without its merged layout having been checked
 
 
 @dataclass(frozen=True)
@@ -186,8 +187,11 @@ def _missing(old: _Side, new: _Side, clock_known: bool) -> tuple[str, ...]:
             out.append(f"the {who} run is not verified: {why}")
         if side.run.stale:
             out.append(f"the {who} run has files left from an earlier run, not counted: {', '.join(side.run.stale)}")
-    if not new.stop and new.reached(FINAL_STAGE) and ok_status(new.run) != "OK":
-        out.append("the new run has no log of the GDS merge")
+    if not new.stop and new.reached(FINAL_STAGE):
+        if ok_status(new.run) != "OK":
+            out.append("the new run has no log of the GDS merge")
+        if why := unwritten_layout(new.run):
+            out.append(f"the new run is not verified: {why}")
     ended = [(who, side) for who, side in sides if side.reached(FINAL_STAGE)]
     for label, suffix in _FINAL:
         if suffix == _UTIL:
@@ -268,9 +272,11 @@ def compare(old: Run, new: Run) -> Comparison:
     worse += [_text(c) for c in final if c.kind == "worse"]
     better += [_text(c) for c in final if c.kind == "better"]
     missing = _missing(a, b, bool(changed or period)) + (("timing not compared: constraints differ",) if differ else ())
+    status = (_status(a), _status(b))
     return Comparison(changed and f"clock period {changed}", tuple(worse), tuple(better), missing,
-                      _inputs(a, b, changed, period), (_status(a), _status(b)), final,
-                      _by_stage(a, b, unlabelled) if period else ())
+                      _inputs(a, b, changed, period), status, final,
+                      _by_stage(a, b, unlabelled) if period else (),
+                      b.run.layout is None and status[1][0] == "OK")
 
 
 def exit_code(c: Comparison) -> int:
@@ -282,8 +288,9 @@ def exit_code(c: Comparison) -> int:
 
 
 def _status_lines(c: Comparison) -> list[str]:
-    return [line for who, (status, logs) in zip(("OLD", "NEW"), c.status)
-            for line in (f"{who}: {status}", f"  {logs}")]
+    out = [line for who, (status, logs) in zip(("OLD", "NEW"), c.status)
+           for line in (f"{who}: {status}", f"  {logs}")]
+    return [*out, "  merged layout not checked"] if c.layout_unchecked else out
 
 
 def _final_lines(c: Comparison) -> list[str]:

@@ -183,6 +183,8 @@ Each verdict comes with setup WS and TNS, hold WS, area, routed DRC and antenna 
 | `NOT FIXED` | The re-run logged an error |
 | `INCONCLUSIVE` | Cannot be judged. This includes timing met, but a routed DRC or antenna count not measured in both runs |
 
+A re-run or control run whose results show that the GDS merge wrote no layout is `INCONCLUSIVE`.
+
 ## Exit codes
 
 | Exit | Meaning |

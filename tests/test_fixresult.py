@@ -32,7 +32,7 @@ def _results(lines):
 
 def _error_fix(tmp_path, monkeypatch, capsys, slack=0.1, *extra):
     flow, work = tmp_path / "flow", tmp_path / "work"
-    shutil.copytree(HIGH / "logs", flow / "logs")
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
     monkeypatch.setenv("FAKE_SRC", str(_prepared(tmp_path, slack)))
     _, out = _fix(capsys, _argv(work, "--execute", *extra, flow=flow))
     return flow, work, out
@@ -241,7 +241,7 @@ def test_original_changed(tmp_path, fake_docker, monkeypatch, capsys):
 def test_other_tag(tmp_path, fake_docker, monkeypatch, capsys):
     flow, work, _ = _error_fix(tmp_path, monkeypatch, capsys)
     logs = run_dirs(flow, "nangate45", "gcd", "base")[0]
-    shutil.copytree(logs, logs.with_name("v2"))
+    shutil.copytree(logs, logs.with_name("v2"), copy_function=shutil.copyfile)
     _not_shown(tmp_path, capsys, flow, work, "they are for nangate45/gcd/base, not this run", t="v2")
 
 
@@ -335,7 +335,7 @@ KEPT = "Keep CORE_UTILIZATION=45: it removed the original error, but the run sti
 ])
 def test_kept_change_states_rerun_counts(tmp_path, fake_docker, monkeypatch, capsys, slack, advice, end):
     flow, work = tmp_path / "flow", tmp_path / "work"
-    shutil.copytree(HIGH / "logs", flow / "logs")
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
     prepared = _prepared(tmp_path, slack)
     _edit_json(prepared, "gcd", "5_2_route.json", DIRTY)
     monkeypatch.setenv("FAKE_SRC", str(prepared))
@@ -363,7 +363,7 @@ def _assert_rerun_advice(page):
 
 def test_utilization_mismatch(tmp_path, fake_docker, monkeypatch, capsys):
     flow, work = tmp_path / "flow", tmp_path / "work"
-    shutil.copytree(HIGH / "logs", flow / "logs")
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
     prepared = _prepared(tmp_path, 0.1)
     _edit_json(prepared, "gcd", "2_1_floorplan.json", {"floorplan__design__instance__area": 1})
     monkeypatch.setenv("FAKE_SRC", str(prepared))

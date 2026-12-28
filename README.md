@@ -55,6 +55,7 @@ Lines marked `(inferred)` are reasoning, not stated in the log or the sources.
 ## What it judges
 - Logged errors, cut-off steps, setup and hold timing.
 - Routing DRC and antenna violations left after detailed routing.
+- A GDS merge that left no layout, when the results are there to show it.
 - Not KLayout DRC (`make drc`), a separate step that records no metric. `OK` covers only the two lines above.
 
 ## Development

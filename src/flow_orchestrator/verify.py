@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, replace
 
 from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, first_failure, format_hold, routing_counts, unmeasured_routing,
-                        why_unverified)
+                        unwritten_layout, why_unverified)
 from .fixes import Change, TimingChange
 from .ingest import LATE_SDCS, SYNTH_FILES
 from .model import FINAL_STAGE, Finding, Run, Severity
@@ -163,6 +163,8 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
         return _inconclusive(f"setup and hold slack were not both measured at {FINAL_STAGE}", *notes)
     if dx.cut:
         return _inconclusive(f"a step of the re-run did not finish or did not succeed: {dx.cut.stage}", *notes)
+    if unwritten := unwritten_layout(rerun):
+        return _inconclusive(f"the re-run is not verified: {unwritten}", *notes)
     if unmeasured := unmeasured_routing(rerun):
         return _inconclusive(f"the re-run is not verified: {unmeasured}", *notes)
     return Verdict("fixed", f"FIXED: {target.code} is gone and no error, setup, hold, routing DRC or antenna "
@@ -344,6 +346,8 @@ def judge_control(original: Run, control: Control) -> Verdict | None:
         return _inconclusive(f"a step of the control run did not finish or did not succeed: {cut.stage}")
     if unverified := why_unverified(rerun):
         return _inconclusive(f"the control run is not verified: {unverified}")
+    if unwritten := unwritten_layout(rerun):
+        return _inconclusive(f"the control run is not verified: {unwritten}")
     missing = [f"{name} is missing from the results of {where}"
                for run, where in ((original, "the original run"), (rerun, "the control run"))
                for name in missing_synth(run)]
@@ -432,6 +436,8 @@ def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int |
         return _inconclusive(f"a step of the re-run did not finish or did not succeed: {dx.cut.stage}")
     if unverified := why_unverified(rerun):
         return _inconclusive(f"the re-run is not verified: {unverified}")
+    if unwritten := unwritten_layout(rerun):
+        return _inconclusive(f"the re-run is not verified: {unwritten}")
     new = rerun.metric(FINAL_STAGE, _SLACK)
     if new is None:
         return _inconclusive(f"no setup slack was measured at {FINAL_STAGE}")

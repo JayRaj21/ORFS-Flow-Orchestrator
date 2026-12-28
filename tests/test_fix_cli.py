@@ -28,7 +28,7 @@ def _snapshot(root):
 
 def _prepared(tmp_path, slack=None):
     run = tmp_path / "prepared"
-    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", run / "logs")
+    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", run / "logs", copy_function=shutil.copyfile)
     logs = run_dirs(run, P, D, "base")[0]
     floorplan = logs / "2_1_floorplan.log"
     floorplan.write_text(floorplan.read_text().replace("utilization: 55.00%", "utilization: 45.00%"))
@@ -105,7 +105,7 @@ def test_execute_interrupted(tmp_path, fake_docker, monkeypatch, capsys):
 
 def test_tag_and_user_vars_reach_make(tmp_path, capsys):
     flow = tmp_path / "flow"
-    shutil.copytree(HIGH / "logs" / P / D / "base", flow / "logs" / P / D / "v2")
+    shutil.copytree(HIGH / "logs" / P / D / "base", flow / "logs" / P / D / "v2", copy_function=shutil.copyfile)
     assert main(_argv(tmp_path / "work", "--tag", "v2", "FOO=a b", flow=flow)) == 0
     out = capsys.readouterr().out
     assert "FLOW_VARIANT=v2" in out and "FOO=a b" in out
@@ -148,7 +148,7 @@ def test_unverified_original(tmp_path, capsys):
 
 def test_no_fix_from_evidence_after_a_cut_off(tmp_path, capsys):
     logs = run_dirs(tmp_path / "flow", P, D, "base")[0]
-    shutil.copytree(HIGH / "logs" / P / D / "base", logs)
+    shutil.copytree(HIGH / "logs" / P / D / "base", logs, copy_function=shutil.copyfile)
     (logs / "2_2_floorplan_macro.log").rename(logs / "2_2_floorplan_macro.tmp.log")
     assert main(_argv(tmp_path / "work", flow=tmp_path / "flow")) == 4
     out = capsys.readouterr().out
@@ -198,7 +198,7 @@ def test_nonzero_status_with_complete_logs_is_inconclusive(tmp_path, fake_docker
 ])
 def test_work_dir_inside_symlink_target(tmp_path, fake_docker, capsys, link):
     flow, target = tmp_path / "flow", tmp_path / "elsewhere"
-    shutil.copytree(HIGH / "logs", flow / "logs")
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
     if (flow / link).exists():
         (flow / link).rename(target)
     else:
@@ -311,8 +311,8 @@ def _aes(root, repair_at_grt=False, abc_removed=False, ws=None, drc=None):
     (results / "1_synth.sdc").write_text("create_clock\n")
     (results / "1_2_yosys.v").write_text("module aes; endmodule\n")
     (results / "6_final.sdc").write_text("create_clock\n")
-    shutil.copytree(AES / "logs", root / "logs")
-    shutil.copytree(AES / "reports", root / "reports")
+    shutil.copytree(AES / "logs", root / "logs", copy_function=shutil.copyfile)
+    shutil.copytree(AES / "reports", root / "reports", copy_function=shutil.copyfile)
     logs = run_dirs(root, P, "aes", "base")[0]
     if repair_at_grt:
         with open(logs / "5_1_grt.log", "a") as f:
@@ -486,7 +486,7 @@ def test_timing_without_a_candidate(tmp_path, capsys):
 def test_timing_without_synth_results(tmp_path, fake_docker, capsys):
     flow = tmp_path / "flow"
     for part in ("logs", "reports"):
-        shutil.copytree(AES / part, flow / part)
+        shutil.copytree(AES / part, flow / part, copy_function=shutil.copyfile)
     note = "NOTE: the original run has no readable 1_synth.sdc or 1_2_yosys.v or 6_final.sdc in "
     assert main(_timing_argv(tmp_path / "work", flow)) == 0
     out = capsys.readouterr().out
@@ -544,7 +544,7 @@ def _gcd(root, speed=False, abc_removed=False, netlist="module gcd; endmodule\n"
     (results / "1_synth.sdc").write_text("create_clock\n")
     (results / "1_2_yosys.v").write_text(netlist)
     (results / "6_final.sdc").write_text("create_clock\n")
-    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", root / "logs")
+    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", root / "logs", copy_function=shutil.copyfile)
     logs = run_dirs(root, P, D, "base")[0]
     if speed:
         log = logs / "1_2_yosys.log"

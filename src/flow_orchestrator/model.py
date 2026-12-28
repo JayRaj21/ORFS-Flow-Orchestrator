@@ -128,6 +128,7 @@ class Run:
     clock: tuple[str, float] | None = None  # name and period, if the latest SDC creates exactly one clock
     sdcs: dict[str, Sdc] = field(default_factory=dict)  # file name -> content, only for files that exist
     stale: tuple[str, ...] = ()  # Stage.id of steps whose files predate an earlier step's
+    layout: bool | None = None  # whether the GDS merge wrote its layout; None: not checked
 
     def metric(self, stage_id: str, suffix: str) -> float | None:
         """The measured value; None if it was not recorded or there were no paths to measure."""

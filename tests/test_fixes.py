@@ -134,7 +134,7 @@ def test_no_timing_fix(name):
 
 
 def _aes_log(tmp_path, stage):
-    shutil.copytree(FIXTURES / "nangate45_aes_base", tmp_path / "run")
+    shutil.copytree(FIXTURES / "nangate45_aes_base", tmp_path / "run", copy_function=shutil.copyfile)
     return run_dirs(tmp_path / "run", "nangate45", "aes", "base")[0] / f"{stage}.log"
 
 
@@ -185,7 +185,7 @@ def test_area_script_is_proposed(name):
 
 
 def _ibex_copy(tmp_path, stage, old, new):
-    shutil.copytree(FIXTURES / "nangate45_ibex_tight_clock", tmp_path / "run")
+    shutil.copytree(FIXTURES / "nangate45_ibex_tight_clock", tmp_path / "run", copy_function=shutil.copyfile)
     log = next(tmp_path.glob(f"run/logs/*/*/*/{stage}.log"))
     assert old in log.read_text()
     log.write_text(log.read_text().replace(old, new))
