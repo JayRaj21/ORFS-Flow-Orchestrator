@@ -2,13 +2,16 @@
 
 ```
 flow-orch compare [--flow-dir DIR] --platform P --design D [--tag base]
-                  [--new-flow-dir DIR] [--new-tag TAG]
+                  [--new-flow-dir DIR] [--new-tag TAG] [--html FILE.html [--force]]
 ```
 
 Says what got worse and better between an old and a new run of one design. It only reads the two runs.
 
 - `--flow-dir` and `--tag` name the old run.
 - `--new-flow-dir` and `--new-tag` name the new one. Each defaults to the old run's.
+- `--html` also writes the comparison as one page, with no script, and prints its path after the text.
+- The page says what the text says. Stage changes are collapsed under `BY STAGE`.
+- The name must end in `.html`. `--force` replaces an earlier `compare` or [`report`](report.md) page, never any other file.
 
 ## Sample
 ```
@@ -52,8 +55,10 @@ KEY: WS = worst slack, TNS = sum of negative slacks, negative is a miss
 | --- | --- |
 | 0 | Comparable, and nothing got worse. The new run may still fail |
 | 1 | Something got worse, even if other parts could not be compared |
-| 2 | Usage error, no logs, or both names are the same run |
+| 2 | Usage error, no logs, both names are the same run, refused `--html` output, or a read or write error |
 | 3 | Not comparable, or nothing worse but the comparison is incomplete |
+
+With `--html`, exit 0, 1 and 3 also mean the page was written. Exit 2 means it was not.
 
 ## What is labelled
 | Number | Worse or better when |

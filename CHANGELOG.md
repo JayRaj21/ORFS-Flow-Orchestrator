@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `compare --html FILE.html` also writes the comparison as one HTML page.
+
 ## 0.1.0
 
 First release, under the MIT license. `flow-orch` reads the logs and reports of an

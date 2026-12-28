@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from flow_orchestrator import report
 from flow_orchestrator.cli import main
 from flow_orchestrator.compare import compare, exit_code, lines
 from flow_orchestrator.ingest import ingest, run_dirs
+from test_report import ATTRS, MARKER, TAGS, Page, _shown
 
 FIXTURES = Path(__file__).parent / "fixtures"
 P, D, T = "nangate45", "gcd", "base"
@@ -352,3 +354,151 @@ def test_says_when_the_new_layout_was_not_checked(tmp_path, layout):
     c = compare(*(ingest(P, "ibex", T, *run_dirs(flow, P, "ibex", T)) for flow in flows))
     assert exit_code(c) == 0
     assert ("  merged layout not checked" in lines(c)) != layout
+
+
+def _fixture(name):
+    return FIXTURES / f"nangate45_gcd_{name}"
+
+
+def _html(old, new, out, capsys, *extra):
+    capsys.readouterr()
+    code = _main(old, new, "--html", str(out), *extra)
+    return code, capsys.readouterr().out.splitlines()
+
+
+def _assert_page_says_it_all(page, text):
+    cells = {row[0]: row for row in page.rows}
+    final = False
+    for line in text:
+        row = re.match(r"  (.+?) +(\S+) -> (\S+)(?: (\(\S+%\)))?(?:  (worse|better))?$", line) if final else None
+        if line == "FINAL":
+            final = True
+        elif row:
+            label, old, new, growth, kind = row.groups()
+            assert cells[label] == [label, old, new, " ".join(filter(None, (growth, kind)))]
+        else:
+            final = final and line.startswith("  only in ")
+            assert _shown(line) in page.text
+
+
+@pytest.mark.parametrize("old, new, code", [("hold", "drc", 1), ("base", "hold", 3), ("base", "killed_place", 3),
+                                            ("base", None, 0)])
+def test_html_says_what_the_text_says(tmp_path, capsys, old, new, code):
+    flows = _fixture(old), _fixture(new) if new else _copy(tmp_path)
+    capsys.readouterr()
+    assert _main(*flows) == code
+    text = capsys.readouterr().out.splitlines()
+    out = tmp_path / "c.html"
+    exit_status, printed = _html(*flows, out, capsys)
+    assert exit_status == code
+    assert printed == [*text, f"REPORT: {out}"]
+    content = out.read_text()
+    assert content.startswith(MARKER) and content.endswith("\n")
+    page = Page(content)
+    assert page.tags <= TAGS and page.attrs <= ATTRS
+    _assert_page_says_it_all(page, text)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_html_with_different_constraints_labels_no_timing(tmp_path, capsys):
+    old, new = _failing_pair(tmp_path)
+    _append(_sdc(old), _delay("0.0920", "a[0]"))
+    _append(_sdc(new), _delay("0.0100", "a[0]"))
+    code, text = _html(old, new, tmp_path / "c.html", capsys)
+    assert code == 1
+    page = Page((tmp_path / "c.html").read_text())
+    assert "timing not compared: constraints differ" in page.text
+    timing = [row for row in page.rows if row[0].startswith(("setup", "hold"))]
+    assert timing and all(not row[-1] for row in timing)
+    _assert_page_says_it_all(page, text[:-1])
+
+
+def test_html_direction(tmp_path, capsys):
+    for old, new, name in (("hold", "drc", "a.html"), ("drc", "hold", "b.html")):
+        _html(_fixture(old), _fixture(new), tmp_path / name, capsys)
+    a, b = (Page((tmp_path / name).read_text()) for name in ("a.html", "b.html"))
+    assert ["routed DRC", "0", "9", "worse"] in a.rows
+    assert ["routed DRC", "9", "0", "better"] in b.rows
+
+
+def test_html_escapes_a_log_file_name(tmp_path, capsys):
+    new = _copy(tmp_path)
+    (run_dirs(new, P, D, T)[0] / "9_<img src=x onerror=alert(1)>.log").write_text("[ERROR XYZ-0001] <b>boom</b>\n")
+    _, text = _html(BASE, new, tmp_path / "c.html", capsys)
+    page = Page((tmp_path / "c.html").read_text())
+    assert page.tags <= TAGS and page.attrs <= ATTRS
+    assert "<img src=x onerror=alert(1)>" in page.text
+    _assert_page_says_it_all(page, text[:-1])
+
+
+@pytest.mark.parametrize("name, before, force", [("c.txt", None, False), ("c.html", f"{MARKER}\n", False),
+                                                 ("c.html", "mine\n", True)])
+def test_html_refused(tmp_path, capsys, name, before, force):
+    out = tmp_path / name
+    if before:
+        out.write_text(before)
+    assert _main(_fixture("hold"), _fixture("drc"), "--html", str(out), *["--force"] * force) == 2
+    captured = capsys.readouterr()
+    assert captured.err.startswith("error: ") and not captured.out
+    assert (out.read_text() if out.exists() else None) == before
+    assert list(tmp_path.iterdir()) == ([out] if before else [])
+
+
+def test_html_symlink_is_refused(tmp_path, capsys):
+    target = tmp_path / "target.html"
+    target.write_text(f"{MARKER}\n")
+    out = tmp_path / "c.html"
+    out.symlink_to(target)
+    assert _main(_fixture("hold"), _fixture("drc"), "--html", str(out), "--force") == 2
+    assert "is a symlink" in capsys.readouterr().err
+    assert out.is_symlink() and target.read_text() == f"{MARKER}\n"
+
+
+def test_force_needs_html(tmp_path, capsys):
+    assert _main(_fixture("hold"), _fixture("drc"), "--force") == 2
+    captured = capsys.readouterr()
+    assert captured.err == "error: --force needs --html\n" and not captured.out
+
+
+def test_force_replaces_an_earlier_page(tmp_path, capsys):
+    out = tmp_path / "c.html"
+    out.write_text(f"{MARKER}\nold\n")
+    assert _html(_fixture("hold"), _fixture("drc"), out, capsys, "--force")[0] == 1
+    assert "routed DRC" in out.read_text()
+    assert list(tmp_path.iterdir()) == [out]
+
+
+@pytest.mark.parametrize("blocked", [None, "clock period " + "<1>\x1b, " * 100 + "end"])
+def test_html_does_not_cut_judgment_lines(blocked):
+    long = "<a>\x07" + "x" * 1000 + "end"
+    c = replace(_compare("hold", "drc"), blocked=blocked, worse=(long,), better=(long,), missing=(long,))
+    page = Page(report.compare_html(c, "h", "now"))
+    judged = lines(c)[:lines(c).index(f"  {long}") + 1]
+    assert max(map(len, judged)) > 400
+    for line in judged:
+        assert "".join(x if x.isprintable() else "\ufffd" for x in line.strip()) in page.chunks
+    assert page.tags <= TAGS
+
+
+def test_html_without_final_values_has_no_final_heading():
+    c = _compare("hold", "drc")
+    assert "Final" in Page(report.compare_html(c, "h", "now")).chunks
+    page = Page(report.compare_html(replace(c, final=()), "h", "now"))
+    assert "Final" not in page.chunks and f"INPUTS: {c.inputs}" in page.chunks
+
+
+def test_html_puts_inputs_before_final():
+    c = _compare("hold", "drc")
+    chunks = Page(report.compare_html(c, "h", "now")).chunks
+    assert chunks.index(f"INPUTS: {c.inputs}") < chunks.index("Final")
+
+
+@pytest.mark.parametrize("html", [False, True])
+def test_path_that_is_not_utf8_keeps_the_exit_code(tmp_path, capsys, html):
+    new = tmp_path / os.fsdecode(b"run\xff")
+    shutil.copytree(_fixture("drc"), new, copy_function=shutil.copyfile)
+    out = tmp_path / os.fsdecode(b"c\xff.html")
+    assert _main(_fixture("hold"), new, *["--html", str(out)] * html) == 1
+    printed = capsys.readouterr().out
+    assert "run\\udcff" in printed
+    assert (f"REPORT: {tmp_path}/c\\udcff.html\n" in printed) == html == out.exists()
