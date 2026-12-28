@@ -30,7 +30,7 @@ flow-orch report   --flow-dir tests/fixtures/nangate45_gcd_high_util --platform 
 - `stages`: timing, skew, DRC and antenna at every stage. [More](docs/diagnose.md#stages)
 - `fix`: propose a change, then re-run and compare. [More](docs/fix.md)
 - `report`: one HTML page about a run. [More](docs/report.md)
-- `compare`: what got worse and better between two runs of one design. [More](docs/compare.md)
+- `compare`: what got worse and better between two runs of one design, also as a page. [More](docs/compare.md)
 - `watch`: follow a run as it goes and say early when it failed or probably will. [More](docs/watch.md)
 
 This example run fails, so `diagnose` exits 1. For your own run:

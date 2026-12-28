@@ -12,6 +12,7 @@ flow-orch report [--flow-dir DIR] --platform P --design D -o report.html
 - It has no script and loads nothing.
 - The output name must end in `.html`.
 - `--force` replaces an earlier report, never any other file.
+- For a page about two runs, see [`compare --html`](compare.md).
 
 `--fix-dir` adds the results of a [`fix --execute`](fix.md) run.
 
