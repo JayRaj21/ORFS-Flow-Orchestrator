@@ -27,7 +27,8 @@ elif args[0] == "run":
     if os.environ.get("FAKE_SRC"):
         source = Path(os.environ["FAKE_SRC"])
         per_try = source / Path(work).name
-        shutil.copytree(per_try if per_try.is_dir() else source, work, dirs_exist_ok=True)
+        shutil.copytree(per_try if per_try.is_dir() else source, work, dirs_exist_ok=True,
+                        copy_function=shutil.copyfile)
     if mode in ("hang", "stuck") or os.environ.get("FAKE_HANG") == Path(work).name:
         time.sleep(60)
     (state / name).unlink()

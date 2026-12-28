@@ -1,6 +1,7 @@
 """Runs that were cut off, stopped early, or fail hold."""
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -18,7 +19,8 @@ GOLDEN_VERBOSE = Path(__file__).parent / "golden_diagnose_verbose"
 @pytest.fixture
 def logs(tmp_path):
     d = tmp_path / "logs" / "nangate45" / "ibex" / "base"
-    shutil.copytree(FIXTURES / "nangate45_ibex_base" / "logs" / "nangate45" / "ibex" / "base", d)
+    shutil.copytree(FIXTURES / "nangate45_ibex_base" / "logs" / "nangate45" / "ibex" / "base", d,
+                    copy_function=shutil.copyfile)
     return d
 
 
@@ -433,3 +435,77 @@ def test_diagnose_output_unchanged(name, folder, extra, capsys):
     rc = cli.main(["diagnose", *extra, "--flow-dir", str(fx), "--platform", m["platform"],
                    "--design", m["design"], "--tag", m["tag"]])
     assert capsys.readouterr().out + f"exit={rc}\n" == (folder / f"{name}.txt").read_text()
+
+
+_UNWRITTEN = "NOT VERIFIED: 6_1_merge has a log, but the results hold no complete merged layout from this run"
+_UNCHECKED = "  merged layout not checked: the results have no final layout or database"
+
+
+def _results(logs, *names, data=b"x", age=0):
+    results = logs.parents[3] / "results" / "nangate45" / "ibex" / "base"
+    results.mkdir(parents=True, exist_ok=True)
+    since = (logs / "6_1_merge.log").stat().st_mtime - age
+    for name in names:
+        (results / name).write_bytes(data)
+        os.utime(results / name, (since, since))
+    return results
+
+
+@pytest.mark.parametrize("names,data,age", [
+    (("6_final.odb",), b"x", 0),
+    (("6_final.def",), b"x", 0),
+    (("6_final.gds", "6_final.odb"), b"", 0),
+    (("6_final.gds",), b"x", 100),
+], ids=["odb_only", "def_only", "empty_gds", "old_gds"])
+def test_merge_without_layout(logs, capsys, names, data, age):
+    _results(logs, *names, data=data, age=age)
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 3 and out[1:] == [_UNWRITTEN]
+
+
+@pytest.mark.parametrize("name", ["6_final.gds", "6_final.oas"])
+def test_merge_with_layout(logs, capsys, name):
+    _results(logs, "6_final.odb", name)
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 0 and out[1].startswith("OK: ") and _UNCHECKED not in out
+
+
+@pytest.mark.parametrize("names", [(), ("6_final.sdc",)])
+def test_layout_not_checked(logs, capsys, names):
+    _results(logs, *names)
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 0 and out[1].startswith("OK: ") and out[2] == _UNCHECKED
+
+
+def test_failure_wins_over_missing_layout(logs, capsys):
+    _set(logs, "6_report", "timing__setup__ws", -0.5)
+    _results(logs, "6_final.odb")
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 1 and not any("NOT VERIFIED" in x for x in out)
+
+
+@pytest.mark.parametrize("name", ["6_final.odb", "6_final.def"])
+def test_layout_older_than_the_final_database(logs, capsys, name):
+    _results(logs, "6_final.gds")
+    _results(logs, name, age=-10)
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 3 and out[1:] == [_UNWRITTEN]
+
+
+@pytest.mark.parametrize("results", [(), ("6_final.gds", "6_final.odb")], ids=["logs_only", "old_results"])
+def test_merge_log_left_from_an_earlier_run(logs, capsys, results):
+    _results(logs, *results)
+    later = (logs / "6_1_merge.log").stat().st_mtime + 3600
+    for p in logs.iterdir():
+        if not p.name.startswith("6_1_merge"):
+            os.utime(p, (later, later))
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 3 and out[1:] == [_UNWRITTEN]
+
+
+@pytest.mark.parametrize("suffix", ["gds", "oas"])
+@pytest.mark.parametrize("data,code", [(b"par", 3), (b"whole", 0)])
+def test_partly_copied_layout(logs, capsys, suffix, data, code):
+    _results(logs, f"6_1_merged.{suffix}", data=b"whole")
+    _results(logs, f"6_final.{suffix}", data=data)
+    assert _diagnose(logs, capsys)[0] == code

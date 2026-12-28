@@ -26,7 +26,7 @@ TARGET, CHANGE = propose(ORIGINAL, first_failure(ORIGINAL))
 
 @pytest.fixture
 def logs(tmp_path):
-    shutil.copytree(FIXTURES / "nangate45_gcd_base", tmp_path / "run")
+    shutil.copytree(FIXTURES / "nangate45_gcd_base", tmp_path / "run", copy_function=shutil.copyfile)
     logs = run_dirs(tmp_path / "run", P, D, T)[0]
     floorplan = logs / "2_1_floorplan.log"
     floorplan.write_text(floorplan.read_text().replace("utilization: 55.00%", "utilization: 45.00%"))
@@ -123,7 +123,7 @@ def test_rule_9_no_finish_slack(logs):
 
 
 def test_rule_10_already_negative(logs, tmp_path):
-    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", tmp_path / "original")
+    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", tmp_path / "original", copy_function=shutil.copyfile)
     original_logs = run_dirs(tmp_path / "original", P, D, T)[0]
     _set(original_logs, "2_1_floorplan", "timing__setup__ws", -0.2)
     for path in logs.glob("*.json"):
@@ -187,7 +187,7 @@ def test_every_utilization_line_must_match(logs):
 
 
 def test_non_negative_original_slack_is_not_called_already_negative(logs, tmp_path):
-    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", tmp_path / "original")
+    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", tmp_path / "original", copy_function=shutil.copyfile)
     original_logs = run_dirs(tmp_path / "original", P, D, T)[0]
     (original_logs / "4_1_cts.json").write_text('{"cts__timing__setup__ws": 0.01}')
     v = judge(_load(tmp_path / "original"), TARGET, CHANGE, _load(logs.parents[3]), 0, False)
@@ -263,6 +263,37 @@ def test_hold_paths_lost_at_report_is_not_fixed(logs):
     assert _judge(logs).kind == "inconclusive"
 
 
+@pytest.mark.parametrize("odb,kind", [(True, "inconclusive"), (False, "fixed")])
+def test_merge_without_layout_is_not_fixed(logs, odb, kind):
+    _set(logs, "6_report", "timing__setup__ws", 0.1)
+    if odb:
+        results = logs.parents[3] / "results" / P / D / T
+        (results / "6_final.odb").write_text("x")
+    v = _judge(logs)
+    assert v.kind == kind
+    if odb:
+        assert v.headline.startswith("INCONCLUSIVE: the re-run is not verified: 6_1_merge has a log")
+
+
+@pytest.mark.parametrize("run,who", [("rerun", "re-run"), ("control", "control run")])
+def test_judge_timing_merge_without_layout(tmp_path, run, who):
+    original = _area_runs(tmp_path)
+    (_results(tmp_path / run) / "6_final.odb").write_text("x")
+    v = _judge_area(tmp_path, original)
+    assert v.kind == "inconclusive"
+    assert v.headline.startswith(f"INCONCLUSIVE: the {who} is not verified: 6_1_merge has a log")
+    if run == "control":
+        assert judge_control(original, _control(tmp_path)) == v
+
+
+def test_judge_timing_kept_netlist_merge_without_layout(tmp_path):
+    original = _timing_run(tmp_path, "original")
+    _timing_run(tmp_path, "rerun", ws=0.010, tns=0)
+    (tmp_path / "rerun" / "results" / P / D / T / "6_final.odb").write_text("x")
+    v = judge_timing(original, _change(), _load(tmp_path / "rerun"), 0, False)
+    assert v.kind == "inconclusive" and "the re-run is not verified: 6_1_merge has a log" in v.headline
+
+
 def _synth(root, sdc="create_clock -period 1\n", netlist="module gcd; endmodule\n"):
     results = root / "results" / P / D / T
     results.mkdir(parents=True, exist_ok=True)
@@ -273,7 +304,7 @@ def _synth(root, sdc="create_clock -period 1\n", netlist="module gcd; endmodule\
 
 def _timing_run(tmp_path, name, ws=None, tns=None, hold=None, drc=None, antenna=None, area=None):
     root = tmp_path / name
-    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", root / "logs")
+    shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", root / "logs", copy_function=shutil.copyfile)
     _synth(root)
     logs = run_dirs(root, P, D, T)[0]
     for suffix, value in (("timing__setup__ws", ws), ("timing__setup__tns", tns), ("timing__hold__ws", hold),

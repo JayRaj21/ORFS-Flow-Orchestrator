@@ -71,6 +71,9 @@ KEY: WS = worst slack, TNS = sum of negative slacks, negative is a miss
   It is not compared, and the comparison is incomplete.
 - A value recorded as NaN or infinity counts as not measured.
 - A new run with no log of the GDS merge makes the comparison incomplete.
+- So does a new run whose results show that the merge wrote no layout ([diagnose](diagnose.md#results-and-exit-codes)).
+- A `merged layout not checked` line under `NEW: OK` means the results have no final layout or database. The exit
+  code is the same.
 - `FINAL` is taken at `6_report`, the counts after routing.
 - `BY STAGE` never changes the exit code. It labels no hold slack before CTS.
 

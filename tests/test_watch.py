@@ -124,6 +124,26 @@ def test_ibex_base_ends_as_diagnose(tmp_path, capsys):
     assert clock.starting("5_2_route")[0].endswith("DRC 0, antenna 0")
 
 
+def test_layout_copied_after_the_merge_log_is_ok(tmp_path):
+    clock = _replay(_fixture("ibex_base"), tmp_path, "ibex")
+    _write(tmp_path / "results" / P / "ibex" / "base" / "6_final.odb", b"odb", T0)
+    clock.actions += [lambda: None] * 3 + [lambda: _layout(tmp_path, "ibex", mtime=clock.t)]
+    assert clock.watch(tmp_path, "ibex") == 0
+    assert not clock.starting("NOT ") and clock.lines[-1].startswith("OK: ")
+
+
+@pytest.mark.parametrize("copied, code", [(True, 0), (False, 3)])
+def test_partly_copied_layout(tmp_path, copied, code):
+    clock = _replay(_fixture("ibex_base"), tmp_path, "ibex")
+    _write(tmp_path / "results" / P / "ibex" / "base" / "6_1_merged.gds", b"gds", T0 + 10_000)
+    _layout(tmp_path, "ibex", data=b"g")
+    if copied:
+        clock.actions += [lambda: None] * 3 + [lambda: _layout(tmp_path, "ibex")]
+    assert clock.watch(tmp_path, "ibex") == code
+    assert clock.lines[-1].startswith("OK: " if copied else "NOT CONFIRMED: 6_1_merge")
+    assert bool(clock.starting("NOT ")) != copied
+
+
 @pytest.mark.parametrize("flag, code", [(True, 4), (False, 1)])
 def test_ibex_tight_warns_at_cts(tmp_path, flag, code):
     clock = _replay(_fixture("ibex_tight_clock"), tmp_path, "ibex")

@@ -86,6 +86,11 @@ _LATE_SDC_STAGES = {
 LATE_SDCS = tuple(_LATE_SDC_STAGES)
 SDC_STAGES = {**_LATE_SDC_STAGES, SYNTH_FILES[0]: "1_synth"}
 STALE_SECONDS = 60
+LAYOUT_SECONDS = 2
+_MERGE_STAGE = "6_1_merge"
+# any of these shows that the results of the finish phase are there
+_FINAL_DATABASES = ("6_final.odb", "6_final.def")  # written before the merge
+_FINAL_RESULTS = (*_LAYOUTS, *_FINAL_DATABASES)
 # the netlist records where each source file was
 _SRC_ATTR = rb'\(\* src = "[^"\\\n]*(?:\\.[^"\\\n]*)*" \*\)'
 _SRC_ATTR_RE = re.compile(rb"(?m)^[ \t]*" + _SRC_ATTR + rb"\r?\n|" + _SRC_ATTR + rb" ?")
@@ -481,11 +486,34 @@ def _results_dir(logs_dir: Path, platform: str, design: str, tag: str) -> Path:
 
 
 def has_layout(run: Run, merge_log: Path, tolerance: float) -> bool:
-    """A non-empty merged layout no older than the merge log."""
+    """A complete merged layout no older than the merge log and the final database."""
     results = _results_dir(run.logs_dir, run.platform, run.design, run.tag)
-    since = merge_log.stat().st_mtime - tolerance
-    return any(p.is_file() and (st := p.stat()).st_size > 0 and st.st_mtime >= since
-               for p in (results / name for name in _LAYOUTS))
+    written = [merge_log, *(p for name in _FINAL_DATABASES if (p := results / name).is_file())]
+    since = max(p.stat().st_mtime for p in written) - tolerance
+    return any(_complete_layout(results / name, since) for name in _LAYOUTS)
+
+
+def _complete_layout(layout: Path, since: float) -> bool:
+    if not layout.is_file():
+        return False
+    st = layout.stat()
+    merged = layout.with_name(f"6_1_merged{layout.suffix}")  # what the layout is copied from
+    return st.st_size > 0 and st.st_mtime >= since and (not merged.is_file() or merged.stat().st_size == st.st_size)
+
+
+def _layout_state(run: Run) -> bool | None:
+    log = next((s.log for s in run.stages if s.id == _MERGE_STAGE and s.log), None)
+    if log is None:
+        return None
+    if _MERGE_STAGE in run.stale:
+        return False
+    try:
+        if has_layout(run, log, LAYOUT_SECONDS):
+            return True
+        results = _results_dir(run.logs_dir, run.platform, run.design, run.tag)
+        return False if any((results / name).is_file() for name in _FINAL_RESULTS) else None
+    except OSError:
+        return None
 
 
 def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Path) -> Run:
@@ -502,6 +530,7 @@ def ingest(platform: str, design: str, tag: str, logs_dir: Path, reports_dir: Pa
     latest = next((run.sdcs[name] for name in LATE_SDCS if name in run.sdcs), None)
     run.clock = latest and latest.clock
     run.stale = stale_stages(run.stages)
+    run.layout = _layout_state(run)
     return run
 
 

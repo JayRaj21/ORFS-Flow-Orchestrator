@@ -21,6 +21,7 @@ ANTENNA_COUNT = "antenna__violating__nets"
 _ROUTE_STAGE = "5_2_route"
 _ROUTE_PREFIX = "detailedroute__"
 _MERGE_STAGE = "6_1_merge"
+NO_LAYOUT = f"{_MERGE_STAGE} has a log, but the results hold no complete merged layout from this run"
 _FIRST_HOLD_PHASE = 4  # hold is only repaired at CTS, so earlier negative hold is expected
 
 
@@ -128,6 +129,12 @@ def why_unverified(run: Run) -> str | None:
     return "; ".join(missing) or None
 
 
+def unwritten_layout(run: Run) -> str | None:
+    if run.layout is False and any(s.id == _MERGE_STAGE for s in run.stages):
+        return NO_LAYOUT
+    return None
+
+
 def ok_status(run: Run) -> str:
     """"OK" or "OK SO FAR", for a run with no failure."""
     return "OK" if {FINAL_STAGE, _MERGE_STAGE} <= {s.id for s in run.stages} else "OK SO FAR"
@@ -136,7 +143,8 @@ def ok_status(run: Run) -> str:
 def ok_lines(run: Run, dx: Diagnosis) -> list[str]:
     status = ok_status(run)
     if status == "OK":
-        return [f"OK: {dx.reason}"]
+        unchecked = ["  merged layout not checked: the results have no final layout or database"]
+        return [f"OK: {dx.reason}", *(unchecked if run.layout is None else [])]
     if any(s.id == FINAL_STAGE for s in run.stages):
         return [f"{status}: {dx.reason}",
                 f"  there is no {_MERGE_STAGE} log: the GDS merge was not run, or the flow was stopped before it"]
@@ -319,7 +327,7 @@ def first_failure(run: Run) -> Diagnosis:
     if dx.first_failure is None:
         routed = any(s.id == FINAL_STAGE for s in run.stages) and any(s.phase == "route" for s in run.stages)
         unmeasured = unmeasured_routing(run) if routed else None
-        dx.unverified = "; ".join(filter(None, (why_unverified(run), unmeasured))) or None
+        dx.unverified = "; ".join(filter(None, (why_unverified(run), unmeasured, unwritten_layout(run)))) or None
     return dx
 
 

@@ -17,7 +17,8 @@ LISTED = "  listed in {} in the reports directory"
 
 @pytest.fixture
 def ibex(tmp_path):
-    shutil.copytree(FIXTURES / "nangate45_ibex_base" / "logs", tmp_path / "ibex" / "logs")
+    shutil.copytree(FIXTURES / "nangate45_ibex_base" / "logs", tmp_path / "ibex" / "logs",
+                    copy_function=shutil.copyfile)
     return run_dirs(tmp_path / "ibex", "nangate45", "ibex", "base")[0]
 
 

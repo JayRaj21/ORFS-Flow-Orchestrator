@@ -1105,3 +1105,22 @@ verdict or exit code changed. The first failure shown is where setup slack turne
 worsening on its own line. The TNS by endpoint count quotient was dropped, since it is not an average miss. The time
 unit is named only when the clock period and fmax tell it. GPL-0301's catalog entry comes from its message text alone;
 the OpenROAD source was not read.
+
+## 2026-12-27 — No OK when the GDS merge wrote no layout
+
+**Problem.** A killed GDS merge can leave a normal-looking `6_1_merge` log (limit 2 of "No OK for hold failures or
+cut-off runs"), and `diagnose` then said `OK`.
+
+**Rule.** With a `6_1_merge` log, a run is `NOT VERIFIED` if that log is stale, or if its results hold a final GDS,
+OAS, ODB or DEF but no non-empty `6_final.gds` or `6_final.oas` that is, within 2 s, as new as the log,
+`6_final.odb` and `6_final.def`, and the size of `6_1_merged` if that exists. In the stored real runs the layout is at
+least 2.8 s newer than the ODB and DEF, and as large as `6_1_merged`. `compare` marks such a new run incomplete and
+`fix` judges such a re-run or control run `INCONCLUSIVE`. Without any of those files nothing is checked, because the
+run may be a copy of the logs alone, which keeps exit 0 and gets a note.
+
+**Limits.**
+
+1. Deleting only the GDS and keeping the ODB gives `NOT VERIFIED`.
+2. So can a copy that does not keep modification times.
+3. A copy of a killed merge without its results still exits 0. Only the note in `diagnose` and `compare` says so.
+4. `report --fix-dir` judges stored re-runs again, so an earlier verdict can change.

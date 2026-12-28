@@ -42,8 +42,9 @@ LIKELY TO FAIL: setup misses by 72% of the 1.2 clock period at 4_1_cts. The larg
   steps are dropped and earlier steps are kept. If nothing is written, it exits 3 after the idle timeout. Use
   `diagnose` for the files as they are.
 - A run that ended less than 60 s before `watch` starts is reported at once.
-- A finished run is `OK` only if `6_final.gds` or `6_final.oas` in the results is not empty and no older than the
-  `6_1_merge` log (2 s allowed). If it is still not there after 30 s without change, the result is `NOT CONFIRMED`.
+- A finished run is `OK` only if `6_final.gds` or `6_final.oas` in the results is not empty, no older than the
+  `6_1_merge` log, `6_final.odb` and `6_final.def` (2 s allowed), and the size of `6_1_merged.gds` or `.oas` if that
+  exists. If it is still not so after 30 s without change, the result is `NOT CONFIRMED`.
 - A step with no result table is reported as not succeeded after 30 s without change.
 
 ## Limits

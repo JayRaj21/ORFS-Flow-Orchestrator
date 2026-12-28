@@ -203,7 +203,7 @@ def test_long_line_keeps_head_and_tail(tmp_path):
 
 def test_suggested_command_is_not_cut(tmp_path):
     flow = tmp_path / ("a" * 200) / ("b" * 200) / "flow"
-    shutil.copytree(FIXTURES / "nangate45_gcd_high_util" / "logs", flow / "logs")
+    shutil.copytree(FIXTURES / "nangate45_gcd_high_util" / "logs", flow / "logs", copy_function=shutil.copyfile)
     page = _page(flow, tmp_path)
     assert shlex.join(["flow-orch", "fix", "--flow-dir", str(flow), "--platform", "nangate45", "--design", "gcd",
                        "--work-dir", "NEW_DIR"]) in page.chunks
@@ -212,7 +212,7 @@ def test_suggested_command_is_not_cut(tmp_path):
 def test_no_command_when_fix_would_refuse(tmp_path):
     flow = tmp_path / "flow"
     shutil.copytree(FIXTURES / "nangate45_gcd_high_util" / "logs" / "nangate45" / "gcd",
-                    flow / "logs" / "nangate45" / "my.gcd")
+                    flow / "logs" / "nangate45" / "my.gcd", copy_function=shutil.copyfile)
     page = _page(flow, tmp_path, d="my.gcd")
     assert "Try CORE_UTILIZATION 95 -> 45." in page.text and "--work-dir NEW_DIR" not in page.text
     assert "fix refuses this run: --design must match [A-Za-z0-9_-]+: 'my.gcd'" in page.text
@@ -330,7 +330,7 @@ def test_page_does_not_point_at_verbose(tmp_path, name):
 @pytest.mark.parametrize("tag, command", [("v1", True), ("v1.2", False)])
 def test_diagnose_offers_fix_only_for_names_fix_accepts(tmp_path, capsys, tag, command):
     flow = tmp_path / "flow"
-    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", flow)
+    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", flow, copy_function=shutil.copyfile)
     for top in ("logs", "reports"):
         base = flow / top / "nangate45" / "gcd" / "base"
         if base.exists():
@@ -339,3 +339,12 @@ def test_diagnose_offers_fix_only_for_names_fix_accepts(tmp_path, capsys, tag, c
     out = capsys.readouterr().out
     assert "WHAT TO DO: (inferred) try CORE_UTILIZATION=45" in out
     assert ("flow-orch fix" in out) == command
+
+
+def test_merge_without_layout(tmp_path):
+    flow = _flow(tmp_path, {"6_report.json": _finish(0.5), "6_1_merge.log": FOOTER})
+    results = flow / "results" / "nangate45" / "gcd" / "base"
+    results.mkdir(parents=True)
+    (results / "6_final.odb").write_text("x")
+    page = _page(flow, tmp_path)
+    assert "NOT VERIFIED" in page.chunks and "no complete merged layout from this run" in page.text

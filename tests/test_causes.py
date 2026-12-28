@@ -70,7 +70,7 @@ def _diagnose(fx, capsys):
 
 def _copy(name, tmp_path):
     dst = tmp_path / name
-    shutil.copytree(FIXTURES / name, dst)
+    shutil.copytree(FIXTURES / name, dst, copy_function=shutil.copyfile)
     return dst
 
 
