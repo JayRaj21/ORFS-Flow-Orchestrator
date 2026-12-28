@@ -6,6 +6,7 @@ First release, under the MIT license. `flow-orch` reads the logs and reports of 
 OpenROAD-flow-scripts run.
 
 - `diagnose`: names the first stage where a run goes wrong and quotes the log lines.
+  It does not report `OK` when the results show the final layout was not fully written.
 - `stages`: shows timing, clock skew, DRC and antenna counts stage by stage.
 - `report`: writes one HTML page about a run.
 - `compare`: says what got worse and better between two runs of one design.
