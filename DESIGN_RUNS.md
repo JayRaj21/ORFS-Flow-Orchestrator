@@ -1154,3 +1154,29 @@ many violations. A place is boxes on one layer that touch, transitively. No caus
 3. Antenna violations are not explained, since no stored run has one to show the format.
 4. With setup and routing failures together, the default output can reach 16 lines (`nangate45_aes_base` with its
    iteration 5 report as the final one).
+
+## 2026-12-27 — Stopping hopeless `fix` builds early: not built
+
+**Question.** Should `fix --execute` stop a build once it is clearly losing? Worked out from the stored runs' step times
+and metrics; verdicts below are by hand, not tool output.
+
+**Time at stake.** A logged error already ends `make`, so stopping saves nothing there. Stopping on routing violations
+after `5_2_route` saves 2-6% of a build and loses the final slack. Stopping at CTS or global route would save 68-87%.
+
+**No early timing rule is safe.**
+
+- `watch`'s "likely to fail" (a miss of 20% of the period) predicts that timing will not close, not that a change will
+  not help. It would have stopped three runs that improved: riscv32i `REMOVE_ABC_BUFFERS=0` (-1.810 -> -1.475) and
+  PicoRV32 `CTS_BUF_DISTANCE=100` and `ENABLE_DPO=0`.
+- "Worse than the original at the same stage" also fails: the order changes later in the flow (PicoRV32
+  `REMOVE_ABC_BUFFERS=1`, riscv32i `ENABLE_DPO=0`, riscv32i utilization re-run).
+- A margin does not hold either. From global route to the end, sky130 ibex recovered 0.200 ns when its whole miss was
+  0.053 ns.
+
+**Decision.** `fix` lets every build finish.
+
+**Revisit** only for the one safe case: stopping when the verdict is already certain to be `INCONCLUSIVE` (a control run
+that no longer matches the original). No stored `fix` run had that happen.
+
+**Limit.** Few designs, mostly sky130hd. Where routing takes hours the saving would matter more, but predicting the
+winner would be no easier.
