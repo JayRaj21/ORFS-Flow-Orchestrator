@@ -1,0 +1,6 @@
+{
+  "first_failure": "3_1_place_gp_skip_io",
+  "reason_contains": "error message",
+  "evidence_codes": ["GPL-0301"],
+  "note": "CORE_UTILIZATION=95 leads to a utilization of 132 percent, so the flow stops at the first global placement with GPL-0301 and make exits with status 2. Nothing after 3_1_place_gp_skip_io exists. Errors take precedence over the setup slack that is already negative at floorplan."
+}

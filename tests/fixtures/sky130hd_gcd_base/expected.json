@@ -1,0 +1,6 @@
+{
+  "first_failure": "2_1_floorplan",
+  "reason_contains": "through the final measured stage 6_report",
+  "evidence_codes": ["RSZ-0062"],
+  "note": "The unchanged sky130hd gcd example misses its 1.1 ns clock. Setup slack is already -1.154 at floorplan, -1.845 at global route and -1.796 at the final report, so it never recovers, and no single stage doubles the violation. The flow completes with make exit status 0, and routing has 0 DRC errors and 0 antenna violations. The repair step logged RSZ-0062 at floorplan."
+}

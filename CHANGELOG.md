@@ -17,7 +17,7 @@ OpenROAD-flow-scripts run.
 
 Limits:
 
-- The stored test runs cover nangate45 and asap7 only.
+- The stored test runs cover nangate45, asap7 and sky130hd only.
 - Hints exist for 18 message ids, and wording can differ between OpenROAD versions.
 - `fix` covers a few placement errors and setup timing, not hold or routing failures.
 - KLayout DRC (`make drc`) is not checked.

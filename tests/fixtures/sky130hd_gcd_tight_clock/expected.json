@@ -1,0 +1,6 @@
+{
+  "first_failure": "2_1_floorplan",
+  "reason_contains": "through the final measured stage 6_report",
+  "evidence_codes": ["RSZ-0062"],
+  "note": "The gcd clock period was cut from 1.1 ns to 0.6 ns by pointing SDC_FILE at a modified copy of the constraint file. Setup slack is -1.654 at floorplan, -2.185 at CTS and -2.111 at the final report, negative at every measured stage, and no single stage doubles the violation. The flow completes with make exit status 0, and routing has 0 DRC errors and 0 antenna violations."
+}

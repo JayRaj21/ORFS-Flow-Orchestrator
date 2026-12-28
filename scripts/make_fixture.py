@@ -17,7 +17,7 @@ from pathlib import Path
 from flow_orchestrator.runner.docker import (DEFAULT_IMAGE, NAME_RE, ORFS, docker_command, image_id,
                                              parse_make_vars)
 
-PLATFORMS = ("nangate45", "asap7")
+PLATFORMS = ("nangate45", "asap7", "sky130hd")
 REF_RE = re.compile(r"/(?:logs|results|reports|objects)/([^/\s]+)/([^/\s]+)/([^/\s'\"]+)")
 EXCLUDED_REPORT_SUFFIXES = {".webp", ".png", ".jpg", ".jpeg", ".gif", ".gds", ".gz", ".odb", ".def"}
 CONTAINER_PATHS = ("/work", ORFS)
