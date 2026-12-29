@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - `summary DIR [DIR ...]` prints one line for every run found under the directories: its status and final numbers.
 - The ABC note, for return code 134 from an ABC9 call, says what that code turned out to be on sky130hd ibex:
