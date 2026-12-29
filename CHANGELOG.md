@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
 
 - `diagnose`, `report` and `stages` say when ABC failed during synthesis and Yosys only warned. The verdict and exit
   code do not change.
