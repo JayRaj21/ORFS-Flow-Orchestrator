@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The `GRT-0116` advice now says to lower the adjustment in a copy of the `FASTROUTE_TCL` script. Setting
+  `ROUTING_LAYER_ADJUSTMENT` does nothing when a script is set.
+- `fix` handles `GRT-0116`: it lowers the adjustment to 0.2, then 0.1, in a copy of the script the run sourced.
+
 ## 0.2.0
 
 - `compare --html FILE.html` also writes the comparison as one HTML page.

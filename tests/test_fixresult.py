@@ -9,7 +9,8 @@ from flow_orchestrator import fixresult
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
-from test_fix_cli import A, B, C, HIGH, _abc_tries, _argv, _prepared, _timing_argv, _two_tries
+from test_fix_cli import (A, B, C, CONGESTED, F, HIGH, _abc_tries, _argv, _prepared, _script_tries,
+                          _timing_argv, _two_tries)
 from test_report import Page, _report
 
 SHOWN = ("VERDICT: ", "BEST: ")
@@ -376,3 +377,49 @@ def test_timing_mismatch(tmp_path, fake_docker, monkeypatch, capsys):
     _edit_json(tmp_path / "sources" / f"try2_{C}", "aes", "2_1_floorplan.json", {"floorplan__design__io": 1})
     _fix(capsys, _timing_argv(work, flow, "--execute"))
     _assert_rerun_advice(_page(tmp_path, flow, work, d="aes"))
+
+
+@pytest.mark.parametrize("first,second,shows_second", [
+    (-0.5, None, False),
+    (None, 0.1, True),
+    (None, None, True),
+], ids=["still fails", "fixed on the second", "not fixed twice"])
+def test_script_fix(tmp_path, fake_docker, monkeypatch, capsys, first, second, shows_second):
+    _script_tries(tmp_path, monkeypatch, first, second)
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(CONGESTED / "logs", flow / "logs", copy_function=shutil.copyfile)
+    _, out = _fix(capsys, _argv(work, "--execute", flow=flow))
+    page = _page(tmp_path, flow, work)
+    assert _results(page.chunks) == _results(out.splitlines()) != []
+    assert f"routing adjustment in {F} -> 0.2" in page.chunks
+    assert (f"routing adjustment in {F} -> 0.1" in page.chunks) == shows_second
+    assert f"{F}=0" not in page.text
+
+
+def test_script_allowed_overflow_on_reload(tmp_path, fake_docker, monkeypatch, capsys):
+    _script_tries(tmp_path, monkeypatch, first=0.1)
+    monkeypatch.setenv("FAKE_HANG", f"try2_{F}")
+    with open(run_dirs(tmp_path / "sources" / f"try1_{F}", "nangate45", "gcd", "base")[0] / "5_1_grt.log", "a") as f:
+        f.write("[WARNING GRT-0115] Global routing finished with overflow.\n")
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(CONGESTED / "logs", flow / "logs", copy_function=shutil.copyfile)
+    _fix(capsys, _argv(work, "--execute", "--timeout", "1", flow=flow))
+    record = json.loads((work / "fix_result.json").read_text())
+    record["runs"] = record["runs"][:1]
+    (work / "fix_result.json").write_text(json.dumps(record))
+    page = _page(tmp_path, flow, work)
+    assert any(c.startswith("VERDICT: NOT FIXED: the congestion was not cleared") for c in page.chunks)
+    assert f"Try routing adjustment in {F} 0.95 -> 0.1. (inferred)" in page.text
+
+
+def test_script_untried_step_follows_the_same_error(tmp_path, fake_docker, monkeypatch, capsys):
+    _script_tries(tmp_path, monkeypatch)
+    monkeypatch.setenv("FAKE_HANG", f"try2_{F}")
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(CONGESTED / "logs", flow / "logs", copy_function=shutil.copyfile)
+    _fix(capsys, _argv(work, "--execute", "--timeout", "1", flow=flow))
+    record = json.loads((work / "fix_result.json").read_text())
+    record["runs"] = record["runs"][:1]
+    (work / "fix_result.json").write_text(json.dumps(record))
+    page = _page(tmp_path, flow, work)
+    assert f"Try routing adjustment in {F} 0.95 -> 0.1. (inferred)" in page.text

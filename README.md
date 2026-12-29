@@ -95,7 +95,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest -q   # variable only needed if a plugin 
 | `DPL-0038` error | capacity | Detailed placement gave up: cells need over 100% of the core | No documented fix; *(inferred)* Lower CORE_UTILIZATION or use a larger core |
 | `FLW-0024` error | capacity | ORFS refused placement: computed density is above 1.0 | The message asks to check PLACE_DENSITY_LB_ADDON is 0-0.99 |
 | `GPL-0301` error | capacity | Global placement stopped: utilization is above 100% | No documented fix; *(inferred)* Lower CORE_UTILIZATION or use a larger core |
-| `GRT-0116` error | capacity | Global routing finished with congestion (overflow) | Lower ROUTING_LAYER_ADJUSTMENT (no effect on nangate45) |
+| `GRT-0116` error | capacity | Global routing finished with congestion (overflow) | Lower the layer adjustment in a copy of FASTROUTE_TCL |
 | `RSZ-0062` warning | timing | Setup violations remain after repair_timing | No documented fix |
 | `EST-0027` warning | notice | Parasitics not estimated, so wire load models were used | No documented fix |
 | `EST-0350` warning | notice | A pin had no routed connection when building parasitics | No documented fix |

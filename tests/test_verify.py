@@ -10,7 +10,7 @@ from flow_orchestrator.diagnosis import first_failure
 from flow_orchestrator.fixes import TimingChange, area_script, incremental_repair, keep_abc_buffers, propose
 from flow_orchestrator.ingest import ingest, run_dirs
 from flow_orchestrator.model import Measurement
-from flow_orchestrator.verify import Control, judge, judge_control, judge_timing
+from flow_orchestrator.verify import Control, judge, judge_control, judge_timing, same_error_again
 
 FIXTURES = Path(__file__).parent / "fixtures"
 P, D, T = "nangate45", "gcd", "base"
@@ -751,3 +751,91 @@ def test_area_script_rtlil_is_not_compared_with_the_original(tmp_path):
         log = run_dirs(tmp_path / name, P, D, T)[0] / "1_1_yosys_canonicalize.log"
         log.write_text(log.read_text().replace("05de5393fdca7cdb27b0", "f" * 20))
     assert _judge_area(tmp_path, original).kind == "fixed"
+
+
+CONGESTED = _load(FIXTURES / "nangate45_gcd_congestion")
+CONGESTED_TARGET, LOWERED = propose(CONGESTED, first_failure(CONGESTED))
+
+
+def _sourced(logs, path="/work/fastroute_0.2.tcl"):
+    with open(logs / "2_1_floorplan.log", "a") as f:
+        f.write(f"source {path}\n")
+
+
+def _judge_lowered(logs, status=0, timed_out=False):
+    return judge(CONGESTED, CONGESTED_TARGET, LOWERED, _load(logs.parents[3]), status, timed_out)
+
+
+@pytest.fixture
+def lowered(tmp_path):
+    shutil.copytree(FIXTURES / "nangate45_gcd_congestion", tmp_path / "run", copy_function=shutil.copyfile)
+    logs = run_dirs(tmp_path / "run", P, D, T)[0]
+    floorplan = logs / "2_1_floorplan.log"
+    floorplan.write_text(floorplan.read_text().replace("source /sdc/fastroute.tcl\n", ""))
+    return logs
+
+
+def _routed(logs):
+    shutil.copyfile(run_dirs(FIXTURES / "nangate45_gcd_base", P, D, T)[0] / "5_1_grt.log", logs / "5_1_grt.log")
+
+
+@pytest.mark.parametrize("path", [None, "/sdc/fastroute.tcl", "/work/fastroute_0.1.tcl"])
+def test_script_not_in_effect(lowered, path):
+    if path:
+        _sourced(lowered, path)
+    assert "did not take effect" in _judge_lowered(lowered, 2).headline
+
+
+def test_script_different_utilization(lowered):
+    _sourced(lowered)
+    floorplan = lowered / "2_1_floorplan.log"
+    text = floorplan.read_text()
+    assert "utilization: " in text
+    floorplan.write_text(text.replace("utilization: ", "utilization: 1"))
+    v = _judge_lowered(lowered, 2)
+    assert "not the same design" in v.headline and v.notes[0].startswith("IFP-0107 was ")
+
+
+def test_script_same_error_again(lowered):
+    _sourced(lowered)
+    v = _judge_lowered(lowered, 2)
+    assert v.kind == "not_fixed" and "GRT-0116 is still logged" in v.headline
+
+
+def test_script_timeout_after_global_routing(lowered):
+    _sourced(lowered)
+    _routed(lowered)
+    v = _judge_lowered(lowered, None, True)
+    assert v.headline == ("INCONCLUSIVE: the re-run timed out, but global routing finished without GRT-0116; "
+                          "the rest is unknown")
+
+
+def test_script_timeout_before_global_routing_ends(lowered):
+    _sourced(lowered)
+    (lowered / "5_1_grt.log").rename(lowered / "5_1_grt.tmp.log")
+    (lowered / "5_1_grt.tmp.log").write_text("")
+    assert _judge_lowered(lowered, None, True).headline == "INCONCLUSIVE: the re-run timed out"
+
+
+def _overflowed(logs):
+    _routed(logs)
+    with open(logs / "5_1_grt.log", "a") as f:
+        f.write("[WARNING GRT-0115] Global routing finished with overflow.\n")
+
+
+@pytest.mark.parametrize("status", [0, 2])
+def test_script_allowed_overflow_is_not_fixed(lowered, status):
+    _sourced(lowered)
+    _overflowed(lowered)
+    v = _judge_lowered(lowered, status)
+    assert v.headline == ("NOT FIXED: the congestion was not cleared: global routing finished with overflow "
+                          "(GRT-0115 at 5_1_grt)")
+    assert same_error_again(CONGESTED_TARGET, v, _load(lowered.parents[3]))
+
+
+def test_script_timeout_with_allowed_overflow(lowered):
+    _sourced(lowered)
+    _overflowed(lowered)
+    assert _judge_lowered(lowered, None, True).headline == (
+        "INCONCLUSIVE: the re-run timed out; global routing finished with overflow (GRT-0115 at 5_1_grt), so the "
+        "congestion was not cleared")

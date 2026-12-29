@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,7 @@ DESIGNS = f"{FLOW}/designs"
 SYSTEM_DIRS = tuple(Path(p) for p in ("/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/proc", "/sys",
                                       "/dev", "/run", "/var", "/boot", "/root"))
 _PATH_RE = re.compile(r"/[A-Za-z0-9_./+@-]+")
+_READ_LIMIT = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,11 @@ def mount_pairs(user: UserDesign) -> list[tuple[Path, str]]:
     return [(user.home, DESIGNS), *((m, str(m)) for m in user.mounts)]
 
 
+def _mount_args(user: UserDesign) -> list[str]:
+    return [arg for source, target in mount_pairs(user)
+            for arg in ("--mount", f"type=bind,source={source},target={target},readonly")]
+
+
 def docker_command(workdir: Path, platform: str, design: str, make_vars: dict[str, str],
                    image: str, uid: int, gid: int, name: str | None = None,
                    user: UserDesign | None = None) -> list[str]:
@@ -138,8 +145,7 @@ def docker_command(workdir: Path, platform: str, design: str, make_vars: dict[st
         cwd = user.make_dir or FLOW
         head = ["make", *([f"--file={FLOW}/Makefile"] if user.make_dir else []),
                 f"DESIGN_CONFIG={user.config}", f"FLOW_HOME={FLOW}/", "WORK_HOME=/work"]
-        for source, target in mount_pairs(user):
-            mounts += ["--mount", f"type=bind,source={source},target={target},readonly"]
+        mounts = _mount_args(user)
     make = [*head, *[f"{k}={v}" for k, v in make_vars.items()]]
     return [
         "docker", "run", "--rm", *(["--name", name] if name else []), "-u", f"{uid}:{gid}",
@@ -255,3 +261,27 @@ def run_container(work_dir: Path, cmd: list[str], name: str, timeout: int) -> Ou
         return Outcome(None, seconds, True)
     (work_dir / "run.status").write_text(f"exit={status} seconds={seconds}\n")
     return Outcome(status, seconds, False)
+
+
+def read_file(image: str, path: str, uid: int, gid: int, user: UserDesign | None) -> str:
+    """The text of a file as a flow in the image would see it; it is read, never executed."""
+    name = f"flow-orch-{uuid.uuid4().hex[:12]}"
+    cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", "-u", f"{uid}:{gid}",
+           *(_mount_args(user) if user else []), "--entrypoint", "head", image,
+           "-c", str(_READ_LIMIT + 1), "--", path]
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=DOCKER_TIMEOUT, start_new_session=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise ValueError(f"could not read {path} in the image: {e}") from None
+    finally:
+        if not remove_leftover(name):
+            print(f"could not confirm that container {name} is gone; remove it with: docker rm -f {name}",
+                  file=sys.stderr)
+    if r.returncode != 0:
+        raise ValueError(f"could not read {path} in the image: {r.stderr.decode(errors='replace').strip()}")
+    if len(r.stdout) > _READ_LIMIT:
+        raise ValueError(f"{path} is larger than {_READ_LIMIT} bytes")
+    try:
+        return r.stdout.decode()
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} is not UTF-8 text") from None

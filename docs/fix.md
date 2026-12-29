@@ -9,7 +9,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 
 ## What it does
 
-- It diagnoses the run. It proposes one change for an error, or up to two for a setup timing failure.
+- It diagnoses the run. It proposes one change for an error (GRT-0116 can have a second step), or up to two for a setup timing failure.
 - Without `--execute` it only prints the proposal and the Docker command. Nothing is run or written, and Docker is not called.
 - With `--execute` it runs the flow in Docker in `--work-dir`, compares each re-run with the original and prints a verdict.
 - `--work-dir` must be new or empty.
@@ -22,6 +22,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 | --- | --- | --- |
 | FLW-0024, GPL-0301 | lower `CORE_UTILIZATION` | Earlier logs print the utilization and the design area, and the new value is lower than the current one (at least 5) |
 | DPL-0036 | lower `CORE_UTILIZATION` | Same, and the failing step logged at least 90% utilization |
+| GRT-0116 | lower the [routing adjustment](#routing-adjustment) | `2_1_floorplan` sourced one routing script, and the failing step logged GRT-0704 |
 | setup timing | `SKIP_INCREMENTAL_REPAIR=0` | `5_1_grt` finished without logging a `repair_timing` command |
 | setup timing | `REMOVE_ABC_BUFFERS=0` | `2_1_floorplan` logged RSZ-0026 (buffers removed) and no `repair_timing` command |
 | setup timing | `ABC_AREA=1` | `1_2_yosys` logged ABC's speed script and an ABC pass |
@@ -44,13 +45,30 @@ Where the runs go:
 - When no fix applies, it describes the original run and is printed before `NO KNOWN FIX APPLIES`.
 - The last line, `BEST:`, names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse.
 
+## Routing adjustment
+
+ORFS sources the `FASTROUTE_TCL` script when it is set and reads `ROUTING_LAYER_ADJUSTMENT` only otherwise. So `fix` lowers the adjustment in a copy of the script the original run sourced.
+
+- The current value is the one in the GRT-0704 warning. Without that warning nothing is proposed.
+- It tries 0.2, then 0.1, keeping only values below the current one. 0.1 runs only if 0.2 still overflows: it hits GRT-0116 again, or logs warning GRT-0115 (congestion allowed). Any other verdict, a timeout included, stops.
+- Each try uses `<work-dir>/try1_FASTROUTE_TCL` or `try2_FASTROUTE_TCL`. The copy is `fastroute_<value>.tcl` there, passed as `FASTROUTE_TCL=/work/fastroute_<value>.tcl`.
+- Every adjustment above the new value is lowered to it. Nothing else in the script changes.
+- With `--execute` the script is first read in a container, with the same read-only mounts as the flow. It is read, not run.
+- The script is refused (exit 4, nothing written) if it cannot be read, is over 64 KB, or holds anything but comments, `set_global_routing_layer_adjustment` and `set_routing_layers`. Any `[`, `;`, quote or backslash refuses it too, as does a script with no adjustment within 1 percentage point of the logged one.
+- A dry run does not read the script, so it can still be refused. Its command needs the copy and does not work alone.
+- Detailed routing can take much longer than the default `--timeout`. On sky130hd `aes`, two of four re-runs did not finish in 3600 seconds.
+- A re-run that logs GRT-0115 did not clear the congestion. It is never `FIXED`.
+- A re-run that timed out is `INCONCLUSIVE`. The headline says so when global routing had finished without GRT-0116, or with GRT-0115.
+
+The evidence that a lower adjustment clears global routing comes from one design on one platform.
+
 ## Your own design
 
 The settings the original run used are not known from its logs.
 
 - Without `--design-config` the re-run uses the image's `designs/<platform>/<design>/config.mk`. Pass any non-default settings as `VAR=value`.
 - A variable a timing fix would change may be passed with the original run's value. Each run replaces only its own variable and keeps the others.
-- The variable a utilization fix sets is refused.
+- The variable a utilization or routing fix sets is refused.
 
 `--design-config` re-runs your own design. Your `config.mk` and the files it names are mounted read-only.
 
@@ -110,6 +128,7 @@ The check that both runs are the same design is partial.
 | Fix | What is compared |
 | --- | --- |
 | utilization | Instance area and setup slack at floorplan, nothing else |
+| routing adjustment | Instance area, setup WS and TNS and I/O count at floorplan, and the clock period, floorplan utilization and core area lines |
 | both timing fixes below | The three files above, the OpenROAD version where logged, and the clock period, floorplan utilization and core area lines where logged |
 | `REMOVE_ABC_BUFFERS` | Also the I/O count at floorplan |
 | `SKIP_INCREMENTAL_REPAIR` | Also setup slack, TNS, instance area and I/O count at every stage before `5_1_grt` |
@@ -160,7 +179,7 @@ What the control run cannot detect:
 
 A run can lose the original error and still fail, and the verdict says so.
 
-### Utilization fix
+### Utilization and routing fixes
 
 | Verdict | Meaning |
 | --- | --- |
@@ -168,6 +187,8 @@ A run can lose the original error and still fail, and the verdict says so.
 | `ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS` | A later error, or a setup, hold, routing DRC or antenna failure |
 | `NOT FIXED` | The same error is logged, or another error stopped it before getting past that stage |
 | `INCONCLUSIVE` | The re-run cannot be judged |
+
+The routing adjustment fix gets the same verdicts.
 
 ### Timing fixes
 
@@ -198,7 +219,8 @@ A re-run or control run whose results show that the GDS merge wrote no layout is
 
 Exit 4 includes:
 
-- Hold-only and routing-only failures.
+- Hold-only and routing-only failures other than GRT-0116.
+- With `--execute`, a routing script that is refused.
 - A setup timing failure with no setup slack at `6_report`.
 - An original that is cut off, or `NOT VERIFIED` with no failure found.
 - With `--execute`, a timing failure whose original lacks a constraints or netlist file.

@@ -743,3 +743,109 @@ def test_unchanged_design_files_keep_the_verdict(tmp_path, fake_docker, monkeypa
                       flow=original)) == 0
     assert capsys.readouterr().out.splitlines()[-1].startswith(f"BEST: {A} -> 1: FIXED")
     assert "inputs_changed" not in (tmp_path / "work" / "fix_result.json").read_text()
+
+
+CONGESTED = FIXTURES / "nangate45_gcd_congestion"
+SCRIPT = CONGESTED / "fastroute.tcl"
+F = "FASTROUTE_TCL"
+
+
+def _sourcing(root, path, fixture=CONGESTED, ws=None):
+    shutil.copytree(fixture / "logs", root / "logs", copy_function=shutil.copyfile)
+    logs = run_dirs(root, P, D, "base")[0]
+    floorplan = logs / "2_1_floorplan.log"
+    kept = [x for x in floorplan.read_text().splitlines() if not x.endswith("fastroute.tcl")]
+    floorplan.write_text("\n".join([*kept, f"source {path}", ""]))
+    if ws is not None:
+        report = logs / "6_report.json"
+        data = json.loads(report.read_text())
+        data.update({k: ws for k in data if k.endswith("timing__setup__ws")})
+        report.write_text(json.dumps(data))
+    return root
+
+
+def _script_tries(tmp_path, monkeypatch, first=None, second=None):
+    """first and second are setup slacks of a routed re-run; None: it hits GRT-0116 again."""
+    sources = tmp_path / "sources"
+    for n, (value, ws) in enumerate((("0.2", first), ("0.1", second)), 1):
+        _sourcing(sources / f"try{n}_{F}", f"/work/fastroute_{value}.tcl",
+                  CONGESTED if ws is None else FIXTURES / "nangate45_gcd_base", ws)
+    monkeypatch.setenv("FAKE_SRC", str(sources))
+    monkeypatch.setenv("FAKE_SCRIPT", str(SCRIPT))
+
+
+def test_script_dry_run(tmp_path, fake_docker, capsys):
+    work = tmp_path / "work"
+    assert main(_argv(work, flow=CONGESTED)) == 0
+    out = capsys.readouterr().out
+    assert "FIRST FAILURE 5_1_grt [ERROR GRT-0116]\nSCRIPT: /sdc/fastroute.tcl\n" in out
+    assert "observed 2_1_floorplan.log:" in out and "observed 5_1_grt.log:263:" in out
+    assert f"TRY 1 of 2: routing adjustment in {F} 0.95 -> 0.2\n" in out
+    assert f"TRY 2 of 2: routing adjustment in {F} 0.95 -> 0.1, only if TRY 1 still overflows\n" in out
+    assert f"{F}=/work/fastroute_0.2.tcl" in out and f"{work.resolve()}/try2_{F}" in out
+    assert "made only with --execute" in out and "has not been checked yet" in out
+    assert "--timeout is 1800" in out
+    assert out.endswith("DRY RUN: nothing was run; add --execute to run it\n")
+    assert not work.exists() and not (fake_docker / "calls").exists()
+
+
+def test_script_second_try_after_same_error(tmp_path, fake_docker, monkeypatch, capsys):
+    _script_tries(tmp_path, monkeypatch, second=0.1)
+    before = _snapshot(CONGESTED)
+    work = tmp_path / "work"
+    assert main(_argv(work, "--execute", flow=CONGESTED)) == 0
+    out = capsys.readouterr().out
+    assert out.index("VERDICT: NOT FIXED: GRT-0116 is still logged") < out.index("VERDICT: FIXED: GRT-0116 is gone")
+    assert (work / f"try1_{F}" / "fastroute_0.2.tcl").read_text() == SCRIPT.read_text().replace(" 0.95\n", " 0.2\n")
+    assert (work / f"try2_{F}" / "fastroute_0.1.tcl").read_text() == SCRIPT.read_text().replace(" 0.95\n", " 0.1\n")
+    assert len(_runs(fake_docker)) == 3
+    assert _snapshot(CONGESTED) == before
+
+
+def test_script_second_try_after_allowed_overflow(tmp_path, fake_docker, monkeypatch, capsys):
+    _script_tries(tmp_path, monkeypatch, first=0.1, second=0.1)
+    with open(run_dirs(tmp_path / "sources" / f"try1_{F}", P, D, "base")[0] / "5_1_grt.log", "a") as f:
+        f.write("[WARNING GRT-0115] Global routing finished with overflow.\n")
+    assert main(_argv(tmp_path / "work", "--execute", flow=CONGESTED)) == 0
+    out = capsys.readouterr().out
+    assert out.index("VERDICT: NOT FIXED: the congestion was not cleared") < out.index("VERDICT: FIXED: ")
+    assert out.count("VERDICT: FIXED") == 1
+
+
+def test_script_no_second_try_after_another_verdict(tmp_path, fake_docker, monkeypatch, capsys):
+    _script_tries(tmp_path, monkeypatch, first=-0.5)
+    work = tmp_path / "work"
+    assert main(_argv(work, "--execute", flow=CONGESTED)) == 1
+    assert "BUT THE RUN STILL FAILS: setup timing" in capsys.readouterr().out
+    assert not (work / f"try2_{F}").exists()
+
+
+def test_script_no_second_try_after_timeout(tmp_path, fake_docker, monkeypatch, capsys):
+    _script_tries(tmp_path, monkeypatch)
+    monkeypatch.setenv("FAKE_HANG", f"try1_{F}")
+    work = tmp_path / "work"
+    assert main(_argv(work, "--execute", "--timeout", "1", flow=CONGESTED)) == 3
+    assert "VERDICT: INCONCLUSIVE: the re-run timed out" in capsys.readouterr().out
+    assert not (work / f"try2_{F}").exists()
+
+
+@pytest.mark.parametrize("content,message", [
+    (None, "could not read /sdc/fastroute.tcl"),
+    (b"set_global_routing_layer_adjustment metal2 [exec id]\n", "contains '['"),
+    (b"set_global_routing_layer_adjustment metal2 0.5\n", "not the one the run used"),
+    (b"#" * 70000, "is larger than"),
+    (b"\xff\n", "is not UTF-8 text"),
+], ids=["unreadable", "command substitution", "other value", "too large", "not text"])
+def test_script_refused(tmp_path, fake_docker, monkeypatch, capsys, content, message):
+    if content is not None:
+        (tmp_path / "script.tcl").write_bytes(content)
+        monkeypatch.setenv("FAKE_SCRIPT", str(tmp_path / "script.tcl"))
+    work = tmp_path / "work"
+    assert main(_argv(work, "--execute", flow=CONGESTED)) == 4
+    assert message in capsys.readouterr().err
+    assert not work.exists()
+
+
+def test_script_variable_cannot_be_passed(tmp_path, capsys):
+    assert main(_argv(tmp_path / "work", f"{F}=/x.tcl", flow=CONGESTED)) == 2
+    assert "do not pass it" in capsys.readouterr().err

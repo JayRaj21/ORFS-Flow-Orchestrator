@@ -211,3 +211,36 @@ def test_only_the_first_two_candidates_are_tried(tmp_path):
     assert all(fix(run) is not None for fix in TIMING_FIXES.values())
     assert [c.variable for c in propose_timing(run, first_failure(run))] == [
         "SKIP_INCREMENTAL_REPAIR", "REMOVE_ABC_BUFFERS"]
+
+
+def _congested(tmp_path, percent="40", sources=("/x/fastroute.tcl",), warned=True):
+    (tmp_path / "2_1_floorplan.log").write_text("".join(f"source {s}\n" for s in sources))
+    warning = f"[WARNING GRT-0704] Try reduce the layer adjustment from {percent}% to 5%\n" if warned else ""
+    (tmp_path / "5_1_grt.log").write_text(warning + "[ERROR GRT-0116] Global routing finished with congestion.\n")
+    return ingest("sky130hd", "aes", "base", tmp_path, tmp_path / "reports")
+
+
+@pytest.mark.parametrize("percent,values", [
+    ("40", ["0.2", "0.1"]), ("25", ["0.2", "0.1"]), ("20", ["0.1"]), ("15", ["0.1"]), ("10", []),
+])
+def test_lower_adjustment(tmp_path, percent, values):
+    proposal = _propose(_congested(tmp_path, percent))
+    steps, step = [], proposal and proposal[1]
+    while step:
+        steps.append(step)
+        step = step.then
+    assert [s.new for s in steps] == values
+    assert all((s.variable, s.old, s.script, s.rerun_script)
+               == ("FASTROUTE_TCL", f"{int(percent) / 100:g}", "/x/fastroute.tcl", f"/work/fastroute_{s.new}.tcl")
+               for s in steps)
+
+
+@pytest.mark.parametrize("sources,warned", [
+    (("/x/fastroute.tcl",), False),
+    ((), True),
+    (("/x/fastroute.tcl", "/y/fastroute.tcl"), True),
+    (("fastroute.tcl",), True),
+    (("/x/setRC.tcl",), True),
+], ids=["no GRT-0704", "no script line", "two script lines", "relative path", "another script"])
+def test_lower_adjustment_does_not_apply(tmp_path, sources, warned):
+    assert _propose(_congested(tmp_path, sources=sources, warned=warned)) is None
