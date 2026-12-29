@@ -55,6 +55,8 @@ def _i(text: str) -> Item:
 
 E, W = Severity.ERROR, Severity.WARNING
 
+_FIXED_AREA = _i("For a design that sets DIE_AREA and CORE_AREA, enlarge those instead: adding CORE_UTILIZATION as well stops the floorplan")
+
 ENTRIES: tuple[Entry, ...] = (
     Entry(
         "TCL-ERROR", E, "input",
@@ -126,10 +128,11 @@ ENTRIES: tuple[Entry, ...] = (
         (
             _i("If the DPL-0006 utilization is high, lower CORE_UTILIZATION or use a larger core"),
             _i("Otherwise look at where the DPL-0035 cells sit and what blocks the space around them"),
+            _FIXED_AREA,
         ),
         "OpenROAD src/dpl/src/Opendp.cpp (DPL 34/35/36); ORFS flow/scripts/detail_place.tcl",
         "Detailed placement found no legal spot for some cells",
-        "If the core is nearly full, lower CORE_UTILIZATION",
+        "If full, enlarge CORE_AREA if set, else lower utilization",
     ),
     Entry(
         "DPL-0038", E, "capacity",
@@ -138,10 +141,10 @@ ENTRIES: tuple[Entry, ...] = (
             _d("The core is too small for the cell area, counting fixed instances such as macros and tap cells"),
             _i("At CTS, buffers added by repair and clock tree synthesis can push an already dense core over 100%"),
         ),
-        (_i("Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core"),),
+        (_i("Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core"), _FIXED_AREA),
         "OpenROAD src/dpl/src/Opendp.cpp (DPL 38); ORFS flow/scripts/cts.tcl",
         "Detailed placement gave up: cells need over 100% of the core",
-        "Lower CORE_UTILIZATION or use a larger core",
+        "Lower CORE_UTILIZATION or enlarge CORE_AREA",
     ),
     Entry(
         "FLW-0024", E, "capacity",
@@ -153,6 +156,7 @@ ENTRIES: tuple[Entry, ...] = (
         (
             _d("The message asks you to check that PLACE_DENSITY_LB_ADDON is between 0 and 0.99"),
             _i("Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON, or unset the add-on so PLACE_DENSITY is used"),
+            _FIXED_AREA,
         ),
         "ORFS flow/scripts/util.tcl (proc place_density_with_lb_addon) and flow/scripts/variables.yaml",
         "ORFS refused placement: computed density is above 1.0",
@@ -162,10 +166,10 @@ ENTRIES: tuple[Entry, ...] = (
         "GPL-0301", E, "capacity",
         "Global placement stopped because the utilization it computed is above 100%.",
         (_i("The core is too small for the cell area, for example because CORE_UTILIZATION is very high"),),
-        (_i("Lower CORE_UTILIZATION or use a larger core"),),
+        (_i("Lower CORE_UTILIZATION or use a larger core"), _FIXED_AREA),
         "Message text only; OpenROAD source not read",
         "Global placement stopped: utilization is above 100%",
-        "Lower CORE_UTILIZATION or use a larger core",
+        "Lower CORE_UTILIZATION or enlarge CORE_AREA",
     ),
     Entry(
         "GRT-0116", E, "capacity",

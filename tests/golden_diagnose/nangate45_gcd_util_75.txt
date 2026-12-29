@@ -2,7 +2,7 @@ nangate45/gcd/base: 14 stages, 4 findings
 FIRST FAILURE: 4_1_cts — 1 error message(s) logged
   [ERROR DPL-0038] Utilization greater than 100%, impossible to legalize  (4_1_cts.log:164)
       meaning: Detailed placement gave up: the movable cells plus the fixed cells inside the core need more than 100% of the core area.
-      what to try: (inferred) Lower CORE_UTILIZATION or use a larger core
+      what to try: (inferred) Lower CORE_UTILIZATION or enlarge CORE_AREA
 LIKELY SET EARLIER (inferred): 2_1_floorplan
   core area 824.6 um^2 logged at 2_1_floorplan is unchanged at 4_1_cts, where utilization reached 103.2%
   see 2_1_floorplan.log:15, 2_1_floorplan.log:20, 2_1_floorplan.log:22, 3_5_place_dp.log:11, 4_1_cts.log:163

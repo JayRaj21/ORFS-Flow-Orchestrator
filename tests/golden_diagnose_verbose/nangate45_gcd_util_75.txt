@@ -4,7 +4,7 @@ FIRST FAILURE: 4_1_cts — 1 error message(s) logged
       category: capacity
       meaning: Detailed placement gave up: the movable cells plus the fixed cells inside the core need more than 100% of the core area.
       likely cause: The core is too small for the cell area, counting fixed instances such as macros and tap cells; (inferred) At CTS, buffers added by repair and clock tree synthesis can push an already dense core over 100%
-      what to try: No documented fix; (inferred) Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core
+      what to try: No documented fix; (inferred) Reduce cell area relative to the core: lower CORE_UTILIZATION or use a larger core; (inferred) For a design that sets DIE_AREA and CORE_AREA, enlarge those instead: adding CORE_UTILIZATION as well stops the floorplan
 LIKELY SET EARLIER: 2_1_floorplan (for DPL-0038 at 4_1_cts): core area 824.6 um^2 logged at 2_1_floorplan is unchanged at 4_1_cts, where utilization reached 103.2%
   observed 2_1_floorplan.log:15: [INFO IFP-0107] Defining die area using utilization: 75.00% and aspect ratio: 1.
   observed 2_1_floorplan.log:20: [INFO IFP-0102] Core area: 824.600 um^2

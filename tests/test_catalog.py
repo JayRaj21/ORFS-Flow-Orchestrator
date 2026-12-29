@@ -228,7 +228,7 @@ def test_compact_labels_match_full():
         assert ("*(inferred)*" in cell) == bool(e.fixes and e.fixes[0].inferred)
     assert rows["DPL-0038"] == (
         "| `DPL-0038` error | capacity | Detailed placement gave up: cells need over 100% of the core | "
-        "No documented fix; *(inferred)* Lower CORE_UTILIZATION or use a larger core |")
+        "No documented fix; *(inferred)* Lower CORE_UTILIZATION or enlarge CORE_AREA |")
     assert rows["GRT-0116"] == (
         "| `GRT-0116` error | capacity | Global routing finished with congestion (overflow) | "
         "Lower the layer adjustment in a copy of FASTROUTE_TCL |")
