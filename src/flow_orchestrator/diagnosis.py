@@ -156,11 +156,19 @@ def ok_lines(run: Run, dx: Diagnosis) -> list[str]:
             f"the flow was stopped there or interrupted between steps"]
 
 
+def _last_before(run: Run, failure: Observation, kind: str) -> Observation | None:
+    return next((o for o in reversed(run.observations)
+                 if o.kind == kind and o.stage == failure.stage and o.line < failure.line), None)
+
+
+def _abc9_step(run: Run, failure: Observation) -> Observation | None:
+    return _last_before(run, failure, "abc9_step")
+
+
 def _abc_module(run: Run, failure: Observation) -> str | None:
     """The module Yosys was mapping when ABC failed, if the log tells."""
-    before = [o for o in run.observations if o.stage == failure.stage and o.line < failure.line]
-    module = next((o for o in reversed(before) if o.kind == "yosys_module"), None)
-    step = next((o for o in reversed(before) if o.kind == "abc9_step"), None)
+    module = _last_before(run, failure, "yosys_module")
+    step = _abc9_step(run, failure)
     if module and step and step.values[0].startswith(f"{module.values[0]}."):
         return module.values[1]
     return None
@@ -187,6 +195,9 @@ def abc_failure_lines(run: Run) -> list[str]:
             if code > 128 and code - 128 in set(signal.Signals):
                 name = signal.Signals(code - 128).name
                 out.append(f"  (inferred) {code} is 128 + {code - 128}: ABC was stopped by {name}")
+        if any(int(o.values[0]) == 134 and _abc9_step(run, o) for o in failures):
+            out += ["  seen once elsewhere (sky130hd ibex): code 134 came from ABC's self-check,",
+                    "    after the result was written; this run was not checked"]
         out.append("  not judged: the log does not say whether this changed the netlist")
     return out
 

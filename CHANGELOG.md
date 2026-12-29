@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The ABC note, for return code 134 from an ABC9 call, says what that code turned out to be on sky130hd ibex:
+  ABC's self-check, after the result was written. The run being read is not checked.
+
 ## 0.2.3
 
 - `diagnose`, `report` and `stages` say when ABC failed during synthesis and Yosys only warned. The verdict and exit

@@ -1289,3 +1289,20 @@ build shows that a lower value works here.
 No SERV synthesis log has the ABC warning.
 
 **Limit.** One design on one platform.
+
+## 2026-12-29 — What the ibex ABC crash is
+
+Reran sky130hd ibex synthesis (`openroad/orfs:latest`, Yosys 0.64+post) with a wrapper around `yosys-abc` that kept the
+files of the failing call.
+
+- 9 ABC calls; one failed with 134 (`ibex_core`, `abc_speed_gia_only.script`).
+- It died in `&verify`, ABC's self-check, after `&write` had written `output.aig`: assertion
+  ``Gia_ObjIsAnd(pObj)' failed``, `src/aig/gia/giaTim.c:799`.
+- A separate `&cec` of that output against the call's input (with its box file) reported the networks equivalent.
+- A rerun of the script without the check exited 0.
+- Yosys read the written file and carried on.
+
+**Conclusion.** On this run the netlist is not affected; only that module's self-check is lost.
+
+**Limits.** One crash, one tool version. The nine in the `SWAP_ARITH_OPERATORS` run were not examined. Box contents are
+treated as ABC treats them. Not reported upstream.
