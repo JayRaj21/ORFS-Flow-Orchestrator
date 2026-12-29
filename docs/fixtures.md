@@ -24,7 +24,7 @@ Only `nangate45`, `asap7` and `sky130hd` are accepted.
 ## results/
 
 The script packages no results. `asap7_gcd_base`, `nangate45_aes_base`, `nangate45_gcd_base`,
-`nangate45_ibex_tight_clock`, `sky130hd_gcd_base` and `sky130hd_gcd_tight_clock` also have
+`nangate45_ibex_tight_clock`, `sky130hd_gcd_base`, `sky130hd_gcd_tight_clock` and `sky130hd_ibex_base` also have
 `results/<platform>/<design>/<tag>/6_final.sdc`, added by hand for the asked clock period. Each holds only the
 `create_clock` line of the real run. It is not counted in `MANIFEST.json`, and `--force` removes it.
 

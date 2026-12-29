@@ -14,7 +14,7 @@ CASES = sorted(p.parent for p in FIXTURES.glob("*/MANIFEST.json")
 WORST = "WORST SETUP PATH AT"
 START = "FAILS FROM THE START"
 WITH_PATH = {"nangate45_gcd_base", "nangate45_aes_base", "asap7_gcd_base", "nangate45_ibex_tight_clock",
-             "sky130hd_gcd_base", "sky130hd_gcd_tight_clock"}
+             "sky130hd_gcd_base", "sky130hd_gcd_tight_clock", "sky130hd_ibex_base"}
 FROM_START = {"asap7_gcd_base", "nangate45_ibex_tight_clock", "sky130hd_gcd_base", "sky130hd_gcd_tight_clock"}
 
 ASAP7 = """\

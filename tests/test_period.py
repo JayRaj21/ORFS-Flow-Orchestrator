@@ -27,6 +27,7 @@ def _fixture(name):
     ("nangate45_gcd_base", "0.493", "0.501"),
     ("nangate45_aes_base", "0.841", None),
     ("nangate45_ibex_tight_clock", "2.088", None),
+    ("sky130hd_ibex_base", "10.053", "10.066"),
 ])
 def test_fixtures(name, reached, scaled):
     run = _fixture(name)

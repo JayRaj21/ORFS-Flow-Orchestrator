@@ -1,0 +1,20 @@
+OpenROAD 26Q2-1671-g0a1b0872a0 
+Features included (+) or not (-): +GPU +GUI +Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 16 thread(s).
+read_liberty /OpenROAD-flow-scripts/flow//platforms/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib
+[INFO ODB-0227] LEF file: /OpenROAD-flow-scripts/flow/platforms/sky130hd/lef/sky130_fd_sc_hd.tlef, created 13 layers, 25 vias
+[INFO ODB-0227] LEF file: /OpenROAD-flow-scripts/flow/platforms/sky130hd/lef/sky130_fd_sc_hd_merged.lef, created 441 library cells
+link_design -hier ibex_core
+[WARNING ORD-0011] Hierarchical flow (-hier) is currently in development and may cause multiple issues. Do not use in production environments.
+read_sdc /work/results/sky130hd/ibex/base/1_2_yosys.sdc
+source /OpenROAD-flow-scripts/flow//platforms/sky130hd/setRC.tcl
+eliminate_dead_logic
+Removed 22 unused instances and 22 unused nets.
+write_db /work/results/sky130hd/ibex/base/1_synth.odb
+write_sdc -no_timestamp /work/results/sky130hd/ibex/base/1_synth.sdc
+Elapsed time: 0:00.49[h:]min:sec. CPU time: user 0.42 sys 0.06 (99%). Peak memory: 163636KB.
+Log                       Ext     Elapsed/s Peak Memory/MB sha1sum result [0:20)
+1_synth                   .odb            0            159 f71c519873531bdecb78
+1_synth                   .sdc                             109e90272d3ffa63a40a

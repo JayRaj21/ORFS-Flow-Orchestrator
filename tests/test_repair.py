@@ -20,7 +20,9 @@ GCD_BASE = [
 ]
 # fixtures whose onset stage logs RSZ-0062 together with a repair table
 WITH_REPAIR = {"nangate45_gcd_base", "asap7_gcd_base", "nangate45_ibex_tight_clock", "sky130hd_gcd_base",
-               "sky130hd_gcd_tight_clock"}
+               "sky130hd_gcd_tight_clock", "sky130hd_ibex_base"}
+# repair gave up at both the onset stage and the later, materially worse one
+TWO_REPAIRS = {"sky130hd_ibex_base"}
 
 ROW = "{it:>8} | 0 | 5 | 1 | 0 | 2 | {area:>+6.1f}% | {wns:>8.3f} | -1.0 | -0.5 | {viol:>6} | ep\n"
 JSON = {"floorplan__timing__setup__ws": -0.5}
@@ -65,7 +67,7 @@ def test_gcd_base_golden(capsys):
 @pytest.mark.parametrize("name", sorted(p.parent.name for p in FIXTURES.glob("*/MANIFEST.json")))
 def test_only_repair_fixtures_print_it(name, capsys):
     _, out = _fixture(name, capsys)
-    assert out.count(MARK) == (1 if name in WITH_REPAIR else 0)
+    assert out.count(MARK) == (2 if name in TWO_REPAIRS else 1 if name in WITH_REPAIR else 0)
 
 
 def test_synthetic_summary(tmp_path, capsys):

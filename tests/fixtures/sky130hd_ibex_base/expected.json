@@ -1,0 +1,6 @@
+{
+  "first_failure": "5_1_grt",
+  "reason_contains": "4_1_cts",
+  "evidence_codes": ["RSZ-0062"],
+  "note": "The unchanged sky130hd ibex example misses its 10 ns clock by a little. Setup slack is -19.758 at floorplan, +0.210 at global placement and +0.195 at detailed placement, -0.011 at CTS, -0.253 at global route and -0.053 at the final report. It turns negative for good at CTS; global route more than doubles the violation, the clock period from fmax grows 2.4% and the final slack stays below the CTS value, so global route is reported. The flow completes with make exit status 0, and routing ends with 0 DRC errors and 0 antenna violations."
+}

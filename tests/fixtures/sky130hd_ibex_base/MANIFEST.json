@@ -1,0 +1,15 @@
+{
+  "design": "ibex",
+  "file_count": 49,
+  "make_exit_status": 0,
+  "make_vars": {},
+  "mode": "from-workdir",
+  "orfs_image": null,
+  "orfs_image_id": null,
+  "platform": "sky130hd",
+  "scenario": "base",
+  "schema": 1,
+  "tag": "base",
+  "total_bytes": 1015171,
+  "wall_clock_seconds": 731
+}

@@ -1230,3 +1230,11 @@ hit the limit are unknown, not failed.
 0.4 to 0.2 in a copy of the design's script. The re-run finished in 1484 s and got past global routing:
 `ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS`, setup timing (WS -0.308 at `5_1_grt`, -0.276 at the end). Run alone, it
 was also faster than the 2269 s the same setting took when two builds ran at once.
+
+## 2026-12-29 — One sky130hd fixture larger than gcd
+
+This revisits "gcd only" from 2026-12-27. gcd misses setup from floorplan, so no sky130hd fixture had a failure that
+starts late and then gets materially worse. `sky130hd_ibex_base` is the finished default-settings ibex run (make exit
+status 0, 731 s): negative from `4_1_cts` (-0.011), much worse at `5_1_grt` (-0.253), -0.053 at the end. It is 52 files
+and about 1 MB, under the 2 MB limit, and was packaged like the gcd ones, with a null image id. Its `expected.json`
+was written from the raw metrics. riscv32i was not used: it also misses from floorplan and is larger.
