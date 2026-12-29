@@ -5,7 +5,7 @@ WHAT TO DO: (inferred) try CORE_UTILIZATION=45, using flow-orch fix --work-dir N
       category: capacity
       meaning: ORFS refused to start global or macro placement because the computed placement density is above 1.0.
       likely cause: The computed density (minimum density plus a share of the free space set by PLACE_DENSITY_LB_ADDON, plus 0.01) is above 1.0; (inferred) With the add-on in range this mostly needs a minimum density near 1.0, which a very high CORE_UTILIZATION can produce
-      what to try: The message asks you to check that PLACE_DENSITY_LB_ADDON is between 0 and 0.99; (inferred) Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON, or unset the add-on so PLACE_DENSITY is used
+      what to try: The message asks you to check that PLACE_DENSITY_LB_ADDON is between 0 and 0.99; (inferred) Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON, or unset the add-on so PLACE_DENSITY is used; (inferred) For a design that sets DIE_AREA and CORE_AREA, enlarge those instead: adding CORE_UTILIZATION as well stops the floorplan
 LIKELY SET EARLIER: 2_1_floorplan (for FLW-0024 at 3_1_place_gp_skip_io): logged design utilization was 100% at 2_1_floorplan and 102% at 2_4_floorplan_pdn, before 3_1_place_gp_skip_io
   observed 2_1_floorplan.log:15: [INFO IFP-0107] Defining die area using utilization: 95.00% and aspect ratio: 1.
   observed 2_1_floorplan.log:20: [INFO IFP-0102] Core area: 660.744 um^2
