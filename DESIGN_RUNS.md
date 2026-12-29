@@ -1306,3 +1306,12 @@ files of the failing call.
 
 **Limits.** One crash, one tool version. The nine in the `SWAP_ARITH_OPERATORS` run were not examined. Box contents are
 treated as ABC treats them. Not reported upstream.
+
+## 2026-12-29 — One table over many runs
+
+`summary DIR` lists every run found under a directory, since sweeps and `fix` work directories leave many of them.
+
+- The status and exit code of each row come from the same calls as `diagnose`, on the unmodified run.
+- The numbers leave out stale and unreached steps, as `compare` does.
+- ORFS records no make variables, so settings are not guessed: the run's path is its name.
+- No `--html`, sorting or best-run pick.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Iterable
 
 from . import timing, verify
 from .diagnosis import first_failure
@@ -46,10 +47,14 @@ def time_unit(run: Run) -> str | None:
     return units.pop() if len(units) == 1 else None
 
 
-def times(*runs: Run) -> str:
-    units = {time_unit(run) for run in runs}
+def times_of(units: Iterable[str | None]) -> str:
+    units = set(units)
     unit = units.pop() if len(units) == 1 else None
     return "times in " + (unit or "the platform's unit")
+
+
+def times(*runs: Run) -> str:
+    return times_of(time_unit(run) for run in runs)
 
 
 def reached(run: Run) -> Reached | None:
