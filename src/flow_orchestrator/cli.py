@@ -12,16 +12,19 @@ import uuid
 from importlib import metadata
 from pathlib import Path
 
-from . import catalog, compare, designfiles, fixes, fixresult, inputs, period, report, timing, trend, verify
+from . import (catalog, compare, designfiles, fixes, fixresult, inputs, period, report, routingscript, timing, trend,
+               verify)
 from .diagnosis import Diagnosis, cut_lines, first_failure, headline, ok_lines, shown_stage
 from .ingest import ingest, ingest_rerun, run_dirs
-from .model import FINAL_STAGE, Run, Severity
+from .model import FINAL_STAGE, Finding, Run, Severity
 from .runner import docker
 from .watch import watch
 
 _MAKE_CONTROL_VARS = {"MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKEFILES", "MAKE", "SHELL"}
 _VERDICT_EXIT = {"fixed": 0, "still_fails": 1, "not_fixed": 1, "inconclusive": 3}
 _NOT_CHANGED = "The clock period and I/O delays are not changed."
+_SLOW_ROUTE = ("detailed routing can take much longer: on sky130hd aes, two of four re-runs did not finish in "
+               "3600 seconds")
 
 
 def _positive_int(value: str) -> int:
@@ -272,6 +275,98 @@ def _print_verdict(verdict: verify.Verdict) -> None:
         print(f"  {note}")
 
 
+def _fix_script(a, run: Run, target: Finding, change: fixes.Change, make_vars: dict[str, str],
+                user: docker.UserDesign | None) -> int:
+    top = _work_dir(a, user)
+    if top is None:
+        return 2
+    if a.tag != "base" or user:
+        make_vars["FLOW_VARIANT"] = a.tag
+    steps = [change]
+    while steps[-1].then:
+        steps.append(steps[-1].then)
+    tries, reports = [], []
+    for n, step in enumerate(steps, 1):
+        changed = {**make_vars, step.variable: step.rerun_script}
+        if user:
+            report = _check_design(a, user, changed, step.variable)
+            if report is None:
+                return 2
+            if report.blocked:
+                print(f"error: {report.blocked}", file=sys.stderr)
+                return 2
+            reports.append(report)
+        work_dir = top / f"try{n}_{step.variable}"
+        tries.append((step, work_dir, *_command(a, work_dir, changed, user)))
+
+    name = f"{a.platform}/{a.design}/{a.tag}"
+    print(f"{name}: FIRST FAILURE {target.stage} [ERROR {target.code}]")
+    print(f"SCRIPT: {change.script}")
+    for o in change.observed:
+        print(f"  observed {o.source.name}:{o.line}: {o.text}")
+    for n, (step, work_dir, _, cmd) in enumerate(tries, 1):
+        only = f", only if TRY {n - 1} still overflows" if n > 1 else ""
+        print(f"TRY {n} of {len(tries)}: {fixes.shown_name(step.variable)} {step.old} -> {step.new}{only}")
+        print(f"  (inferred) {step.why}")
+        _print_command(work_dir, cmd)
+    print("The copy of the script is made only with --execute, so a printed command does not work alone.")
+    print("The script's content has not been checked yet.")
+    print(f"NOTE: {_SLOW_ROUTE}; --timeout is {a.timeout}")
+    print(fixes.SETTINGS_NOTE)
+    if user:
+        _print_design(user, reports)
+    if not a.execute:
+        print("DRY RUN: nothing was run; add --execute to run it")
+        return 0
+
+    records, kinds, all_recorded = [], [], True
+    try:
+        if _image(a) is None:
+            return 2
+        try:
+            text = docker.read_file(a.image, change.script, os.getuid(), os.getgid(), user)
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            print("For a script of your own, add --design-config, and --mount-dir for its directory.", file=sys.stderr)
+            return 4
+        try:
+            copies = [routingscript.lower(text, float(step.old) * 100, step.new) for step, *_ in tries]
+        except ValueError as e:
+            print(f"error: {change.script} is not changed: {e}", file=sys.stderr)
+            return 4
+        original_fp = _original_fingerprint(run)
+        for copy, (step, work_dir, container, cmd) in zip(copies, tries):
+            try:
+                work_dir.mkdir(parents=True)
+                with open(work_dir / Path(step.rerun_script).name, "x", encoding="utf-8", newline="") as f:
+                    f.write(copy)
+            except OSError as e:
+                print(f"error: {e}", file=sys.stderr)
+                ran = None
+            else:
+                ran = _run_and_ingest(a, work_dir, cmd, container)
+            if ran is None:
+                if not kinds:
+                    return 2
+                break
+            outcome, rerun = ran
+            verdict = verify.judge(run, target, step, rerun, outcome.status, outcome.timed_out)
+            _print_verdict(verdict)
+            kinds.append(verdict.kind)
+            all_recorded &= _record(top, run, original_fp, records, step, work_dir.name, outcome, rerun,
+                                    len(tries), False)
+            if not verify.same_error_again(target, verdict, rerun):
+                break
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    if records:
+        _save(top, run, original_fp, records, len(tries), all_recorded)
+    if "fixed" in kinds:
+        return 0
+    return 3 if all(k == "inconclusive" for k in kinds) else 1
+
+
 def _fix(a) -> int:
     if refusal := docker.name_refusal(a.platform, a.design, a.tag):
         print(refusal, file=sys.stderr)
@@ -347,6 +442,8 @@ def _fix(a) -> int:
     if change.variable in make_vars:
         print(f"error: {change.variable} is the variable the fix sets; do not pass it", file=sys.stderr)
         return 2
+    if change.script:
+        return _fix_script(a, run, target, change, make_vars, user)
     work_dir = _work_dir(a, user)
     if work_dir is None:
         return 2

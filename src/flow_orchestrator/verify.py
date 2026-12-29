@@ -9,11 +9,12 @@ from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, first_failure, format_hold, ro
                         unwritten_layout, why_unverified)
 from .fixes import Change, TimingChange
 from .ingest import LATE_SDCS, SYNTH_FILES
-from .model import FINAL_STAGE, Finding, Run, Severity
+from .model import FINAL_STAGE, Finding, Observation, Run, Severity
 
 _SLACK = "timing__setup__ws"
 _HOLD_SLACK = "timing__hold__ws"
 REL_TOL = 1e-6
+_ALLOWED_AS = {"GRT-0116": "GRT-0115"}  # the same failure, logged as a warning when allowed
 _GONE = "ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS"
 _AREA = "design__instance__area"
 _REPEATED_EVERY_STAGE = (_SLACK, "timing__setup__tns", _HOLD_SLACK, _AREA, "design__io")
@@ -76,9 +77,57 @@ def _hold_lost(run: Run) -> bool:
             and any(run.metric(s.id, _HOLD_SLACK) is not None for s in run.stages))
 
 
+def _took_effect(change: Change, checks: list[Observation]) -> bool:
+    if change.script:
+        return bool(checks) and all(o.values[0] == change.rerun_script for o in checks)
+    return bool(checks) and all(math.isclose(o.values[0], float(change.new)) for o in checks)
+
+
+def _same_design(original: Run, change: Change, stage: str, rerun: Run) -> tuple[bool, list[str], list[str]]:
+    """Whether anything could be compared, what differs, and notes on what could not."""
+    compared, differs = _observation_differences(original, change.same_obs, rerun)
+    notes: list[str] = []
+    for suffix in change.same_design:
+        a, b = original.recorded(stage, suffix), rerun.recorded(stage, suffix)
+        if a is None or b is None:
+            notes = ["same-design check not possible"]
+        else:
+            compared = True
+            if not math.isclose(a, b, rel_tol=REL_TOL):
+                was, now = (_shown(run, stage, suffix) for run in (original, rerun))
+                differs.append(f"{suffix} at {stage} was {was} originally and {now} in the re-run")
+    return compared, differs, notes
+
+
+def _routing_cleared(original: Run, target: Finding, change: Change, rerun: Run) -> bool:
+    """Whether a re-run of the same design with the change got through the failing stage."""
+    checks = [o for o in rerun.observations if o.kind == change.check_kind]
+    if not _took_effect(change, checks) or any(f.severity == Severity.ERROR for f in rerun.findings):
+        return False
+    compared, differs, notes = _same_design(original, change, checks[0].stage, rerun)
+    return (compared and not differs and not notes
+            and any(s.id == target.stage and s.log_end == "done" for s in rerun.stages))
+
+
+def _allowed_failure(target: Finding, rerun: Run) -> Finding | None:
+    return next((f for f in rerun.findings if f.code == _ALLOWED_AS.get(target.code)), None)
+
+
+def same_error_again(target: Finding, verdict: Verdict, rerun: Run) -> bool:
+    return verdict.kind == "not_fixed" and (_allowed_failure(target, rerun) is not None or any(
+        f.code == target.code and f.severity == Severity.ERROR for f in rerun.findings))
+
+
 def judge(original: Run, target: Finding, change: Change, rerun: Run, status: int | None,
           timed_out: bool) -> Verdict:
+    allowed = _allowed_failure(target, rerun)
     if timed_out:
+        if allowed:
+            return _inconclusive(f"the re-run timed out; global routing finished with overflow ({allowed.code} at "
+                                 f"{allowed.stage}), so the congestion was not cleared")
+        if change.script and _routing_cleared(original, target, change, rerun):
+            return _inconclusive(f"the re-run timed out, but global routing finished without {target.code}; "
+                                 f"the rest is unknown")
         return _inconclusive("the re-run timed out")
     if not any(s.log for s in rerun.stages):
         return _inconclusive("the re-run wrote no stage logs; see make.out")
@@ -88,23 +137,11 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
                     key=lambda f: order[f.stage])
 
     checks = [o for o in rerun.observations if o.kind == change.check_kind]
-    if not checks or not all(math.isclose(o.values[0], float(change.new)) for o in checks):
+    if not _took_effect(change, checks):
         notes = (f"the re-run logged an error at {errors[0].stage}",) if errors else ()
         return _inconclusive(f"the change to {change.variable} did not take effect", *notes)
 
-    notes: list[str] = []
-    differs = []
-    compared = False
-    check = checks[0]
-    for suffix in change.same_design:
-        a, b = original.recorded(check.stage, suffix), rerun.recorded(check.stage, suffix)
-        if a is None or b is None:
-            notes = ["same-design check not possible"]
-        else:
-            compared = True
-            if not math.isclose(a, b, rel_tol=REL_TOL):
-                was, now = (_shown(run, check.stage, suffix) for run in (original, rerun))
-                differs.append(f"{suffix} at {check.stage} was {was} originally and {now} in the re-run")
+    compared, differs, notes = _same_design(original, change, checks[0].stage, rerun)
     if differs:
         return _inconclusive("not the same design or constraints as the original run, "
                              "probably a missing VAR=value", *differs)
@@ -112,6 +149,10 @@ def judge(original: Run, target: Finding, change: Change, rerun: Run, status: in
     same = next((f for f in errors if f.code == target.code), None)
     if same is not None:
         return Verdict("not_fixed", f"NOT FIXED: {target.code} is still logged at {same.stage}", tuple(notes))
+    if allowed:
+        also = [f"the re-run also logged [ERROR {e.code}] at {e.stage}" for e in errors[:1]]
+        return Verdict("not_fixed", f"NOT FIXED: the congestion was not cleared: global routing finished with "
+                                    f"overflow ({allowed.code} at {allowed.stage})", (*notes, *also))
     if errors:
         e = errors[0]
         failing = next(s.order for s in original.stages if s.id == target.stage)
@@ -247,10 +288,9 @@ def observed_values(run: Run, kind: str) -> list:
     return sorted({o.values[0] for o in run.observations if o.kind == kind})
 
 
-def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tuple[bool, list[str]]:
-    """Whether any logged line or metric could be compared, and what differs."""
+def _observation_differences(original: Run, kinds: tuple[str, ...], rerun: Run) -> tuple[bool, list[str]]:
     compared, differs = False, []
-    for kind in change.same_obs:
+    for kind in kinds:
         a, b = (observed_values(run, kind) for run in (original, rerun))
         if not a and not b:
             continue
@@ -258,6 +298,12 @@ def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tupl
         if len(a) != len(b) or not all(math.isclose(x, y, rel_tol=REL_TOL) for x, y in zip(a, b)):
             was, now = (", ".join(f"{x:g}" for x in values) or "not logged" for values in (a, b))
             differs.append(f"{kind} was {was} originally and {now} in the re-run")
+    return compared, differs
+
+
+def _design_differences(original: Run, change: TimingChange, rerun: Run) -> tuple[bool, list[str]]:
+    """Whether any logged line or metric could be compared, and what differs."""
+    compared, differs = _observation_differences(original, change.same_obs, rerun)
     for stage, suffix in change.same_metrics:
         a, b = original.recorded(stage, suffix), rerun.recorded(stage, suffix)
         if a is None and b is None:

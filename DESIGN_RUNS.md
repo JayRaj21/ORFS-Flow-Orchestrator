@@ -1194,3 +1194,39 @@ that no longer matches the original). No stored `fix` run had that happen.
 
 **Limit.** Few designs, mostly sky130hd. Where routing takes hours the saving would matter more, but predicting the
 winner would be no easier.
+
+## 2026-12-28 — Global routing congestion: what clears it
+
+**Why.** No stored run had a routing or antenna failure that was not forced, so designs were built at higher
+utilizations. The builds that reached detailed routing left no violations. The usable failure was `GRT-0116` on
+sky130hd.
+
+**The catalog's advice does not work as written.** ORFS sources `FASTROUTE_TCL` when it is set and reads
+`ROUTING_LAYER_ADJUSTMENT` only otherwise (`scripts/floorplan.tcl`). Most platforms, including nangate45, asap7 and
+sky130hd, set it, and some designs set their own (the floorplan log then has a `source ...fastroute.tcl` line). Setting
+`ROUTING_LAYER_ADJUSTMENT` there changes nothing: `aes` at 40% gave identical routing totals with and without it. The
+catalog only said so for nangate45.
+
+**Editing the script does work.** sky130hd `aes` sets an adjustment of 0.4 in its own script (design default 35%
+utilization). Builds with a copy of the script, passed as `FASTROUTE_TCL`, two at a time, 3600 s limit:
+
+| Utilization | Adjustment | Global routing overflow | Result |
+|---|---|---|---|
+| 30% | 0.4 | 0 | routed, 0 violations |
+| 40% | 0.4 | 4 | `GRT-0116` |
+| 45% | 0.4 | 1024 | `GRT-0116` |
+| 60% | 0.4 | 5682 | `GRT-0116` |
+| 40% | 0.2 | 0 | routed, 0 violations (setup WS -0.276) |
+| 40% | 0.1 | 0 | detailed routing not finished at the limit |
+| 45% | 0.2 | 0 | detailed routing not finished at the limit |
+| 45% | 0.1 | 0 | routed, 0 violations |
+
+A lower adjustment cleared global routing in all four cases. It does not promise a build that finishes: the two that
+hit the limit are unknown, not failed.
+
+**Limit.** One design on one platform.
+
+**`fix` on the real failure.** `fix --execute --timeout 7200` on the 40% `aes` run (`CORE_UTILIZATION=40`) lowered
+0.4 to 0.2 in a copy of the design's script. The re-run finished in 1484 s and got past global routing:
+`ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS`, setup timing (WS -0.308 at `5_1_grt`, -0.276 at the end). Run alone, it
+was also faster than the 2269 s the same setting took when two builds ran at once.

@@ -100,7 +100,7 @@ def _todo_lines(run: Run, dx: Diagnosis) -> list[str]:
         return []
     proposal = fixes.propose(run, dx)
     if changes := [proposal[1]] if proposal else fixes.propose_timing(run, dx):
-        settings = " or ".join(f"{c.variable}={c.new}" for c in changes)
+        settings = " or ".join(fixes.setting(c.variable, c.new) for c in changes)
         refused = docker.name_refusal(run.platform, run.design, run.tag)
         using = "" if refused else ", using flow-orch fix --work-dir NEW_DIR"
         return [f"WHAT TO DO: (inferred) try {settings}{using}"]
@@ -158,7 +158,7 @@ def _control_advice(t: Tried) -> str:
 
 
 def _tried_line(t: Tried, arrow: str) -> str:
-    what = f"{t.variable} {arrow}"
+    what = f"{fixes.shown_name(t.variable)} {arrow}"
     if t.control_failed:
         return f"{what} was not run: {t.verdict.headline}. {_control_advice(t)}"
     if t.timed_out:
@@ -171,7 +171,8 @@ def _tried_line(t: Tried, arrow: str) -> str:
                 f"and run fix again.")
     if t.verdict.kind == "still_fails":
         failure = t.verdict.headline.split(": ", 1)[1]
-        kept = f"Keep {t.variable}={t.value}: it removed the original error, but the run still fails: {failure}."
+        kept = (f"Keep {fixes.setting(t.variable, t.value)}: it removed the original error, but the run still fails: "
+                f"{failure}.")
         return " ".join(filter(None, [kept, _rerun_counts(t)]))
     if t.verdict.kind == "inconclusive":
         return f"{what} was not evaluated: {t.verdict.headline}"
@@ -183,11 +184,15 @@ def _tried_line(t: Tried, arrow: str) -> str:
 def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, refusal: str | None) -> list[str]:
     fixed = next((t for t in tried.values() if t.verdict.kind == "fixed"), None)
     if fixed:
-        return [f"FIXED on a re-run: keep {fixed.variable}={fixed.value}. Nothing further to try."]
+        return [f"FIXED on a re-run: keep {fixes.setting(fixed.variable, fixed.value)}. Nothing further to try."]
     proposal = fixes.propose(run, dx)
     if proposal:
-        change = proposal[1]
-        proposed = [(change, f"{change.old} -> {change.new}")]
+        target, change = proposal
+        proposed = []
+        while change:
+            proposed.append((change, f"{change.old} -> {change.new}"))
+            t = tried.get(f"{fixes.shown_name(change.variable)} -> {change.new}")
+            change = change.then if t and verify.same_error_again(target, t.verdict, t.rerun) else None
     else:
         proposed = [(c, f"-> {c.new}") for c in fixes.propose_timing(run, dx)]
     blocked = any(t.verdict.synth_differs for t in tried.values())
@@ -196,11 +201,11 @@ def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, ref
     control_failed = any(t.control_failed for t in tried.values())
     out, untried = [], False
     for change, arrow in proposed:
-        if t := tried.get(f"{change.variable} -> {change.new}"):
+        if t := tried.get(f"{fixes.shown_name(change.variable)} -> {change.new}"):
             out.append(_tried_line(t, arrow))
         elif not blocked:
             untried = True
-            out.append(f"Try {change.variable} {arrow}. (inferred) {change.why}")
+            out.append(f"Try {fixes.shown_name(change.variable)} {arrow}. (inferred) {change.why}")
     if not (untried or blocked or timed_out or mismatched or control_failed):
         return out
     if refusal:

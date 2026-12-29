@@ -172,17 +172,17 @@ ENTRIES: tuple[Entry, ...] = (
         "Global routing finished with congestion (overflow). An error unless congestion is allowed or CUGR is used, when it is warning GRT-0115.",
         (
             _d("Routing demand exceeds the available track capacity in some regions"),
-            _d("A high ROUTING_LAYER_ADJUSTMENT removes routing capacity (nangate45 sets its own values, so there it has no effect)"),
+            _d("A high layer adjustment removes routing capacity. It comes from the FASTROUTE_TCL script, or from ROUTING_LAYER_ADJUSTMENT if none is set"),
             _i("A dense placement, for example a high CORE_UTILIZATION (not stated in the sources)"),
         ),
         (
-            _d("Lower ROUTING_LAYER_ADJUSTMENT, starting low such as 0.10 and bisecting, as variables.yaml says (no effect on nangate45)"),
+            _d("Lower the adjustment in a copy of the FASTROUTE_TCL script passed as FASTROUTE_TCL, or ROUTING_LAYER_ADJUSTMENT if no script is set"),
             _d("Through GLOBAL_ROUTE_ARGS (it replaces the defaults), raise -congestion_iterations, or add -allow_congestion to continue congested"),
             _d("Look at the congestion regions in the DRC Viewer or congestion.rpt, and debug with make global_route_issue"),
         ),
-        "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 115/116) and grt README; ORFS variables.yaml, global_route.tcl, platforms/nangate45/fastroute.tcl",
+        "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 115/116) and grt README; ORFS variables.yaml, floorplan.tcl, global_route.tcl, and fastroute.tcl of platforms nangate45, asap7 and sky130hd",
         "Global routing finished with congestion (overflow)",
-        "Lower ROUTING_LAYER_ADJUSTMENT (no effect on nangate45)",
+        "Lower the layer adjustment in a copy of FASTROUTE_TCL",
     ),
     Entry(
         "RSZ-0062", W, "timing",

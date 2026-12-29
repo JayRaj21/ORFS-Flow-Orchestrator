@@ -1,8 +1,9 @@
 nangate45/gcd/base: 15 stages, 7 findings
 FIRST FAILURE: 5_1_grt — 1 error message(s) logged
+WHAT TO DO: (inferred) try adjustment 0.2 in a copy of the routing script, passed as FASTROUTE_TCL, using flow-orch fix --work-dir NEW_DIR
   [ERROR GRT-0116] Global routing finished with congestion. Check the congestion regions in the DRC Viewer.  (5_1_grt.log:264)
       category: capacity
       meaning: Global routing finished with congestion (overflow). An error unless congestion is allowed or CUGR is used, when it is warning GRT-0115.
-      likely cause: Routing demand exceeds the available track capacity in some regions; A high ROUTING_LAYER_ADJUSTMENT removes routing capacity (nangate45 sets its own values, so there it has no effect); (inferred) A dense placement, for example a high CORE_UTILIZATION (not stated in the sources)
-      what to try: Lower ROUTING_LAYER_ADJUSTMENT, starting low such as 0.10 and bisecting, as variables.yaml says (no effect on nangate45); Through GLOBAL_ROUTE_ARGS (it replaces the defaults), raise -congestion_iterations, or add -allow_congestion to continue congested; Look at the congestion regions in the DRC Viewer or congestion.rpt, and debug with make global_route_issue
+      likely cause: Routing demand exceeds the available track capacity in some regions; A high layer adjustment removes routing capacity. It comes from the FASTROUTE_TCL script, or from ROUTING_LAYER_ADJUSTMENT if none is set; (inferred) A dense placement, for example a high CORE_UTILIZATION (not stated in the sources)
+      what to try: Lower the adjustment in a copy of the FASTROUTE_TCL script passed as FASTROUTE_TCL, or ROUTING_LAYER_ADJUSTMENT if no script is set; Through GLOBAL_ROUTE_ARGS (it replaces the defaults), raise -congestion_iterations, or add -allow_congestion to continue congested; Look at the congestion regions in the DRC Viewer or congestion.rpt, and debug with make global_route_issue
 exit=1

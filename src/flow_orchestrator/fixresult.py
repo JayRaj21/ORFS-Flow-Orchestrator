@@ -123,6 +123,10 @@ def load(fix_dir: Path, run: Run) -> Results:
     dx = first_failure(run)
     proposal = fixes.propose(run, dx)
     timing_changes = fixes.propose_timing(run, dx)
+    chain, step = [], proposal[1] if proposal else None
+    while step:
+        chain.append(step)
+        step = step.then
     controls = {(e["variable"], e["value"]): e for e in data["runs"] if e["dir"] == "control"}
     made = {(e["variable"], e["value"]) for e in data["runs"] if e["dir"] != "control"}
     tried, judged = [], []
@@ -130,12 +134,13 @@ def load(fix_dir: Path, run: Run) -> Results:
     for entry in data["runs"]:
         variable, value = entry["variable"], entry["value"]
         single, is_control = entry["dir"] == ".", entry["dir"] == "control"
-        candidates = ([proposal[1]] if proposal else []) if single else timing_changes
+        of_failure = bool(chain) and not is_control
+        candidates = chain if of_failure else [] if single else timing_changes
         change = next((c for c in candidates if (c.variable, c.new) == (variable, value)), None)
         # a control run is shown with the try it was made for, if there is one
         if is_control and (variable, value) in made and (change is None or not change.keeps_netlist):
             continue
-        label = f"{variable} -> {value}"
+        label = f"{fixes.shown_name(variable)} -> {value}"
         status, timed_out = entry["status"], entry["timed_out"]
         refused = functools.partial(Tried, label, variable, value, timed_out, None)
         if change is None or (is_control and change.keeps_netlist):
@@ -149,7 +154,7 @@ def load(fix_dir: Path, run: Run) -> Results:
             if failed := verify.judge_control(run, verify.Control(rerun, status, timed_out)):
                 tried.append(Tried(label, variable, value, timed_out, failed, None, rerun, control_failed=True))
             continue
-        if single:
+        if of_failure:
             verdict = verify.judge(run, proposal[0], change, rerun, status, timed_out)
         else:
             control = None

@@ -60,7 +60,7 @@ class Measurement:
 @dataclass(frozen=True)
 class Observation:
     stage: str  # Stage.id
-    kind: str  # "IFP-0107", "IFP-0102", "IFP-0104", "DPL-0006", "design_area", "GRT-0020", "GRT-0021", "DRT-0155", "repair_start", "repair_final", "repair_cmd", "clock_period", "RSZ-0026", "openroad_version", "abc_script", "abc_pass_number", "rtlil_sha1"
+    kind: str  # "IFP-0107", "IFP-0102", "IFP-0104", "DPL-0006", "design_area", "GRT-0020", "GRT-0021", "DRT-0155", "repair_start", "repair_final", "repair_cmd", "clock_period", "RSZ-0026", "openroad_version", "abc_script", "abc_pass_number", "rtlil_sha1", "fastroute_tcl", "GRT-0704"
     values: tuple  # parsed values (float or str) in the order the line prints them
     text: str  # the log line with whitespace collapsed
     source: Path

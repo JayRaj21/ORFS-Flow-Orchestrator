@@ -17,6 +17,10 @@ if args[0] == "image":
     if mode == "noimage":
         sys.exit(1)
     print("sha256:fake")
+elif args[0] == "run" and "--entrypoint" in args:
+    if "FAKE_SCRIPT" not in os.environ:
+        sys.exit("head: cannot open: No such file or directory")
+    sys.stdout.buffer.write(Path(os.environ["FAKE_SCRIPT"]).read_bytes()[:int(args[args.index("-c") + 1])])
 elif args[0] == "run":
     name = args[args.index("--name") + 1]
     work = args[args.index("-v") + 1].removesuffix(":/work")
@@ -58,6 +62,6 @@ def fake_docker(tmp_path, monkeypatch):
     exe.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir), prepend=":")
     monkeypatch.setenv("FAKE_STATE", str(state))
-    for var in ("FAKE_MODE", "FAKE_SRC", "FAKE_STATUS", "FAKE_HANG"):
+    for var in ("FAKE_MODE", "FAKE_SRC", "FAKE_STATUS", "FAKE_HANG", "FAKE_SCRIPT"):
         monkeypatch.delenv(var, raising=False)
     return state

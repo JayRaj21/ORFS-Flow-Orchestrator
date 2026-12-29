@@ -16,6 +16,8 @@ _TARGET_UTILIZATION = 50
 _FULL_CORE = 90
 _MAX_TRIES = 2
 _REPEATED_METRICS = ("timing__setup__ws", "timing__setup__tns", "design__instance__area", "design__io")
+_SCRIPT_VARIABLE = "FASTROUTE_TCL"
+_ADJUSTMENT_TRIES = ("0.2", "0.1")
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,10 @@ class Change:
     observed: tuple[Observation, ...]
     check_kind: str  # observation whose first value in the re-run must equal new
     same_design: tuple[str, ...]  # metric suffixes that must match at the check_kind stage
+    script: str = ""  # path of the script the original run sourced
+    rerun_script: str = ""  # path the re-run must source instead of a value equal to new
+    same_obs: tuple[str, ...] = ()  # observation kinds that must match the original
+    then: Change | None = None  # tried only if this one hits the same error again
 
 
 def lower_core_utilization(run: Run, finding: Finding) -> Change | None:
@@ -61,10 +67,39 @@ def full_core(run: Run, finding: Finding) -> Change | None:
     return replace(change, observed=(*change.observed, logged[-1]))
 
 
+def lower_adjustment(run: Run, finding: Finding) -> Change | None:
+    scripts = _observed(run, "2_1_floorplan", "fastroute_tcl")
+    logged = [o for o in run.observations
+              if o.kind == "GRT-0704" and o.stage == finding.stage and o.line < finding.line]
+    if len(scripts) != 1 or not logged:
+        return None
+    percent = logged[-1].values[0]
+    change = None
+    for value in reversed([v for v in _ADJUSTMENT_TRIES if float(v) * 100 < percent]):
+        why = (f"{finding.stage} overflowed with a layer adjustment of {percent:g}%, set by the script "
+               f"2_1_floorplan sourced; {value} removes less of the routing capacity.")
+        change = Change(_SCRIPT_VARIABLE, f"{percent / 100:g}", value, why, (scripts[0], logged[-1]), "fastroute_tcl",
+                        ("design__instance__area", "timing__setup__ws", "timing__setup__tns", "design__io"),
+                        script=scripts[0].values[0], rerun_script=f"/work/fastroute_{value}.tcl",
+                        same_obs=("IFP-0107", "IFP-0102", "clock_period"), then=change)
+    return change
+
+
+def shown_name(variable: str) -> str:
+    return f"routing adjustment in {variable}" if variable == _SCRIPT_VARIABLE else variable
+
+
+def setting(variable: str, value: str) -> str:
+    if variable == _SCRIPT_VARIABLE:
+        return f"adjustment {value} in a copy of the routing script, passed as {variable}"
+    return f"{variable}={value}"
+
+
 FIXES: dict[str, Callable[[Run, Finding], Change | None]] = {
     "FLW-0024": lower_core_utilization,
     "GPL-0301": lower_core_utilization,
     "DPL-0036": full_core,
+    "GRT-0116": lower_adjustment,
 }
 
 
