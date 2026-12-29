@@ -66,6 +66,13 @@ def test_failed_stage_without_metrics_is_listed(tmp_path):
     assert rows[1].flags == ("1 error(s) logged",)
 
 
+def test_stage_with_only_an_abc_failure_is_listed(tmp_path):
+    rows = _rows(tmp_path, {"2_1_a": {"setup__ws": 1}},
+                 logs={"1_2_yosys": 'Warning: ABC: execution of command "x" failed: return code 134.\n'})
+    assert [r.stage for r in rows] == ["1_2_yosys", "2_1_a"]
+    assert rows[0].flags == ("ABC failed 1 time(s)",)
+
+
 def test_empty_table():
     assert trend.table_lines([]) == ["no stage measured anything or logged an error"]
 

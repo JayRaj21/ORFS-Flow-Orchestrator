@@ -13,6 +13,7 @@ from .model import Run, Severity
 
 DEFAULT_THRESHOLD = 5.0  # percent
 
+ABC_FLAG = "ABC failed"
 _METRICS = ("setup__ws", "setup__tns", "hold__ws", "hold__tns")
 
 
@@ -50,7 +51,7 @@ def _worse_tns(name, value, prev, threshold):
 
 
 def stage_rows(run: Run, threshold: float = DEFAULT_THRESHOLD) -> list[Row]:
-    """Stages that measured something in the table or logged an error, in flow order."""
+    """Stages that measured something in the table, logged an error or had ABC fail, in flow order."""
     rows = []
     last: dict[str, float] = {}
     for st in run.stages:
@@ -61,7 +62,8 @@ def stage_rows(run: Run, threshold: float = DEFAULT_THRESHOLD) -> list[Row]:
         skew = run.metric(st.id, "clock__skew__setup")
         drc = run.metric(st.id, "route__drc_errors")
         antenna = run.metric(st.id, "antenna__violating__nets")
-        if all(x is None for x in (*v.values(), skew, drc, antenna)) and not errors:
+        abc = sum(o.stage == st.id and o.kind == "abc_failed" for o in run.observations)
+        if all(x is None for x in (*v.values(), skew, drc, antenna)) and not errors and not abc:
             continue
         flags = [
             _worse_slack("setup", v["setup__ws"], last.get("setup__ws")),
@@ -88,6 +90,8 @@ def stage_rows(run: Run, threshold: float = DEFAULT_THRESHOLD) -> list[Row]:
             flags.append(f"{antenna:.0f} net(s) with antenna violations")
         if errors:
             flags.append(f"{errors} error(s) logged")
+        if abc:
+            flags.append(f"{ABC_FLAG} {abc} time(s)")
         rows.append(Row(st.id, v["setup__ws"], v["setup__tns"], v["hold__ws"], v["hold__tns"],
                         period, errors, skew, drc, antenna, tuple(f for f in flags if f)))
         last.update({k: x for k, x in v.items() if x is not None})

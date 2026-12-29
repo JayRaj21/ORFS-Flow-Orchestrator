@@ -717,12 +717,12 @@ def main(argv=None) -> int:
     summary = report.summarize(run, first_failure(run))
     print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, {len(run.findings)} findings")
     if a.verbose:
-        shown = (summary.head, summary.todo, summary.key, summary.messages, summary.detail)
+        shown = (summary.head, summary.todo, summary.key, summary.messages, summary.detail, summary.notes)
     else:
         key, pointer = summary.key, "Full detail: --verbose"
         if summary.messages + summary.detail != summary.brief:
             key = [*key[:-1], f"{key[-1]} {pointer}"] if key else [pointer]
-        shown = (summary.head, summary.brief, summary.todo, key)
+        shown = (summary.head, summary.brief, summary.notes, summary.todo, key)
     for line in (x for part in shown for x in part):
         print(line)
     return summary.exit_code

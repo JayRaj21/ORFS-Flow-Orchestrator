@@ -1,0 +1,21 @@
+sky130hd/ibex/base: 20 stages, 110 findings
+FIRST FAILURE: 4_1_cts — setup worst slack is negative from there (-0.011) to 6_report (-0.053)
+  got much worse at 5_1_grt: -0.011 -> -0.253
+WORST SETUP PATH at 6_report (6_finish.rpt:337): misses by 0.05 (under 1% of the 10.00 between its clock edges)
+  from if_stage_i.instr_rdata_id_o[21]$_DFFE_PP_ (register)
+  to instr_addr_o[31] (output port)
+  arrives 8.05, required 8.00; 28 cells, largest cell delay 0.58: _14369_ (sky130_fd_sc_hd__mux4_2)
+  (inferred) Without the 2.00 I/O delay this path would meet timing by 1.95
+CLOCK PERIOD REACHED: 10.053, asked 10.00 (core_clock, setup only)
+  (inferred) A new run at that period can still miss
+  (inferred) About 10.066 if the 2.00 I/O delay grows with the period
+REPAIR GAVE UP at 5_1_grt (5_1_grt.log:683, RSZ-0062): worst slack -0.662 -> -0.234
+REPAIR GAVE UP at 4_1_cts (4_1_cts.log:242, RSZ-0062): worst slack -1.051 -> -0.011
+NOTE: ABC failed in 1_2_yosys with return code 134, and Yosys only warned  (1_2_yosys.log:271)
+  while mapping: ibex_core
+  (inferred) 134 is 128 + 6: ABC was stopped by SIGABRT
+  not judged: the log does not say whether this changed the netlist
+WHAT TO DO: (inferred) try REMOVE_ABC_BUFFERS=0, using flow-orch fix --work-dir NEW_DIR
+KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
+  ends; times in ns. Full detail: --verbose
+exit=1

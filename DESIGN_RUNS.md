@@ -1238,3 +1238,54 @@ starts late and then gets materially worse. `sky130hd_ibex_base` is the finished
 status 0, 731 s): negative from `4_1_cts` (-0.011), much worse at `5_1_grt` (-0.253), -0.053 at the end. It is 52 files
 and about 1 MB, under the 2 MB limit, and was packaged like the gcd ones, with a null image id. Its `expected.json`
 was written from the raw metrics. riscv32i was not used: it also misses from floorplan and is larger.
+
+## 2026-12-29 — ABC failures that Yosys only warns about
+
+In `sky130hd_ibex_base`, `1_2_yosys.log:271` warns that ABC failed with return code 134 while mapping `ibex_core`, the
+top module. Yosys then maps six more modules and finishes normally. `synth_stat.txt` lists 13167 local cells for
+`ibex_core`, all `sky130_fd_sc_hd__*`, and the netlist the original run wrote has no `$` cell instance and no `assign`
+with logic operators. Nothing shows whether the mapping is logically correct, fully optimised, or worse than without the
+failure.
+
+The same warning is in 7 stored runs, 15 lines, always return code 134: `ibex_base` (the fixture's source),
+`ibex_tight_clock`, four other ibex variants, one line each, and `swap_arith`, one for each of its 9 modules. All use
+`abc_new`; the stored gcd and aes runs also do and have no warning. No riscv32i or SERV run has it. `swap_arith` ended
+worse than its base (setup WS -0.788 against -0.659), but it also changed a setting, so that shows no effect.
+
+The sky130hd ibex and `SWAP_ARITH_OPERATORS` numbers in earlier entries come from runs with this warning. They are not
+reinterpreted here.
+
+**Decisions.**
+
+- The verdict and exit code do not change: the flow completed and no harm is shown. The note follows the verdict and
+  the failure's own lines, so `OK` is never printed without it.
+- It is an observation, not a finding. The line has no message id, a finding would change the finding counts, and
+  findings are not shown for a timing failure.
+- No catalog entry. Entries need an id and are printed only for evidence, and there is no sourced cause or fix.
+- Default and `--verbose` print the same text.
+
+**Limits.** One message form is matched. Only return code 134 has been seen. The cause and the effect on the netlist are
+unknown.
+
+## 2026-12-29 — SERV as the user's own design
+
+github.com/olofk/serv at commit f200eb2 (ISC), top `serv_rf_top`, sky130hd, written as a user design. Default 40%
+utilization and 10 ns unless stated.
+
+| Run | Result |
+|---|---|
+| 10 / 5 / 4 ns | `OK`, setup WS 4.935 / 0.853 / 0.251 |
+| 60% / 70% utilization | `OK` |
+| 3.0 ns | fails, -0.415; `ABC_AREA=1` gives -0.060: improved, still fails; control reproduced |
+| 2.0 ns | fails, -1.337; fix not tried |
+| 95% | `FLW-0024`; `CORE_UTILIZATION=45` gives `FIXED` |
+| 80% | `GRT-0116`, overflow 6392, no `GRT-0704`, no proposal |
+| 75% | `GRT-0116`, overflow 167, no `GRT-0704`, no proposal |
+| 75%, adjustment 0.1 and 0.05 by hand | global routing cleared; detailed routing unfinished after 3600 s with two builds at once, so unknown |
+
+**Decision.** The `GRT-0116` rule is unchanged. It needs the `GRT-0704` line for the current adjustment, and no finished
+build shows that a lower value works here.
+
+No SERV synthesis log has the ABC warning.
+
+**Limit.** One design on one platform.

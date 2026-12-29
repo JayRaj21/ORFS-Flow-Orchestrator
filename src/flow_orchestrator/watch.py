@@ -152,7 +152,7 @@ def watch(platform: str, design: str, tag: str, logs: Path, reports: Path, idle_
                     if done:
                         summary = report.summarize(run, dx)
                         if summary.exit_code or _merged(run):
-                            for line in summary.head:
+                            for line in [*summary.head, *summary.notes]:
                                 out(line)
                             return summary.exit_code
                         if monotonic() - changed_at >= SETTLE_SECONDS:
@@ -181,7 +181,7 @@ def watch(platform: str, design: str, tag: str, logs: Path, reports: Path, idle_
             if run is not None and run.stages:
                 summary = report.summarize(run, first_failure(run))
                 unmerged = summary.exit_code == 0 and finished(run) and not _merged(run)
-                for line in [_NOT_CONFIRMED] if unmerged else summary.head:
+                for line in [_NOT_CONFIRMED] if unmerged else [*summary.head, *summary.notes]:
                     out(line)
             return 3
         sleep(POLL_SECONDS)

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from flow_orchestrator import catalog, period
-from flow_orchestrator.diagnosis import first_failure, headline
+from flow_orchestrator.diagnosis import abc_failure_lines, first_failure, headline
 from flow_orchestrator.ingest import ingest, run_dirs
 
 
@@ -325,3 +325,45 @@ def test_moved_stage_headline(tmp_path):
         "2_1_floorplan — setup worst slack is negative from there (-0.100) to 3_3_place_gp (-0.500), "
         "the last stage measured",
         "  got much worse at 3_3_place_gp: -0.100 -> -0.500"]
+
+
+def _abc(number, module, code=134, step=None):
+    return (f"{number}. Mapping module '{module}'.\n{step or number}.4. Executing ABC9.\n"
+            f'Warning: ABC: execution of command ""yosys-abc" -s 2>&1" failed: return code {code}.\n')
+
+
+_NOT_JUDGED = "  not judged: the log does not say whether this changed the netlist"
+_SIGABRT = "  (inferred) 134 is 128 + 6: ABC was stopped by SIGABRT"
+
+
+def test_one_abc_failure(tmp_path):
+    run = _mk(tmp_path, {"1_2_yosys.log": _abc("16.11", "ibex_core")})
+    assert abc_failure_lines(run) == [
+        "NOTE: ABC failed in 1_2_yosys with return code 134, and Yosys only warned  (1_2_yosys.log:3)",
+        "  while mapping: ibex_core", _SIGABRT, _NOT_JUDGED]
+
+
+def test_many_abc_failures(tmp_path):
+    run = _mk(tmp_path, {"1_2_yosys.log": "".join(_abc(f"16.{i}", f"m{i}") for i in range(9))})
+    assert abc_failure_lines(run) == [
+        "NOTE: ABC failed 9 times in 1_2_yosys with return code 134, and Yosys only warned"
+        "  (first at 1_2_yosys.log:3)",
+        "  while mapping: m0, m1, m2 and 6 more", _SIGABRT, _NOT_JUDGED]
+
+
+def test_abc_failures_with_different_codes(tmp_path):
+    run = _mk(tmp_path, {"1_2_yosys.log": _abc("1.1", "a", 139) + _abc("1.2", "a", 134) + _abc("1.3", "b", 139)})
+    assert abc_failure_lines(run) == [
+        "NOTE: ABC failed 3 times in 1_2_yosys with return codes 139, 134, and Yosys only warned"
+        "  (first at 1_2_yosys.log:3)",
+        "  while mapping: a, b", "  (inferred) 139 is 128 + 11: ABC was stopped by SIGSEGV", _SIGABRT, _NOT_JUDGED]
+
+
+def test_abc_failure_without_a_signal_or_a_matching_module(tmp_path):
+    run = _mk(tmp_path, {"1_2_yosys.log": _abc("16.11", "ibex_core", code=1, step="16.12")})
+    assert abc_failure_lines(run) == [
+        "NOTE: ABC failed in 1_2_yosys with return code 1, and Yosys only warned  (1_2_yosys.log:3)", _NOT_JUDGED]
+
+
+def test_no_abc_failure(tmp_path):
+    assert abc_failure_lines(_mk(tmp_path, {"1_2_yosys.log": ""})) == []
