@@ -3,8 +3,8 @@
 Stages are discovered from the log file names (ORFS's own numbering), so the
 tool follows whatever stages this ORFS version actually ran. Findings come from
 the tool message ids in the logs; numbers come from the per-stage metrics JSON
-that ORFS already writes, not from scraping report text. A few INFO and report lines
-are also read as observations, which only the cause-versus-symptom rules use.
+that ORFS already writes, not from scraping report text. A few log and report lines
+are also read as observations, for the rules about causes and fixes and for the note on ABC failures.
 Stage metrics still come from the JSON; report text supplies only setup and hold path detail and the final
 routing DRC and antenna violations.
 """
@@ -48,6 +48,9 @@ _OBS_PATTERNS = (
     ("rtlil_sha1", re.compile(r"^1_1_yosys_canonicalize\s+\.rtlil\s.*\s([0-9a-f]{20})$")),
     ("fastroute_tcl", re.compile(r"^source (/(?:\S*/)?[^/\s]*fastroute[^/\s]*\.tcl)\s*$")),
     ("GRT-0704", re.compile(r"^\[WARNING GRT-0704\] Try reduce the layer adjustment from ([\d.]+)% to ([\d.]+)%")),
+    ("yosys_module", re.compile(r"^(\d+(?:\.\d+)*)\. Mapping module '(.+)'\.")),
+    ("abc9_step", re.compile(r"^(\d+(?:\.\d+)*)\. Executing ABC9\.")),
+    ("abc_failed", re.compile(r'^Warning: ABC: execution of command ".*" failed: return code (-?\d+)\.')),
 )
 _TMP_SUFFIX = ".tmp.log"  # ORFS renames it to .log when the step ends
 _TABLE_RE = re.compile(r"^Log\s.*\bElapsed\b.*Peak Memory")  # ORFS appends it only after success
@@ -60,7 +63,8 @@ _OBS_PATTERNS += (
     ("repair_start", re.compile(_ROW.format(r"0[*+]?"))),
     ("repair_final", re.compile(_ROW.format("final"))),
 )
-_STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version", "abc_script", "rtlil_sha1", "fastroute_tcl"}
+_STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version", "abc_script", "rtlil_sha1", "fastroute_tcl",
+              "yosys_module", "abc9_step", "abc_failed"}
 
 REPORTS = {
     "2_1_floorplan": "2_floorplan_final.rpt",

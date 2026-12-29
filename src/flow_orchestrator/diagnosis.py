@@ -6,11 +6,12 @@ explanations are anchored to evidence this module already located.
 
 from __future__ import annotations
 
+import signal
 from dataclasses import dataclass, field, replace
 
 from . import catalog
 from .ingest import ANTENNA_REPORT, DRC_REPORT, has_finished_log, run_by_synth_sh, writes_table
-from .model import FINAL_STAGE, PHASES, Finding, Run, Severity, Stage, run_order
+from .model import FINAL_STAGE, PHASES, Finding, Observation, Run, Severity, Stage, run_order
 
 MATERIAL_RATIO = 2.0
 MATERIAL_PERIOD_GROWTH = 0.01
@@ -24,6 +25,7 @@ _ROUTE_PREFIX = "detailedroute__"
 _MERGE_STAGE = "6_1_merge"
 NO_LAYOUT = f"{_MERGE_STAGE} has a log, but the results hold no complete merged layout from this run"
 _FIRST_HOLD_PHASE = 4  # hold is only repaired at CTS, so earlier negative hold is expected
+_MODULES_SHOWN = 3
 
 
 @dataclass(frozen=True)
@@ -152,6 +154,41 @@ def ok_lines(run: Run, dx: Diagnosis) -> list[str]:
     return [f"{status}: {dx.reason}",
             f"  the logs reach only the {run.stages[-1].phase} phase and there is no {FINAL_STAGE} log: "
             f"the flow was stopped there or interrupted between steps"]
+
+
+def _abc_module(run: Run, failure: Observation) -> str | None:
+    """The module Yosys was mapping when ABC failed, if the log tells."""
+    before = [o for o in run.observations if o.stage == failure.stage and o.line < failure.line]
+    module = next((o for o in reversed(before) if o.kind == "yosys_module"), None)
+    step = next((o for o in reversed(before) if o.kind == "abc9_step"), None)
+    if module and step and step.values[0].startswith(f"{module.values[0]}."):
+        return module.values[1]
+    return None
+
+
+def abc_failure_lines(run: Run) -> list[str]:
+    stages: dict[str, list[Observation]] = {}
+    for o in run.observations:
+        if o.kind == "abc_failed":
+            stages.setdefault(o.stage, []).append(o)
+    out = []
+    for stage, failures in stages.items():
+        codes = list(dict.fromkeys(int(o.values[0]) for o in failures))
+        times = f" {len(failures)} times" if len(failures) > 1 else ""
+        what = f"return code{'s' if len(codes) > 1 else ''} {', '.join(map(str, codes))}"
+        first = f"{'first at ' if times else ''}{failures[0].source.name}:{failures[0].line}"
+        out.append(f"NOTE: ABC failed{times} in {stage} with {what}, and Yosys only warned  ({first})")
+        modules = list(dict.fromkeys(m for o in failures if (m := _abc_module(run, o))))
+        if modules:
+            more = len(modules) - _MODULES_SHOWN
+            rest = f" and {more} more" if more > 0 else ""
+            out.append(f"  while mapping: {', '.join(modules[:_MODULES_SHOWN])}{rest}")
+        for code in codes:
+            if code > 128 and code - 128 in set(signal.Signals):
+                name = signal.Signals(code - 128).name
+                out.append(f"  (inferred) {code} is 128 + {code - 128}: ABC was stopped by {name}")
+        out.append("  not judged: the log does not say whether this changed the netlist")
+    return out
 
 
 def format_hold(v: float) -> str:

@@ -152,6 +152,23 @@ def test_synth_digests_and_version(tmp_path):
     assert {o.values for o in run.observations if o.kind == "openroad_version"} == {("26Q2-1671-g0a1b0872a0",)}
 
 
+def test_abc_failure_in_the_ibex_fixture():
+    fx = Path(__file__).parent / "fixtures" / "sky130hd_ibex_base"
+    run = ingest("sky130hd", "ibex", "base", *run_dirs(fx, "sky130hd", "ibex", "base"))
+    assert [(o.stage, o.values, o.line) for o in run.observations if o.kind == "abc_failed"] == [
+        ("1_2_yosys", ("134",), 271)]
+
+
+@pytest.mark.parametrize("line", [
+    '  Warning: ABC: execution of command "yosys-abc" failed: return code 134.',
+    'ERROR: ABC: execution of command "yosys-abc" failed: return code 134.',
+    "Warning: Feature 'abc_new' is experimental.",
+], ids=["indented", "fatal", "experimental"])
+def test_other_lines_are_not_abc_failures(tmp_path, line):
+    run = _mk(tmp_path, {"1_2_yosys.log": f"{line}\n"})
+    assert not [o for o in run.observations if o.kind == "abc_failed"]
+
+
 def test_abc_observations(tmp_path):
     run = _mk(tmp_path, {
         "1_2_yosys.log": "Using ABC speed script.\n14. Executing ABC pass (technology mapping using ABC).\n"

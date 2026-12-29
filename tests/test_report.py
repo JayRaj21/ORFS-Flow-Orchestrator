@@ -348,3 +348,27 @@ def test_merge_without_layout(tmp_path):
     (results / "6_final.odb").write_text("x")
     page = _page(flow, tmp_path)
     assert "NOT VERIFIED" in page.chunks and "no complete merged layout from this run" in page.text
+
+
+_ABC_WARNING = 'Warning: ABC: execution of command "yosys-abc" failed: return code 134.\n'
+
+
+@pytest.mark.parametrize("log, mark", [
+    ("[ERROR XYZ-0001] boom\n" + FOOTER, "FIRST FAILURE: 1 error(s) logged; ABC failed 1 time(s)"),
+    (FOOTER, "INCOMPLETE; ABC failed 1 time(s)"),
+], ids=["error", "cut off"])
+def test_a_stage_mark_does_not_label_the_abc_note(tmp_path, log, mark):
+    name = "1_2_yosys.log" if "ERROR" in log else "1_2_yosys.tmp.log"
+    flow = _flow(tmp_path, {name: _ABC_WARNING + log})
+    page = _page(flow, tmp_path)
+    assert [row[-1] for row in page.rows if row[0] == "1_2_yosys"] == [mark]
+
+
+@pytest.mark.parametrize("extra", [(), ("--verbose",)], ids=["default", "verbose"])
+def test_abc_note_follows_the_error_lines(tmp_path, capsys, extra):
+    flow = _flow(tmp_path, {"1_2_yosys.log": _ABC_WARNING + "[ERROR XYZ-0001] boom\n"})
+    assert main([*_args("diagnose", flow), *extra]) == 1
+    out = capsys.readouterr().out.splitlines()
+    at = {start: next(i for i, x in enumerate(out) if x.lstrip().startswith(start))
+          for start in ("FIRST FAILURE: ", "[ERROR XYZ-0001]", "not in the catalog", "NOTE: ABC failed")}
+    assert sorted(at, key=at.get) == list(at)

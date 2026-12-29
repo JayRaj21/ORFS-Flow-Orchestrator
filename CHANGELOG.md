@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `diagnose`, `report` and `stages` say when ABC failed during synthesis and Yosys only warned. The verdict and exit
+  code do not change.
+
 ## 0.2.2
 
 - The advice for `DPL-0036`, `DPL-0038`, `FLW-0024` and `GPL-0301` now says to enlarge `DIE_AREA` and `CORE_AREA`

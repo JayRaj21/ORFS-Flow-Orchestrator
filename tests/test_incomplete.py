@@ -426,6 +426,17 @@ def test_no_hold_paths_is_ok(logs, capsys):
     assert "e+39" not in _stages(logs, capsys)
 
 
+def test_abc_failure_is_noted_on_an_ok_run(logs, capsys):
+    path = logs / "1_2_yosys.log"
+    warning = 'Warning: ABC: execution of command "yosys-abc" failed: return code 134.\n'
+    text = path.read_text()
+    assert "Elapsed time:" in text
+    path.write_text(text.replace("Elapsed time:", f"{warning}Elapsed time:"))
+    rc, out = _diagnose(logs, capsys)
+    assert rc == 0 and out[1].startswith("OK: ")
+    assert any(x.startswith("NOTE: ABC failed in 1_2_yosys with return code 134") for x in out)
+
+
 @pytest.mark.parametrize("folder, extra", [(GOLDEN, ()), (GOLDEN_VERBOSE, ("--verbose",))],
                          ids=["default", "verbose"])
 @pytest.mark.parametrize("name", sorted(p.stem for p in GOLDEN.glob("*.txt")))

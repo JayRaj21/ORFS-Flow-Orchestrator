@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from html import escape
 
 from . import catalog, causes, compare, drc, fixes, period, timing, trend, verify
-from .diagnosis import (Diagnosis, cut_lines, first_failure, headline, hold_lines, ok_lines, ok_status, routing_lines,
-                        shown_stage)
+from .diagnosis import (Diagnosis, abc_failure_lines, cut_lines, first_failure, headline, hold_lines, ok_lines,
+                        ok_status, routing_lines, shown_stage)
 from .fixresult import Results, Tried
 from .model import FINAL_STAGE, Run
 from .runner import docker
@@ -43,6 +43,7 @@ class Summary:
     brief: list[str] = field(default_factory=list)
     todo: list[str] = field(default_factory=list)
     key: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # shown after the failure's own lines
 
 
 def _message_lines(run: Run, dx: Diagnosis, explain=catalog.hint_lines) -> list[str]:
@@ -123,17 +124,18 @@ def _key_lines(run: Run, dx: Diagnosis) -> list[str]:
 
 def summarize(run: Run, dx: Diagnosis) -> Summary:
     head = cut_lines(dx.cut) if dx.cut else []
+    abc = abc_failure_lines(run)
     if dx.first_failure is None:
         if dx.cut:
-            return Summary("INCOMPLETE", 3, head)
+            return Summary("INCOMPLETE", 3, head, notes=abc)
         if dx.unverified:
-            return Summary("NOT VERIFIED", 3, [f"NOT VERIFIED: {dx.unverified}"])
-        return Summary(ok_status(run), 0, ok_lines(run, dx))
+            return Summary("NOT VERIFIED", 3, [f"NOT VERIFIED: {dx.unverified}"], notes=abc)
+        return Summary(ok_status(run), 0, ok_lines(run, dx), notes=abc)
     status = "INCOMPLETE, FAILURE FOUND" if dx.cut else "FAILURE FOUND"
     first, *more = headline(run, dx)
     head = [*head, f"FIRST FAILURE: {first}", *more, *hold_lines(run, dx), *routing_lines(run, dx)]
     return Summary(status, 1, head, _message_lines(run, dx), _detail_lines(run, dx), _brief_lines(run, dx),
-                   _todo_lines(run, dx), _key_lines(run, dx))
+                   _todo_lines(run, dx), _key_lines(run, dx), abc)
 
 
 def _rerun_counts(t: Tried) -> str:
@@ -318,7 +320,9 @@ def _table(run: Run, dx: Diagnosis, rows: list[trend.Row], key: list[str]) -> li
         worse = dx.first_failure if dx.first_failure != shown_stage(dx) else None
         found = (("FIRST FAILURE", shown_stage(dx)), ("GOT MUCH WORSE", worse), ("INCOMPLETE", cut))
         marks = [mark for mark, at in found if at == stage.id]
-        last = ": ".join(x for x in (", ".join(marks), row[-1]) if x)
+        # a mark labels what follows its colon, and a note on ABC is not what failed
+        joint = "; " if row[-1].startswith(trend.ABC_FLAG) else ": "
+        last = joint.join(x for x in (", ".join(marks), row[-1]) if x)
         body.append(_row((*row[:-1], last)))
     out = ["<h2>Stages</h2>"]
     if not rows:
@@ -369,7 +373,7 @@ def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], ac
     out = [*_head(f"{name}: {summary.status}"),
            f"<h1>{_text(name)}</h1>",
            f'<p class="status">{_text(summary.status)}</p>',
-           *map(_line, summary.head),
+           *map(_line, [*summary.head, *summary.notes]),
            f'<p class="note">{_JUDGED}</p>',
            "<h2>What to do</h2>",
            f"<ul>{''.join(map(_action, actions))}</ul>"]
