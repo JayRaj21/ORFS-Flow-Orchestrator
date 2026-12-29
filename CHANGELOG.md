@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - The advice for `DPL-0036`, `DPL-0038`, `FLW-0024` and `GPL-0301` now says to enlarge `DIE_AREA` and `CORE_AREA`
   in a design that sets them, not to add `CORE_UTILIZATION`.
