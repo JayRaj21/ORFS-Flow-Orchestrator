@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - The `GRT-0116` advice now says to lower the adjustment in a copy of the `FASTROUTE_TCL` script. Setting
   `ROUTING_LAYER_ADJUSTMENT` does nothing when a script is set.
