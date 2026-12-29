@@ -14,9 +14,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Callable
 
 from .model import (PHASES, AntennaViolation, DrcViolation, Finding, Measurement, Observation, PathCell, PathDetail,
                     Run, Sdc, SetupPath, Severity, Stage, run_order)
@@ -63,6 +65,7 @@ _OBS_PATTERNS += (
     ("repair_start", re.compile(_ROW.format(r"0[*+]?"))),
     ("repair_final", re.compile(_ROW.format("final"))),
 )
+_OUTPUT_DIRS = ("logs", "results", "reports", "objects")
 _STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version", "abc_script", "rtlil_sha1", "fastroute_tcl",
               "yosys_module", "abc9_step", "abc_failed"}
 
@@ -159,6 +162,72 @@ def discover_stages(logs_dir: Path) -> list[Stage]:
             sid, (major, minor, sid), PHASES.get(major, f"phase{major}"), log, js
         )
     return sorted(stages.values(), key=lambda s: s.order)
+
+
+@dataclass(frozen=True)
+class FoundRun:
+    flow_dir: Path
+    platform: str
+    design: str
+    tag: str
+
+
+def _natural(name: str) -> tuple:
+    return tuple(int(part) if i % 2 else part for i, part in enumerate(re.split(r"(\d+)", name)))
+
+
+def _found_order(run: FoundRun) -> tuple:
+    names = ("logs", run.platform, run.design, run.tag)
+    linked = any(os.path.islink(run.flow_dir.joinpath(*names[:n])) for n in range(1, len(names) + 1))
+    return (linked, [_natural(part) for part in run.flow_dir.parts], *map(_natural, names[1:]))
+
+
+def _runs_in(flow_dir: Path, unlisted: Callable[[OSError], None]) -> list[FoundRun]:
+    def subdirs(path: Path) -> list[Path]:
+        dirs = []
+        try:
+            with os.scandir(path) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir():
+                            dirs.append(path / entry.name)
+                    except OSError as e:
+                        unlisted(e)
+        except OSError as e:
+            unlisted(e)
+        return dirs
+
+    found = []
+    for platform in subdirs(flow_dir / "logs"):
+        for design in subdirs(platform):
+            for tag in subdirs(design):
+                try:
+                    has_logs = bool(discover_stages(tag))
+                except OSError:
+                    has_logs = True  # listed, so that it shows as unreadable
+                if has_logs:
+                    found.append(FoundRun(flow_dir, platform.name, design.name, tag.name))
+    return found
+
+
+def find_runs(root: Path) -> tuple[list[FoundRun], list[str], bool]:
+    """The runs at or below root, what was not searched, and whether every directory could be listed."""
+    found, problems, links = [], [], 0
+
+    def unlisted(e: OSError) -> None:
+        problems.append(str(e))
+
+    for top, dirs, _ in os.walk(root, followlinks=False, onerror=unlisted):
+        here = _runs_in(Path(top), unlisted) if "logs" in dirs else []
+        if here:
+            found += here
+            dirs[:] = [d for d in dirs if d not in _OUTPUT_DIRS]
+        links += sum(os.path.islink(os.path.join(top, d)) for d in dirs)
+    problems = list(dict.fromkeys(problems))
+    listed = not problems
+    if links:
+        problems.append(f"symlinked directories under {root} not searched: {links}")
+    return sorted(found, key=_found_order), problems, listed
 
 
 def stale_stages(stages: list[Stage], seconds: float = STALE_SECONDS) -> tuple[str, ...]:

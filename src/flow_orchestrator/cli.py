@@ -12,10 +12,10 @@ import uuid
 from importlib import metadata
 from pathlib import Path
 
-from . import (catalog, compare, designfiles, fixes, fixresult, inputs, period, report, routingscript, timing, trend,
-               verify)
+from . import (catalog, compare, designfiles, fixes, fixresult, inputs, period, report, routingscript, runtable, timing,
+               trend, verify)
 from .diagnosis import Diagnosis, cut_lines, first_failure, headline, ok_lines, shown_stage
-from .ingest import ingest, ingest_rerun, run_dirs
+from .ingest import find_runs, ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Finding, Run, Severity
 from .runner import docker
 from .watch import watch
@@ -617,6 +617,41 @@ def _compare(a) -> int:
     return compare.exit_code(result)
 
 
+def _summary(a) -> int:
+    if missing := [d for d in a.dirs if not os.path.isdir(d)]:
+        for d in missing:
+            print(f"error: no such directory: {runtable.escaped(str(d))}", file=sys.stderr)
+        return 2
+    rows, seen, complete = [], set(), True
+    try:
+        for root in a.dirs:
+            found, problems, listed = find_runs(root)
+            complete = complete and listed
+            for problem in problems:
+                print(f"warning: {runtable.escaped(problem)}", file=sys.stderr)
+            for run in found:
+                logs = run_dirs(run.flow_dir, run.platform, run.design, run.tag)[0].resolve()
+                if logs in seen:
+                    continue
+                seen.add(logs)
+                label = run.flow_dir.relative_to(root) if len(a.dirs) == 1 else run.flow_dir
+                row, why = runtable.read(run, str(label))
+                if why is not None:
+                    print(f"warning: {runtable.escaped(f'{row.label} {row.name}: {why}')}", file=sys.stderr)
+                rows.append(row)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    if rows:
+        for line in runtable.lines(rows):
+            print(line)
+    else:
+        print("error: no runs found", file=sys.stderr)
+    if not complete:
+        print("warning: some directories could not be listed; runs may be missing", file=sys.stderr)
+    return runtable.exit_code(rows, complete)
+
+
 def _watch(a) -> int:
     if not a.flow_dir.is_dir():
         print(f"error: no such directory: {a.flow_dir}", file=sys.stderr)
@@ -661,6 +696,8 @@ def main(argv=None) -> int:
     m.add_argument("--new-tag", help="tag of the new run (default: --tag)")
     m.add_argument("--html", type=Path, metavar="FILE.html", help="also write the comparison as one HTML page")
     m.add_argument("--force", action="store_true", help="replace an earlier report at the --html path")
+    u = sub.add_parser("summary", help="one table over every run found under some directories")
+    u.add_argument("dirs", nargs="+", type=Path, metavar="DIR")
     w = sub.add_parser("watch", parents=[run_args], help="follow a run and say early when it failed or probably will")
     w.add_argument("--idle-timeout", type=_positive_int, default=900,
                    help="give up after this many seconds without new output (default: %(default)s)")
@@ -697,6 +734,8 @@ def main(argv=None) -> int:
         return _report(a)
     if a.cmd == "compare":
         return _compare(a)
+    if a.cmd == "summary":
+        return _summary(a)
     if a.cmd == "watch":
         return _watch(a)
 

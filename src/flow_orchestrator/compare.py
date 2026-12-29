@@ -51,6 +51,15 @@ class Comparison:
 
 
 @dataclass(frozen=True)
+class Numbers:
+    clock: float | None
+    core_util: float | None
+    setup: float | None
+    hold: float | None
+    area: float | None
+
+
+@dataclass(frozen=True)
 class _Side:
     run: Run
     dx: Diagnosis
@@ -213,14 +222,15 @@ def _same(a: object, b: object) -> str:
     return "same" if a == b else "differs"
 
 
+def _requested_utilization(side: _Side) -> float | None:
+    order = {s.id: run_order(s) for s in side.run.stages}
+    logged = [o for o in side.run.observations if o.kind == "IFP-0107"
+              and (side.stop is None or order[o.stage] <= run_order(side.stop))]
+    return logged[-1].values[0] if logged else None
+
+
 def _core_utilization(old: _Side, new: _Side) -> str | None:
-    used = []
-    for side in (old, new):
-        order = {s.id: run_order(s) for s in side.run.stages}
-        logged = [o for o in side.run.observations if o.kind == "IFP-0107"
-                  and (side.stop is None or order[o.stage] <= run_order(side.stop))]
-        used.append(f"{logged[-1].values[0]:g}%" if logged else None)
-    was, now = used
+    was, now = (None if used is None else f"{used:g}%" for used in map(_requested_utilization, (old, new)))
     if was is None and now is None:
         return None
     if was == now:
@@ -260,6 +270,17 @@ def _arrow(change: Change) -> str:
 
 def _text(change: Change) -> str:
     return f"{change.label} {_arrow(change)}"
+
+
+def own_numbers(run: Run) -> Numbers:
+    """The final numbers of one run, without those of steps it did not reach."""
+    side = _side(run)
+    clock = side.run.clock[1] if side.run.clock else None
+    if clock is None and not any(sdc.clocks > 1 for sdc in side.run.sdcs.values()):
+        logged = verify.observed_values(side.run, "clock_period")
+        clock = logged[0] if len(logged) == 1 else None
+    setup, hold, area = (_final_value(side, suffix) for suffix in ("timing__setup__ws", "timing__hold__ws", _AREA))
+    return Numbers(clock, _requested_utilization(side), setup, hold, area)
 
 
 def compare(old: Run, new: Run) -> Comparison:
