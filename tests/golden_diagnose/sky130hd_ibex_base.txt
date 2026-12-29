@@ -14,6 +14,8 @@ REPAIR GAVE UP at 4_1_cts (4_1_cts.log:242, RSZ-0062): worst slack -1.051 -> -0.
 NOTE: ABC failed in 1_2_yosys with return code 134, and Yosys only warned  (1_2_yosys.log:271)
   while mapping: ibex_core
   (inferred) 134 is 128 + 6: ABC was stopped by SIGABRT
+  seen once elsewhere (sky130hd ibex): code 134 came from ABC's self-check,
+    after the result was written; this run was not checked
   not judged: the log does not say whether this changed the netlist
 WHAT TO DO: (inferred) try REMOVE_ABC_BUFFERS=0, using flow-orch fix --work-dir NEW_DIR
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path

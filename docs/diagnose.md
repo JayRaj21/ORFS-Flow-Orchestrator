@@ -13,7 +13,8 @@ By default it prints the answer first.
 - `got much worse at <stage>` if setup slack got materially worse at a later stage.
 - `ALSO FAILS HOLD` or `ALSO FAILS ROUTING` when a second check also fails.
 - `NOTE: ABC failed` when ABC failed during synthesis and Yosys only warned: the stage, return code and, if the log
-  tells, the module. It never changes the result or exit code.
+  tells, the module. It never changes the result or exit code. For code 134 from an ABC9 call, it adds what was
+  found once on sky130hd ibex: ABC's self-check failed after the result was written. Your run is not checked.
 - For counts from `5_2_route`, the report that lists the violations. It is `5_route_drc.rpt` or `drt_antennas.log`, in the reports directory.
 - `ROUTING DRC`, which nets and where, in short. See [Routing DRC block](#routing-drc-block).
 - `ANTENNA`, which nets, pins and layers break antenna limits, in short. See [Antenna block](#antenna-block).

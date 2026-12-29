@@ -36,5 +36,7 @@ REPAIR GAVE UP AT 4_1_cts (RSZ-0062): repair_timing at 4_1_cts started at WNS -1
 NOTE: ABC failed in 1_2_yosys with return code 134, and Yosys only warned  (1_2_yosys.log:271)
   while mapping: ibex_core
   (inferred) 134 is 128 + 6: ABC was stopped by SIGABRT
+  seen once elsewhere (sky130hd ibex): code 134 came from ABC's self-check,
+    after the result was written; this run was not checked
   not judged: the log does not say whether this changed the netlist
 exit=1

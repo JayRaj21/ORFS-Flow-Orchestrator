@@ -334,13 +334,15 @@ def _abc(number, module, code=134, step=None):
 
 _NOT_JUDGED = "  not judged: the log does not say whether this changed the netlist"
 _SIGABRT = "  (inferred) 134 is 128 + 6: ABC was stopped by SIGABRT"
+_SEEN = ["  seen once elsewhere (sky130hd ibex): code 134 came from ABC's self-check,",
+         "    after the result was written; this run was not checked"]
 
 
 def test_one_abc_failure(tmp_path):
     run = _mk(tmp_path, {"1_2_yosys.log": _abc("16.11", "ibex_core")})
     assert abc_failure_lines(run) == [
         "NOTE: ABC failed in 1_2_yosys with return code 134, and Yosys only warned  (1_2_yosys.log:3)",
-        "  while mapping: ibex_core", _SIGABRT, _NOT_JUDGED]
+        "  while mapping: ibex_core", _SIGABRT, *_SEEN, _NOT_JUDGED]
 
 
 def test_many_abc_failures(tmp_path):
@@ -348,7 +350,7 @@ def test_many_abc_failures(tmp_path):
     assert abc_failure_lines(run) == [
         "NOTE: ABC failed 9 times in 1_2_yosys with return code 134, and Yosys only warned"
         "  (first at 1_2_yosys.log:3)",
-        "  while mapping: m0, m1, m2 and 6 more", _SIGABRT, _NOT_JUDGED]
+        "  while mapping: m0, m1, m2 and 6 more", _SIGABRT, *_SEEN, _NOT_JUDGED]
 
 
 def test_abc_failures_with_different_codes(tmp_path):
@@ -356,13 +358,22 @@ def test_abc_failures_with_different_codes(tmp_path):
     assert abc_failure_lines(run) == [
         "NOTE: ABC failed 3 times in 1_2_yosys with return codes 139, 134, and Yosys only warned"
         "  (first at 1_2_yosys.log:3)",
-        "  while mapping: a, b", "  (inferred) 139 is 128 + 11: ABC was stopped by SIGSEGV", _SIGABRT, _NOT_JUDGED]
+        "  while mapping: a, b", "  (inferred) 139 is 128 + 11: ABC was stopped by SIGSEGV", _SIGABRT, *_SEEN,
+        _NOT_JUDGED]
 
 
 def test_abc_failure_without_a_signal_or_a_matching_module(tmp_path):
     run = _mk(tmp_path, {"1_2_yosys.log": _abc("16.11", "ibex_core", code=1, step="16.12")})
     assert abc_failure_lines(run) == [
         "NOTE: ABC failed in 1_2_yosys with return code 1, and Yosys only warned  (1_2_yosys.log:3)", _NOT_JUDGED]
+
+
+def test_abc_134_outside_abc9_has_no_earlier_finding(tmp_path):
+    warning = 'Warning: ABC: execution of command ""yosys-abc" -s 2>&1" failed: return code 134.\n'
+    run = _mk(tmp_path, {"1_2_yosys.log": warning})
+    assert abc_failure_lines(run) == [
+        "NOTE: ABC failed in 1_2_yosys with return code 134, and Yosys only warned  (1_2_yosys.log:1)",
+        _SIGABRT, _NOT_JUDGED]
 
 
 def test_no_abc_failure(tmp_path):
