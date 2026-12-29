@@ -2,7 +2,7 @@
 
 ```
 flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
-              [--tag base] [--image openroad/orfs:latest] [--timeout 1800] [--execute]
+              [--tag base] [--image openroad/orfs:latest] [--timeout SECONDS] [--execute]
               [--design-config config.mk] [--design-home DIR] [--make-dir DIR] [--mount-dir DIR ...]
               [VAR=value ...]
 ```
@@ -14,7 +14,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 - With `--execute` it runs the flow in Docker in `--work-dir`, compares each re-run with the original and prints a verdict.
 - `--work-dir` must be new or empty.
 - `--image` names the Docker image. It must already be present and is never pulled.
-- `--timeout` is in seconds (default 1800) and applies to each run.
+- `--timeout` is in seconds and applies to each run. The default is 1800, or 7200 for the [routing adjustment](#routing-adjustment).
 
 ## Which changes it tries
 
@@ -56,7 +56,7 @@ ORFS sources the `FASTROUTE_TCL` script when it is set and reads `ROUTING_LAYER_
 - With `--execute` the script is first read in a container, with the same read-only mounts as the flow. It is read, not run.
 - The script is refused (exit 4, nothing written) if it cannot be read, is over 64 KB, or holds anything but comments, `set_global_routing_layer_adjustment` and `set_routing_layers`. Any `[`, `;`, quote or backslash refuses it too, as does a script with no adjustment within 1 percentage point of the logged one.
 - A dry run does not read the script, so it can still be refused. Its command needs the copy and does not work alone.
-- Detailed routing can take much longer than the default `--timeout`. On sky130hd `aes`, two of four re-runs did not finish in 3600 seconds.
+- Detailed routing can take much longer than other steps, so the default `--timeout` is 7200 here. On sky130hd `aes`, two of four re-runs did not finish in 3600 seconds. A `--timeout` you give is used as it is.
 - A re-run that logs GRT-0115 did not clear the congestion. It is never `FIXED`.
 - A re-run that timed out is `INCONCLUSIVE`. The headline says so when global routing had finished without GRT-0116, or with GRT-0115.
 

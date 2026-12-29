@@ -784,9 +784,39 @@ def test_script_dry_run(tmp_path, fake_docker, capsys):
     assert f"TRY 2 of 2: routing adjustment in {F} 0.95 -> 0.1, only if TRY 1 still overflows\n" in out
     assert f"{F}=/work/fastroute_0.2.tcl" in out and f"{work.resolve()}/try2_{F}" in out
     assert "made only with --execute" in out and "has not been checked yet" in out
-    assert "--timeout is 1800" in out
+    assert "--timeout is 7200" in out
     assert out.endswith("DRY RUN: nothing was run; add --execute to run it\n")
     assert not work.exists() and not (fake_docker / "calls").exists()
+
+
+@pytest.mark.parametrize("timeout", ["1800", "60"])
+def test_script_dry_run_explicit_timeout(tmp_path, fake_docker, capsys, timeout):
+    assert main(_argv(tmp_path / "work", "--timeout", timeout, flow=CONGESTED)) == 0
+    assert f"--timeout is {timeout}\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("flow,extra,expected", [(CONGESTED, [], 7200), (CONGESTED, ["--timeout", "1800"], 1800),
+                                                 (HIGH, [], 1800)],
+                         ids=["routing default", "routing explicit", "other fix"])
+def test_timeout_of_each_run(tmp_path, fake_docker, monkeypatch, flow, extra, expected):
+    _script_tries(tmp_path, monkeypatch, first=0.1)
+    seen = []
+    run_container = docker.run_container
+
+    def spy(work_dir, cmd, name, timeout):
+        seen.append(timeout)
+        return run_container(work_dir, cmd, name, timeout)
+
+    monkeypatch.setattr(docker, "run_container", spy)
+    main(_argv(tmp_path / "work", "--execute", *extra, flow=flow))
+    assert seen == [expected]
+
+
+def test_help_names_both_timeouts(capsys):
+    with pytest.raises(SystemExit):
+        main(["fix", "--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "default: 1800; 7200 for the GRT-0116 routing adjustment" in out
 
 
 def test_script_second_try_after_same_error(tmp_path, fake_docker, monkeypatch, capsys):

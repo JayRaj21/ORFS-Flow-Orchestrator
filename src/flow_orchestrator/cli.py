@@ -22,6 +22,8 @@ from .watch import watch
 
 _MAKE_CONTROL_VARS = {"MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKEFILES", "MAKE", "SHELL"}
 _VERDICT_EXIT = {"fixed": 0, "still_fails": 1, "not_fixed": 1, "inconclusive": 3}
+_TIMEOUT = 1800
+_SCRIPT_TIMEOUT = 7200
 _NOT_CHANGED = "The clock period and I/O delays are not changed."
 _SLOW_ROUTE = ("detailed routing can take much longer: on sky130hd aes, two of four re-runs did not finish in "
                "3600 seconds")
@@ -423,6 +425,8 @@ def _fix(a) -> int:
             return 4
         return 0
     proposal = fixes.propose(run, dx)
+    if a.timeout is None:
+        a.timeout = _SCRIPT_TIMEOUT if proposal and proposal[1].script else _TIMEOUT
     if proposal is None:
         changes = fixes.propose_timing(run, dx)
         if changes:
@@ -664,7 +668,8 @@ def main(argv=None) -> int:
     f = sub.add_parser("fix", parents=[run_args], help="propose one change for a failed run and, with --execute, re-run and judge it")
     f.add_argument("--work-dir", type=Path, required=True, help="new or empty directory for the re-run")
     f.add_argument("--image", default=docker.DEFAULT_IMAGE, help="default: %(default)s")
-    f.add_argument("--timeout", type=_positive_int, default=1800, help="seconds (default: %(default)s)")
+    f.add_argument("--timeout", type=_positive_int,
+                   help=f"seconds per run (default: {_TIMEOUT}; {_SCRIPT_TIMEOUT} for the GRT-0116 routing adjustment)")
     f.add_argument("--execute", action="store_true", help="run the flow; without it nothing is run or written")
     f.add_argument("--design-config", type=Path, help="your own config.mk; its files are mounted read-only")
     f.add_argument("--design-home", type=Path, help="directory that $(DESIGN_HOME) stands for")
