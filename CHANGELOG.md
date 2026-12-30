@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2
 
 - The `report` and `compare --html` pages no longer show your folder paths. `--flow-dir`, `--new-flow-dir` and
   `--fix-dir` are shown as `FLOW_DIR`, `OLD_FLOW_DIR`, `NEW_FLOW_DIR` and `FIX_DIR`; your home directory and
