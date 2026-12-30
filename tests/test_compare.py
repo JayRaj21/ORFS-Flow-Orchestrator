@@ -11,6 +11,7 @@ from flow_orchestrator import report
 from flow_orchestrator.cli import main
 from flow_orchestrator.compare import compare, exit_code, lines
 from flow_orchestrator.ingest import ingest, run_dirs
+from flow_orchestrator.redact import redactor
 from test_report import ATTRS, MARKER, TAGS, Page, _shown
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -366,7 +367,8 @@ def _html(old, new, out, capsys, *extra):
     return code, capsys.readouterr().out.splitlines()
 
 
-def _assert_page_says_it_all(page, text):
+def _assert_page_says_it_all(page, text, old, new):
+    redact = redactor([("OLD_FLOW_DIR", old), ("NEW_FLOW_DIR", new)])
     cells = {row[0]: row for row in page.rows}
     final = False
     for line in text:
@@ -378,7 +380,7 @@ def _assert_page_says_it_all(page, text):
             assert cells[label] == [label, old, new, " ".join(filter(None, (growth, kind)))]
         else:
             final = final and line.startswith("  only in ")
-            assert _shown(line) in page.text
+            assert _shown(redact(line)) in page.text
 
 
 @pytest.mark.parametrize("old, new, code", [("hold", "drc", 1), ("base", "hold", 3), ("base", "killed_place", 3),
@@ -396,7 +398,7 @@ def test_html_says_what_the_text_says(tmp_path, capsys, old, new, code):
     assert content.startswith(MARKER) and content.endswith("\n")
     page = Page(content)
     assert page.tags <= TAGS and page.attrs <= ATTRS
-    _assert_page_says_it_all(page, text)
+    _assert_page_says_it_all(page, text, *flows)
     assert not list(tmp_path.glob("*.tmp"))
 
 
@@ -410,7 +412,7 @@ def test_html_with_different_constraints_labels_no_timing(tmp_path, capsys):
     assert "timing not compared: constraints differ" in page.text
     timing = [row for row in page.rows if row[0].startswith(("setup", "hold"))]
     assert timing and all(not row[-1] for row in timing)
-    _assert_page_says_it_all(page, text[:-1])
+    _assert_page_says_it_all(page, text[:-1], old, new)
 
 
 def test_html_direction(tmp_path, capsys):
@@ -428,7 +430,7 @@ def test_html_escapes_a_log_file_name(tmp_path, capsys):
     page = Page((tmp_path / "c.html").read_text())
     assert page.tags <= TAGS and page.attrs <= ATTRS
     assert "<img src=x onerror=alert(1)>" in page.text
-    _assert_page_says_it_all(page, text[:-1])
+    _assert_page_says_it_all(page, text[:-1], BASE, new)
 
 
 @pytest.mark.parametrize("name, before, force", [("c.txt", None, False), ("c.html", f"{MARKER}\n", False),
@@ -472,7 +474,7 @@ def test_force_replaces_an_earlier_page(tmp_path, capsys):
 def test_html_does_not_cut_judgment_lines(blocked):
     long = "<a>\x07" + "x" * 1000 + "end"
     c = replace(_compare("hold", "drc"), blocked=blocked, worse=(long,), better=(long,), missing=(long,))
-    page = Page(report.compare_html(c, "h", "now"))
+    page = Page(report.compare_html(c, "h", "now", []))
     judged = lines(c)[:lines(c).index(f"  {long}") + 1]
     assert max(map(len, judged)) > 400
     for line in judged:
@@ -482,14 +484,14 @@ def test_html_does_not_cut_judgment_lines(blocked):
 
 def test_html_without_final_values_has_no_final_heading():
     c = _compare("hold", "drc")
-    assert "Final" in Page(report.compare_html(c, "h", "now")).chunks
-    page = Page(report.compare_html(replace(c, final=()), "h", "now"))
+    assert "Final" in Page(report.compare_html(c, "h", "now", [])).chunks
+    page = Page(report.compare_html(replace(c, final=()), "h", "now", []))
     assert "Final" not in page.chunks and f"INPUTS: {c.inputs}" in page.chunks
 
 
 def test_html_puts_inputs_before_final():
     c = _compare("hold", "drc")
-    chunks = Page(report.compare_html(c, "h", "now")).chunks
+    chunks = Page(report.compare_html(c, "h", "now", [])).chunks
     assert chunks.index(f"INPUTS: {c.inputs}") < chunks.index("Final")
 
 

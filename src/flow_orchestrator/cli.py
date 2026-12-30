@@ -573,8 +573,8 @@ def _report(a) -> int:
         rows = trend.stage_rows(run)
         todo = report.actions(run, dx, summary, rows, results, _fix_command(a),
                               docker.name_refusal(a.platform, a.design, a.tag))
-        page = report.to_html(run, dx, summary, rows, todo, results, str(a.flow_dir),
-                              time.strftime("%Y-%m-%d %H:%M"))
+        places = [("FLOW_DIR", a.flow_dir), *([("FIX_DIR", a.fix_dir)] if a.fix_dir else [])]
+        page = report.to_html(run, dx, summary, rows, todo, results, time.strftime("%Y-%m-%d %H:%M"), places)
         fixresult.write_atomic(a.output, page, functools.partial(_publish, force=a.force))
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -610,7 +610,11 @@ def _compare(a) -> int:
         result = compare.compare(*runs)
         heading = f"{a.platform}/{a.design}, old -> new, {period.times(*runs)}"
         if a.html is not None:
-            page = report.compare_html(result, heading, time.strftime("%Y-%m-%d %H:%M"))
+            if a.new_flow_dir in (None, a.flow_dir):
+                places = [("FLOW_DIR", a.flow_dir)]
+            else:
+                places = [("OLD_FLOW_DIR", a.flow_dir), ("NEW_FLOW_DIR", a.new_flow_dir)]
+            page = report.compare_html(result, heading, time.strftime("%Y-%m-%d %H:%M"), places)
             fixresult.write_atomic(a.html, page, functools.partial(_publish, force=a.force))
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
