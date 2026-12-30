@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from html import escape
+from pathlib import Path
 
 from . import catalog, causes, compare, drc, fixes, period, timing, trend, verify
 from .diagnosis import (Diagnosis, abc_failure_lines, cut_lines, first_failure, headline, hold_lines, ok_lines,
                         ok_status, routing_lines, shown_stage)
 from .fixresult import Results, Tried
 from .model import FINAL_STAGE, Run
+from .redact import redactor
 from .runner import docker
 
 MARKER = "<!doctype html><!-- flow-orch report -->"
@@ -32,6 +37,7 @@ th:first-child, td:first-child, th:last-child, td:last-child { text-align: left;
 details, .line { margin: .3em 0; }
 details div { margin-left: 1.5em; }
 """
+_REDACT: ContextVar[Callable[[str], str]] = ContextVar("redact")
 
 
 @dataclass(frozen=True)
@@ -269,8 +275,18 @@ def actions(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], re
     return out + [f"Not judged, but check: {count}." for count in unjudged]
 
 
+@contextmanager
+def _redacting(places: Sequence[tuple[str, Path]]) -> Iterator[None]:
+    token = _REDACT.set(redactor(places))
+    try:
+        yield
+    finally:
+        _REDACT.reset(token)
+
+
 def _text(value: str, limit: int | None = _TEXT_LIMIT) -> str:
     """All text that does not come from this module goes through here."""
+    value = _REDACT.get()(value)  # before the cut, which could split a path
     value = "".join(c if c.isprintable() else "\ufffd" for c in value)
     if limit and len(value) > limit:
         half = limit // 2
@@ -371,7 +387,13 @@ def _head(title: str) -> list[str]:
 
 
 def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], actions: list[str],
-            results: Results | None, source: str, made: str) -> str:
+            results: Results | None, made: str, places: Sequence[tuple[str, Path]]) -> str:
+    with _redacting(places):
+        return _run_page(run, dx, summary, rows, actions, results, made)
+
+
+def _run_page(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], actions: list[str],
+              results: Results | None, made: str) -> str:
     name = f"{run.platform}/{run.design}/{run.tag}"
     out = [*_head(f"{name}: {summary.status}"),
            f"<h1>{_text(name)}</h1>",
@@ -392,11 +414,16 @@ def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], ac
     full += _blocks(summary.detail, 0)
     if full:
         out.append(f"<details><summary>Full detail</summary>{''.join(full)}</details>")
-    out += [f'<p class="note">{_text(f"Made {made} from {source}")}</p>', "</body></html>"]
+    out += [f'<p class="note">{_text(f"Made {made}")}</p>', "</body></html>"]
     return "\n".join(out) + "\n"
 
 
-def compare_html(c: compare.Comparison, heading: str, made: str) -> str:
+def compare_html(c: compare.Comparison, heading: str, made: str, places: Sequence[tuple[str, Path]]) -> str:
+    with _redacting(places):
+        return _compare_page(c, heading, made)
+
+
+def _compare_page(c: compare.Comparison, heading: str, made: str) -> str:
     first, *more = compare.verdict_lines(c)
     out = [*_head(heading),
            f"<h1>{_text(heading)}</h1>",

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The `report` and `compare --html` pages no longer show your folder paths. `--flow-dir`, `--new-flow-dir` and
+  `--fix-dir` are shown as `FLOW_DIR`, `OLD_FLOW_DIR`, `NEW_FLOW_DIR` and `FIX_DIR`; your home directory and
+  any other `/home/NAME` or `/Users/NAME` as `~`. The `report` footer gives only the time. Other paths, design and net
+  names and log text are still in the page. Terminal output is unchanged.
 - `diagnose` prints a `fix` command that can be pasted, with the `--flow-dir`, `--platform`, `--design` and `--tag`
   that were given.
 - The clock period suggestion says when the SDC it names is inside the image.

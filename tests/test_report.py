@@ -11,6 +11,7 @@ import pytest
 from flow_orchestrator import cli, trend
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import ingest, run_dirs
+from flow_orchestrator.redact import redactor
 from test_fix_cli import _snapshot
 from test_fixtures import CASES, FIXTURES, _ident
 
@@ -87,13 +88,14 @@ def test_everything_diagnose_and_stages_print_is_on_the_page(fx, tmp_path, capsy
     p, d, t = _ident(fx)
     page = _page(fx, tmp_path, p=p, d=d, t=t)
     capsys.readouterr()
+    redact = redactor([("FLOW_DIR", fx)])
     for extra in ((), ("--verbose",)):
         main([*_args("diagnose", fx, p, d, t), *extra])
         # the page's own "What to do" says this with the full command
         out = capsys.readouterr().out.replace("Full detail: --verbose", "")
         lines = [x for x in out.splitlines() if not x.startswith("WHAT TO DO:")]
         for line in lines:
-            assert _shown(line) in page.text
+            assert _shown(redact(line)) in page.text
         assert page.text.count("(inferred)") >= sum(x.count("(inferred)") for x in lines)
     logs, reports = run_dirs(fx, p, d, t)
     headers, cells = trend.table_cells(trend.stage_rows(ingest(p, d, t, logs, reports)))
@@ -202,11 +204,12 @@ def test_long_line_keeps_head_and_tail(tmp_path):
 
 
 def test_suggested_command_is_not_cut(tmp_path):
-    flow = tmp_path / ("a" * 200) / ("b" * 200) / "flow"
-    shutil.copytree(FIXTURES / "nangate45_gcd_high_util" / "logs", flow / "logs", copy_function=shutil.copyfile)
-    page = _page(flow, tmp_path)
-    assert shlex.join(["flow-orch", "fix", "--flow-dir", str(flow), "--platform", "nangate45", "--design", "gcd",
-                       "--work-dir", "NEW_DIR"]) in page.chunks
+    flow, design, tag = tmp_path / "flow", "d" * 200, "t" * 200
+    shutil.copytree(FIXTURES / "nangate45_gcd_high_util" / "logs" / "nangate45" / "gcd" / "base",
+                    run_dirs(flow, "nangate45", design, tag)[0], copy_function=shutil.copyfile)
+    page = _page(flow, tmp_path, d=design, t=tag)
+    assert shlex.join(["flow-orch", "fix", "--flow-dir", "FLOW_DIR", "--platform", "nangate45", "--design", design,
+                       "--tag", tag, "--work-dir", "NEW_DIR"]) in page.chunks
 
 
 def test_no_command_when_fix_would_refuse(tmp_path):
