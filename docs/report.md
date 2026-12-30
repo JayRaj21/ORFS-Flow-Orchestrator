@@ -10,7 +10,7 @@ flow-orch report [--flow-dir DIR] --platform P --design D -o report.html
 - The stage table marks `FIRST FAILURE`, and `GOT MUCH WORSE` if that is a later stage.
 - For a setup miss it may show [`CLOCK PERIOD REACHED`](diagnose.md#setup-timing-blocks) for the original run and, with `--fix-dir`, for the best run after the tries.
 - It has no script and loads nothing.
-- Folder paths are replaced, so that the page can be shared. See [below](#paths-in-the-page).
+- Folder paths are replaced or cut short, so that the page can be shared. See [below](#paths-in-the-page).
 - The output name must end in `.html`.
 - `--force` replaces an earlier report, never any other file.
 - For a page about two runs, see [`compare --html`](compare.md).
@@ -24,25 +24,37 @@ flow-orch report [--flow-dir DIR] --platform P --design D -o report.html
 
 ## Paths in the page
 
-A path can hold your user name, so these are replaced in all the page's text, including quoted log lines and the
-`fix` command. Terminal output is not changed.
+A path can hold your user name and shows how your folders are laid out, so these are changed in all the page's text,
+including quoted log lines and the `fix` command. Terminal output is not changed.
 
 | In the page | Instead of |
 | --- | --- |
 | `FLOW_DIR` | the `--flow-dir` directory |
 | `FIX_DIR` | the `--fix-dir` directory |
-| `~` | your home directory, and any other `/home/NAME` or `/Users/NAME` |
+| `…/NAME` | a path in your home directory, or in any other `/home/NAME` or `/Users/NAME`: only its last name |
+| `~` | such a home directory itself |
 
 - A directory is replaced as given, as an absolute path and with symlinks resolved. A name with no `/`, such as
   `flow`, is left as it is.
-- Put your directory back in place of `FLOW_DIR` before running the `fix` command.
+- A line number after the path stays: `…/constraint.sdc:12`.
+- A path under `FLOW_DIR` or `FIX_DIR` keeps what follows it.
+- A last name that is the user name is left out too, and only `…` is shown.
+- Put your directory back in place of `FLOW_DIR`, and the full path in place of any `…/NAME`, before running the
+  `fix` command.
 - The footer says when the page was made, not from where.
 - Paths inside the image, under `/OpenROAD-flow-scripts`, are left, and so are `/work` paths unless they are under a
   directory in the table.
-- A home or directory path joined to a name before it, such as `core/home/q`, is taken for a net name and left.
+- Another user's home joined to a name before it, such as `core/home/q`, is taken for a net name and left. Your
+  home, `FLOW_DIR` and `FIX_DIR` are replaced there too, unless the directory has only one name, such as `/flow`.
 - A relative directory such as `core/alu` is replaced only where it stands alone or leads to `logs`, `reports`,
   `results`, `objects`, `designs` or a name with a `.` in it.
-- In another machine's home, a name with a space is only partly replaced: `/home/Ann Lee/x` becomes `~ Lee/x`.
+- A path is cut short only up to a space, `,`, `;`, `=` or `|`. In a home, `/home/ann/My Designs/top/a.sdc` becomes
+  `…/My Designs/top/a.sdc`, so the folders after that point still show.
+- A home path joined by `&`, `+`, `#`, `{` or `\n` to a path inside the Docker image (`/OpenROAD-flow-scripts/...`) is read as
+  part of it and left as it is.
+- In another machine's home, a user name with a space is only partly replaced: `/home/Ann Lee/x` becomes `~ Lee/x`.
+- Another user's home under a directory with a space, such as `/mnt/My Disk/home/bob/x`, is taken for a net name
+  and left, user name included.
 - Any other path a log quotes is left too, for example a mounted design under `/mnt` or `/tmp`. So are design,
   platform, tag, net, cell and file names, and the rest of the log text. Read the page before you share it.
 

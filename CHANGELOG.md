@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- In the `report` and `compare --html` pages, a path in a home directory now shows only its last name, such as
+  `…/constraint.sdc`, not `~/` and the folders. The home itself is still `~`.
+
 ## 0.3.2
 
 - The `report` and `compare --html` pages no longer show your folder paths. `--flow-dir`, `--new-flow-dir` and
