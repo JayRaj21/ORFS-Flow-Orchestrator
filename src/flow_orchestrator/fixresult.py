@@ -176,6 +176,6 @@ def load(fix_dir: Path, run: Run) -> Results:
         elif inputs_failed:
             best = verify.NO_BEST_INPUTS
         elif judged and all(t.problem is None for t in tried):
-            best, reached = verify.best_line(judged), tuple(period.after_tries(run, judged))
+            best, reached = verify.best_line(judged), tuple(period.after_tries(run, judged, data["planned"]))
     return Results(tuple(tried), best, planned=data["planned"], finished=data["finished"],
                    period=reached)

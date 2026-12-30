@@ -162,6 +162,8 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         work_dir = top / f"try{n}_{change.variable}"
         tries.append((change, work_dir, *_command(a, work_dir, changed, user)))
     if not tries:
+        for line in period.after_tries(run, [], 0):
+            print(line)
         for _, message in blocked:
             print(f"error: {message}", file=sys.stderr)
         return 2
@@ -260,7 +262,7 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
     elif inputs_failed:
         print(verify.NO_BEST_INPUTS)
     else:
-        for line in period.after_tries(run, tried):
+        for line in period.after_tries(run, tried, len(tries)):
             print(line)
         print(verify.best_line(tried))
     if records:
@@ -438,7 +440,7 @@ def _fix(a) -> int:
                 print(line)
         codes = dict.fromkeys(f"[ERROR {f.code}]" for f in dx.evidence if f.severity == Severity.ERROR)
         print(" ".join([f"{name}: FIRST FAILURE {shown_stage(dx)}", *codes]))
-        for line in period.lines(run):
+        for line in [*period.lines(run), *period.suggestion(run, run)]:
             print(line)
         print("NO KNOWN FIX APPLIES")
         return 4

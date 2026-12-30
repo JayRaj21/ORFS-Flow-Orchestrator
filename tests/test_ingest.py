@@ -138,6 +138,8 @@ def test_timing_observations():
     values = {(o.stage, o.kind): o.values for o in run.observations}
     assert values["1_2_yosys", "clock_period"] == (0.46,)
     assert values["2_1_floorplan", "repair_cmd"][0].startswith("-setup_margin 0 ")
+    assert values["1_2_yosys", "sdc_source"] == (
+        "/OpenROAD-flow-scripts/flow//designs/nangate45/gcd/constraint.sdc",)
 
 
 def test_synth_digests_and_version(tmp_path):

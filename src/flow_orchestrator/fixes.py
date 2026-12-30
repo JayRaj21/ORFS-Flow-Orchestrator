@@ -176,7 +176,12 @@ TIMING_FIXES: dict[str, Callable[[Run], TimingChange | None]] = {  # in the orde
 
 def propose_timing(run: Run, dx: Diagnosis) -> list[TimingChange]:
     """The changes to try for a setup failure."""
+    return applicable_timing(run, dx)[:_MAX_TRIES]
+
+
+def applicable_timing(run: Run, dx: Diagnosis) -> list[TimingChange]:
+    """Every change that applies to a setup failure, including those beyond the number tried."""
     if (dx.onset is None or dx.cut or run.metric(FINAL_STAGE, "timing__setup__ws") is None
             or any(f.severity == Severity.ERROR for f in run.findings)):
         return []
-    return [c for fix in TIMING_FIXES.values() if (c := fix(run)) is not None][:_MAX_TRIES]
+    return [c for fix in TIMING_FIXES.values() if (c := fix(run)) is not None]
