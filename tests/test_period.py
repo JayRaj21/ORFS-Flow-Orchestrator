@@ -3,16 +3,17 @@ import json
 import pytest
 from fakedocker import fake_docker  # noqa: F401
 
-from flow_orchestrator import period, verify
+from flow_orchestrator import fixes, period, verify
 from flow_orchestrator.cli import main
 from flow_orchestrator.fixes import TimingChange
 from flow_orchestrator.ingest import ingest, run_dirs
-from test_fix_cli import C, _timing_argv, _two_tries
+from test_fix_cli import B, C, _aes, _aes_design, _timing_argv, _two_tries
 from test_report import Page, _report as _write_page
 from test_timing import FIXTURES, _diagnose, _report
 
 FMAX = "finish__timing__fmax__clock:"
 HEAD = "CLOCK PERIOD REACHED by "
+NOT_TRIED = "(inferred) not tried: "
 
 
 def _fixture(name):
@@ -194,30 +195,145 @@ def _try(variable, kind, run):
 def test_after_tries(tmp_path, tries, who):
     original = _run(tmp_path / "original")
     tried = [_try(variable, kind, _run(tmp_path / variable, **run)) for variable, kind, run in tries]
-    out = period.after_tries(original, tried)
+    out = period.after_tries(original, tried, len(tried))
     if who is None:
         assert out == []
     else:
         assert out[0].startswith(f"{HEAD}{who}: 1.500 for clk, 1.00 asked")
 
 
-def test_fix_and_report_say_the_same(tmp_path, fake_docker, monkeypatch, capsys):
-    flow, work = _two_tries(tmp_path, monkeypatch, -0.019, -0.018), tmp_path / "work"
-    for root in (flow, *(tmp_path / "sources").iterdir()):
+def _timed(flow, sources):
+    """Give aes copies a clock and an fmax that agrees with their setup slack."""
+    for root in (flow, *sources):
         sdc = root / "results" / "nangate45" / "aes" / "base" / "6_final.sdc"
         sdc.write_text(_sdc("0.8200"))
-    for root in (tmp_path / "sources").iterdir():
+    for root in (flow, *sources):
         path = run_dirs(root, "nangate45", "aes", "base")[0] / "6_report.json"
         data = json.loads(path.read_text())
         data[f"{FMAX}clk"] = 1e9 / (0.82 - data["finish__timing__setup__ws"])
         path.write_text(json.dumps(data))
+
+
+@pytest.mark.parametrize("max_tries,best,untried", [(2, C, None), (1, B, f"{C}=0")])
+def test_fix_and_report_say_the_same(tmp_path, fake_docker, monkeypatch, capsys, max_tries, best, untried):
+    monkeypatch.setattr(fixes, "_MAX_TRIES", max_tries)
+    flow, work = _two_tries(tmp_path, monkeypatch, -0.019, -0.018), tmp_path / "work"
+    _timed(flow, tuple((tmp_path / "sources").iterdir()))
     main(_timing_argv(work, flow, "--execute"))
     out = capsys.readouterr().out.splitlines()
-    at = next(i for i, x in enumerate(out) if x.startswith(f"{HEAD}{C} -> 0: "))
+    at = next(i for i, x in enumerate(out) if x.startswith(f"{HEAD}{best} -> 0: "))
     block = [x.strip() for x in out[at:-1]]
-    assert len(block) == 2 and out[-1].startswith(f"BEST: {C} -> 0: IMPROVED")
+    assert block[2].startswith("SUGGESTED CLOCK PERIOD: (inferred) ")
+    assert block[5:] == ([] if untried is None else [f"{NOT_TRIED}{untried}, which might meet the period you asked for"])
+    assert out[-1].startswith(f"BEST: {best} -> 0: IMPROVED")
     page = tmp_path / "report.html"
     assert _write_page(flow, page, "--fix-dir", str(work), d="aes") == 0
     chunks = [x for x in Page(page.read_text()).chunks if x.strip()]
     start = chunks.index(block[0])
-    assert chunks[start:start + 2] == block and chunks[start + 2] == out[-1]
+    assert chunks[start:start + len(block)] == block and chunks[start + len(block)] == out[-1]
+
+
+def test_every_setting_overridden(tmp_path, fake_docker, capsys):
+    flow = _aes(tmp_path / "original", abc_removed=True, ws=-0.019)
+    _timed(flow, ())
+    config = _aes_design(tmp_path)
+    with open(config, "a") as f:
+        f.write(f"override {B} = 1\noverride {C} = 1\n")
+    assert main(_timing_argv(tmp_path / "work", flow, "--design-config", str(config))) == 2
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith(f"{HEAD}the original run: ")
+    assert out[-1] == f"  {NOT_TRIED}{B}=0, {C}=0, which might meet the period you asked for"
+
+
+SUGGESTED = "SUGGESTED CLOCK PERIOD: (inferred) "
+
+
+@pytest.mark.parametrize("name,target", [
+    ("sky130hd_ibex_base", 10.066),
+    ("nangate45_ibex_tight_clock", 2.089),
+    ("sky130hd_gcd_tight_clock", None),
+])
+def test_target(name, target):
+    assert period.target(_fixture(name)) == target
+
+
+def test_large_miss_line():
+    run = _fixture("nangate45_ibex_tight_clock")
+    assert period.suggestion(run, run)[3].startswith("  (inferred) The miss is ")
+    small = _fixture("nangate45_gcd_base")
+    assert period.suggestion(small, small)[2:] == ["  (inferred) A new run at that period can still miss slightly"]
+
+
+@pytest.mark.parametrize("reached,shown", [(3.41515, "3.416"), (3.06, "3.060")])
+def test_target_rounds_up(tmp_path, reached, shown):
+    run = _run(tmp_path, ws=1.0 - reached, fmax={"clk": 1e9 / reached})
+    assert f"{period.target(run):.3f}" == shown
+
+
+@pytest.mark.parametrize("kinds,planned,suggested", [
+    (["not_improved", "not_improved"], 2, True),
+    (["not_improved", "inconclusive"], 2, False),
+    (["not_improved"], 2, False),
+])
+def test_suggestion_after_tries(tmp_path, kinds, planned, suggested):
+    original = _run(tmp_path / "original")
+    tried = [_try(f"V{n}", kind, _run(tmp_path / f"V{n}")) for n, kind in enumerate(kinds)]
+    out = period.after_tries(original, tried, planned)
+    assert out[0].startswith(f"{HEAD}the original run: ")
+    assert any(x.startswith(SUGGESTED) for x in out) == suggested
+
+
+def test_suggestion_keeps_the_best_setting(tmp_path):
+    original = _run(tmp_path / "original")
+    out = period.after_tries(original, [_try("ABC_AREA", "improved", _run(tmp_path / "best"))], 1)
+    assert f"{SUGGESTED}about 1.500 for clk, keeping ABC_AREA=0, if the design allows it" in out
+
+
+@pytest.mark.parametrize("done,untried", [
+    ([], "SKIP_INCREMENTAL_REPAIR=0, ABC_AREA=1"),
+    (["SKIP_INCREMENTAL_REPAIR"], "ABC_AREA=1"),
+    (["SKIP_INCREMENTAL_REPAIR", "ABC_AREA"], None),
+])
+def test_untried_settings_are_named(tmp_path, monkeypatch, done, untried):
+    changes = [TimingChange(v, new, "", (), ("5_1_grt", "repair_cmd", None), (), ())
+               for v, new in (("SKIP_INCREMENTAL_REPAIR", "0"), ("ABC_AREA", "1"))]
+    monkeypatch.setattr(fixes, "applicable_timing", lambda run, dx: changes)
+    original = _run(tmp_path / "original")
+    tried = [(c, verify.Verdict("not_improved", "not_improved"), _run(tmp_path / c.variable))
+             for c in changes if c.variable in done]
+    out = period.after_tries(original, tried, len(tried))
+    assert any(x.startswith(SUGGESTED) for x in out)
+    named = [x.strip() for x in out if x.strip().startswith(NOT_TRIED)]
+    assert named == ([] if untried is None else [f"{NOT_TRIED}{untried}, which might meet the period you asked for"])
+
+
+def test_no_suggestion_when_stale(tmp_path):
+    run = _run(tmp_path)
+    run.stale = ("6_report",)
+    assert period.target(run) is None and period.suggestion(run, run) == []
+
+
+def test_suggestion_names_a_hold_failure(tmp_path):
+    _run(tmp_path)
+    path = run_dirs(tmp_path, "p", "d", "t")[0] / "6_report.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "finish__timing__hold__ws": -0.1}))
+    run = _reingest(tmp_path)
+    assert period.suggestion(run, run)[-1] == ("  (inferred) It also fails hold, "
+                                               "which a longer period is not known to fix")
+
+
+@pytest.mark.parametrize("copied,synth,place", [
+    ("/sdc/c.sdc", None, "in /sdc/c.sdc  (1_2_yosys.log:1)"),
+    ("/sdc/c.sdc", _sdc("1.0000"), "in /sdc/c.sdc  (1_2_yosys.log:1)"),
+    (None, None, "in the design's SDC"),
+    ("/sdc/c.sdc", _sdc("2.0000"), "in the design's SDC"),
+])
+def test_suggestion_sdc_path(tmp_path, copied, synth, place):
+    _run(tmp_path)
+    if copied:
+        log = run_dirs(tmp_path, "p", "d", "t")[0] / "1_2_yosys.log"
+        log.write_text(f"exec cp {copied} /work/results/p/d/t/1_synth.sdc\nElapsed time: 0:01.00[h:]min:sec.\n")
+    if synth:
+        (tmp_path / "results" / "p" / "d" / "t" / "1_synth.sdc").write_text(synth)
+    run = _reingest(tmp_path)
+    assert period.suggestion(run, run)[1] == f"  set it where create_clock gets its period, {place}; fix does not edit it"

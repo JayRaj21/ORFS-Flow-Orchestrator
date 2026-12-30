@@ -31,7 +31,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 - Setup timing changes are only for runs with no logged error.
 - They are tried in the table's order. At most two are tried: the first two that apply.
 - The changes are not combined, and it stops after the first `FIXED`.
-- The clock period and I/O delays are never changed.
+- The clock period and I/O delays are never changed. When nothing tried meets setup timing, a period may be [suggested](#suggested-clock-period).
 - ORFS marks `REMOVE_ABC_BUFFERS` as deprecated.
 - `ABC_AREA=1` writes a different netlist. It gave better setup slack on some designs and worse on others.
 - `ABC_AREA=1` is not proposed when the netlist was mapped with `ABC_NEW`.
@@ -44,6 +44,18 @@ Where the runs go:
 - Before `BEST:`, `CLOCK PERIOD REACHED` may be printed, as in [diagnose](diagnose.md#setup-timing-blocks). It describes the best run after the tries, or the original run if none clearly helped. It is absent if a try met setup timing, or if no `BEST:` can be given because of the control run or changed files. The clock period is still never changed.
 - When no fix applies, it describes the original run and is printed before `NO KNOWN FIX APPLIES`.
 - The last line, `BEST:`, names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse.
+
+## Suggested clock period
+
+When nothing tried closes setup timing, `SUGGESTED CLOCK PERIOD` follows the `CLOCK PERIOD REACHED` block. It is inferred, and `fix` edits nothing.
+
+- It is printed when no fix applies, or when every planned try ran, was conclusive and none met setup timing. `report --fix-dir` shows the same lines.
+- The figure is the period reached, or the larger one if the worst path's I/O delay grows with the period, rounded up to three decimals. No margin is added, and a new run at that period can still miss slightly.
+- After tries it describes the best run and names the setting to keep.
+- A setting that applies to the original run and was not tried, because only two are tried or `config.mk` overrides it, is named on a `not tried` line. It might meet the period asked for.
+- It names the SDC that synthesis copied, as logged (it may be a path inside the container). If that is not clear, or its clock differs from the one used later, it says "in the design's SDC".
+- After a miss of half the period or more, expect to need longer.
+- It is not printed if the I/O delay is too coarse to scale, or if `6_report` is older than an earlier step.
 
 ## Routing adjustment
 

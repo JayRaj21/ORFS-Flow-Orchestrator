@@ -53,6 +53,7 @@ _OBS_PATTERNS = (
     ("yosys_module", re.compile(r"^(\d+(?:\.\d+)*)\. Mapping module '(.+)'\.")),
     ("abc9_step", re.compile(r"^(\d+(?:\.\d+)*)\. Executing ABC9\.")),
     ("abc_failed", re.compile(r'^Warning: ABC: execution of command ".*" failed: return code (-?\d+)\.')),
+    ("sdc_source", re.compile(r"^exec cp (\S+) \S+/1_synth\.sdc\s*$")),
 )
 _TMP_SUFFIX = ".tmp.log"  # ORFS renames it to .log when the step ends
 _TABLE_RE = re.compile(r"^Log\s.*\bElapsed\b.*Peak Memory")  # ORFS appends it only after success
@@ -67,7 +68,7 @@ _OBS_PATTERNS += (
 )
 _OUTPUT_DIRS = ("logs", "results", "reports", "objects")
 _STR_KINDS = {"GRT-0020", "GRT-0021", "DRT-0155", "repair_cmd", "openroad_version", "abc_script", "rtlil_sha1", "fastroute_tcl",
-              "yosys_module", "abc9_step", "abc_failed"}
+              "yosys_module", "abc9_step", "abc_failed", "sdc_source"}
 
 REPORTS = {
     "2_1_floorplan": "2_floorplan_final.rpt",

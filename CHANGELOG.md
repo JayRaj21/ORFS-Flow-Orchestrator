@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- When nothing `fix` tried closes setup timing, `fix` and `report --fix-dir` suggest a clock period, as an
+  inference, say which SDC to set it in, and name any setting that applies and was not tried. Nothing is edited.
+
 ## 0.3.0
 
 - `summary DIR [DIR ...]` prints one line for every run found under the directories: its status and final numbers.

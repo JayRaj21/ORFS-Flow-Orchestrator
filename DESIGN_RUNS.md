@@ -1315,3 +1315,41 @@ treated as ABC treats them. Not reported upstream.
 - The numbers leave out stale and unreached steps, as `compare` does.
 - ORFS records no make variables, so settings are not guessed: the run's path is its name.
 - No `--html`, sorting or best-run pick.
+
+## 2026-12-29 — `fix` suggests a clock period
+
+When nothing `fix` tried closes setup timing, it now prints a period to ask for, marked inferred. This supersedes, for
+`fix` only, the 2026-12-26 "Clock period reached" decision that the tool never says to use the reached period. No SDC
+is edited and no run is made at the suggested period.
+
+The figure is the reached period, or the I/O-scaled one if larger, rounded up to three decimals.
+
+What supports it, all sky130hd:
+
+- Three direct tests, new builds at a suggested period, of which one missed:
+
+| Design | New run at | Setup WS |
+| --- | --- | --- |
+| PicoRV32, asked 3.0, reached 3.659 (a 22% miss) | 3.66 | +0.0066, met |
+| SERV with `ABC_AREA=1` | 3.060 | +0.074, met |
+| SERV, asked 3.0, reached 3.415 | 3.416 | -0.025, missed by 0.7% |
+
+  PicoRV32 was built at 3.66, not the 3.659 the code would suggest. The two SERV builds ran at once. Because of the miss,
+  the line says "about", not "or longer", and always says a new run can still miss slightly.
+- After very large misses the figure was too low, in all four designs where a looser run also failed:
+
+| Design | Asked, miss | Figure from that run | A looser run then reached |
+| --- | --- | --- | --- |
+| SERV | 2.0, 67% | 3.337 | 3.415 at 3.0 (+2.3%) |
+| PicoRV32 | 2.0, 78% | 3.565 | 3.659 at 3.0 (+2.6%) |
+| ibex | 5.0, 79% | 8.929, or 9.911 with I/O delay scaled | 10.053 at 10.0 (+1.4% over 9.911) |
+| gcd | 0.6, 352% | 2.711 | 2.896 at 1.1 (+6.8%) |
+
+- The tool would not itself suggest the gcd figure: its I/O delay is too coarse to scale.
+- The ibex output delay is 20% of the period and the unscaled figure was off by 11%, so the scaled one is used.
+
+No margin is added: the evidence does not support a number. A miss of 50% or more gets a warning instead. That
+threshold is a judgment, with no evidence between misses of 22% and 67%.
+
+**Limits.** Three direct tests on two designs. Only the worst path's I/O delay is scaled. Nothing is suggested unless every
+planned try was run and was conclusive. A setting that applies and was not tried is named.

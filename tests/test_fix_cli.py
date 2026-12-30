@@ -480,7 +480,10 @@ def test_timing_without_a_candidate(tmp_path, capsys):
     assert (first, last) == ("nangate45/gcd/base: FIRST FAILURE 4_1_cts", "NO KNOWN FIX APPLIES")
     assert reached[0] == ("CLOCK PERIOD REACHED by this run: 0.493 for core_clock, 0.46 asked "
                           "(setup only, from fmax at 6_report)")
-    assert len(reached) == 3 and "needs about 0.501" in reached[1]
+    assert len(reached) == 6 and "needs about 0.501" in reached[1]
+    assert reached[3].startswith("SUGGESTED CLOCK PERIOD: (inferred) about 0.502 ns for core_clock, ")
+    assert reached[4].endswith("constraint.sdc  (1_2_yosys.log:196); fix does not edit it")
+    assert reached[5] == "  (inferred) A new run at that period can still miss slightly"
 
 
 def test_timing_without_synth_results(tmp_path, fake_docker, capsys):

@@ -1,11 +1,15 @@
-"""Say what clock period a finished run that misses setup reached, from its fmax at the final stage."""
+"""Say what clock period a finished run that misses setup reached, from its fmax at the final stage.
+
+When nothing tried closes timing, also suggest a period to ask for. Nothing is edited.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import ceil
 from typing import Iterable
 
-from . import timing, verify
+from . import fixes, timing, verify
 from .diagnosis import first_failure
 from .fixes import TimingChange
 from .model import FINAL_STAGE, Run
@@ -16,6 +20,7 @@ _PER_SECOND = (1e9, 1e12)  # ns, ps
 _TOLERANCE = 2e-4  # of the asked period
 _DELAY_ROUNDING = 0.01  # the path report prints delays to two decimals
 _SCALED_LIMIT = 0.01
+_LARGE_MISS = 0.5  # of the asked period
 
 
 @dataclass(frozen=True)
@@ -127,6 +132,46 @@ def brief(run: Run) -> list[str]:
     return out
 
 
+def target(run: Run) -> float | None:
+    """The period to suggest, rounded up to three decimals."""
+    r = reached(run)
+    if r is None or FINAL_STAGE in run.stale or (r.io_delay > 0 and r.scaled is None):
+        return None
+    period = r.period if r.scaled is None else max(r.period, r.scaled)
+    return ceil(period * 1000 - 0.001) / 1000  # the offset stops float noise from adding a step
+
+
+def _sdc_place(run: Run) -> str:
+    sources = [o for o in run.observations if o.kind == "sdc_source"]
+    synth = run.sdcs.get("1_synth.sdc")
+    if len({o.values[0] for o in sources}) != 1 or (synth and synth.clock != run.clock):
+        return "in the design's SDC"
+    first = sources[0]
+    return f"in {first.values[0]}  ({first.source.name}:{first.line})"
+
+
+def suggestion(run: Run, original: Run, keep: str | None = None) -> list[str]:
+    """A period to ask for, from run's layout. original names the SDC to set it in."""
+    period = target(run)
+    if period is None:
+        return []
+    r = reached(run)
+    unit = time_unit(run)
+    amount = f"{period:.3f}" + (f" {unit}" if unit else "")
+    keeping = f", keeping {keep}" if keep else ""
+    out = [f"SUGGESTED CLOCK PERIOD: (inferred) about {amount} for {r.clock}{keeping}, if the design allows it",
+           f"  set it where create_clock gets its period, {_sdc_place(original)}; fix does not edit it",
+           "  (inferred) A new run at that period can still miss slightly"]
+    miss = (r.period - r.asked) / r.asked
+    if miss >= _LARGE_MISS:
+        out.append(f"  (inferred) The miss is {miss:.0%} of the period. In 4 stored designs with misses this large, "
+                   f"a looser run reached 1 to 7% more, so expect to need longer")
+    dx = first_failure(run)
+    if also := " and ".join(name for name, why in (("hold", dx.hold), ("routing", dx.routing)) if why):
+        out.append(f"  (inferred) It also fails {also}, which a longer period is not known to fix")
+    return out
+
+
 def _met_setup(verdict: verify.Verdict, rerun: Run) -> bool:
     if verdict.kind not in ("fixed", "improved", "worse_elsewhere") and verdict.headline != verify.MET_UNCOMPARED:
         return False
@@ -134,11 +179,28 @@ def _met_setup(verdict: verify.Verdict, rerun: Run) -> bool:
     return ws is not None and ws >= 0
 
 
-def after_tries(original: Run, tried: list[tuple[TimingChange, verify.Verdict, Run]]) -> list[str]:
-    """The period of the best run after fix's tries, unless one of them already met setup."""
+def after_tries(original: Run, tried: list[tuple[TimingChange, verify.Verdict, Run]], planned: int) -> list[str]:
+    """The period of the best run after fix's tries, unless one of them already met setup.
+
+    A period is suggested only if every planned try was run and judged.
+    """
     if any(_met_setup(verdict, rerun) for _, verdict, rerun in tried):
         return []
+    run, who, keep = original, "the original run", None
     if best := verify.best_try(tried):
-        change, _, rerun = best
-        return lines(rerun, f"{change.variable} -> {change.new}")
-    return lines(original, "the original run")
+        change, _, run = best
+        who = f"{change.variable} -> {change.new}"
+        keep = fixes.setting(change.variable, change.new)
+    out = lines(run, who)
+    if len(tried) == planned and all(verdict.kind != "inconclusive" for _, verdict, _ in tried):
+        suggested = suggestion(run, original, keep)
+        out += suggested
+        if suggested and (untried := _untried(original, tried)):
+            out.append(f"  (inferred) not tried: {', '.join(untried)}, which might meet the period you asked for")
+    return out
+
+
+def _untried(original: Run, tried: list[tuple[TimingChange, verify.Verdict, Run]]) -> list[str]:
+    done = {(change.variable, change.new) for change, _, _ in tried}
+    return [fixes.setting(c.variable, c.new) for c in fixes.applicable_timing(original, first_failure(original))
+            if (c.variable, c.new) not in done]
