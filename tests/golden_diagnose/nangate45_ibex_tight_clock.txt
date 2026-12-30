@@ -1,4 +1,4 @@
-nangate45/ibex/base: 20 stages, 1011 findings
+nangate45/ibex/base: 20 stages, errors and numbered warnings: 1011
 FIRST FAILURE: 2_1_floorplan — setup worst slack is negative from there (-0.814) to 6_report (-0.888)
 WORST SETUP PATH at 6_report (6_finish.rpt:376): misses by 0.89 (74% of the 1.20 between its clock edges)
   from if_stage_i.instr_rdata_id_o[15]$_DFFE_PP_ (register)
@@ -7,7 +7,9 @@ WORST SETUP PATH at 6_report (6_finish.rpt:376): misses by 0.89 (74% of the 1.20
 CLOCK PERIOD REACHED: 2.088, asked 1.20 (core_clock, setup only)
   (inferred) A new run at that period can still miss
 REPAIR GAVE UP at 2_1_floorplan (2_1_floorplan.log:211, RSZ-0062): worst slack -1.186 -> -0.814
-WHAT TO DO: (inferred) try ABC_AREA=1, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try ABC_AREA=1, using
+  flow-orch fix --flow-dir tests/fixtures/nangate45_ibex_tight_clock --platform nangate45 --design ibex --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ns. Full detail: --verbose
 exit=1

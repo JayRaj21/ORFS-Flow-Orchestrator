@@ -1,4 +1,4 @@
-nangate45/gcd/base: 4 stages, 2 findings
+nangate45/gcd/base: 4 stages, errors and numbered warnings: 2
 FIRST FAILURE: 2_1_floorplan — 1 error message(s) logged
   [ERROR ODB-0137] In argument -clock_layers, min routing layer is greater than max routing layer.  (2_1_floorplan.log:26)
       category: config

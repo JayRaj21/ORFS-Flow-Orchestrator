@@ -196,7 +196,7 @@ A run can lose the original error and still fail, and the verdict says so.
 | Verdict | Meaning |
 | --- | --- |
 | `FIXED` | The original error is gone, no error is logged, and no step is cut off. Setup and hold slack were measured at `6_report`, the final routing DRC and antenna counts were recorded, and nothing fails |
-| `ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS` | A later error, or a setup, hold, routing DRC or antenna failure |
+| `ORIGINAL ERROR GONE; A DIFFERENT FAILURE REMAINS` | A later error, or a setup, hold, routing DRC or antenna failure |
 | `NOT FIXED` | The same error is logged, or another error stopped it before getting past that stage |
 | `INCONCLUSIVE` | The re-run cannot be judged |
 

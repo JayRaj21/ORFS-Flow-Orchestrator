@@ -544,6 +544,12 @@ def _copy_new(source: Path, output: Path) -> None:
             raise
 
 
+def _fix_command(a) -> str:
+    tag = [] if a.tag == "base" else ["--tag", a.tag]
+    return shlex.join(["flow-orch", "fix", "--flow-dir", str(a.flow_dir), "--platform", a.platform,
+                       "--design", a.design, *tag, "--work-dir", "NEW_DIR"])
+
+
 def _report(a) -> int:
     try:
         refusal = _refusal(a.output, a.force)
@@ -565,10 +571,7 @@ def _report(a) -> int:
         dx = first_failure(run)
         summary = report.summarize(run, dx)
         rows = trend.stage_rows(run)
-        tag = [] if a.tag == "base" else ["--tag", a.tag]
-        command = shlex.join(["flow-orch", "fix", "--flow-dir", str(a.flow_dir), "--platform", a.platform,
-                              "--design", a.design, *tag, "--work-dir", "NEW_DIR"])
-        todo = report.actions(run, dx, summary, rows, results, command,
+        todo = report.actions(run, dx, summary, rows, results, _fix_command(a),
                               docker.name_refusal(a.platform, a.design, a.tag))
         page = report.to_html(run, dx, summary, rows, todo, results, str(a.flow_dir),
                               time.strftime("%Y-%m-%d %H:%M"))
@@ -755,8 +758,9 @@ def main(argv=None) -> int:
     if not run.stages:
         print(f"no logs at {logs}", file=sys.stderr)
         return 2
-    summary = report.summarize(run, first_failure(run))
-    print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, {len(run.findings)} findings")
+    summary = report.summarize(run, first_failure(run), _fix_command(a))
+    print(f"{a.platform}/{a.design}/{a.tag}: {len(run.stages)} stages, "
+          f"errors and numbered warnings: {len(run.findings)}")
     if a.verbose:
         shown = (summary.head, summary.todo, summary.key, summary.messages, summary.detail, summary.notes)
     else:
@@ -765,5 +769,6 @@ def main(argv=None) -> int:
             key = [*key[:-1], f"{key[-1]} {pointer}"] if key else [pointer]
         shown = (summary.head, summary.brief, summary.notes, summary.todo, key)
     for line in (x for part in shown for x in part):
-        print(line)
+        # a path that is not valid UTF-8 must not replace the exit code with a traceback
+        print(line.encode(errors="backslashreplace").decode())
     return summary.exit_code

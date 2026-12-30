@@ -1,6 +1,8 @@
-asap7/gcd/base: 20 stages, 15 findings
+asap7/gcd/base: 20 stages, errors and numbered warnings: 15
 FIRST FAILURE: 2_1_floorplan — setup worst slack is negative from there (-131.470) to 6_report (-81.247)
-WHAT TO DO: (inferred) try ABC_AREA=1, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try ABC_AREA=1, using
+  flow-orch fix --flow-dir tests/fixtures/asap7_gcd_base --platform asap7 --design gcd --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ps.
   [WARNING RSZ-0062] Unable to repair all setup violations.  (2_1_floorplan.log:85)

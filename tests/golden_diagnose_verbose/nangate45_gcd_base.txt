@@ -1,4 +1,4 @@
-nangate45/gcd/base: 20 stages, 28 findings
+nangate45/gcd/base: 20 stages, errors and numbered warnings: 28
 FIRST FAILURE: 4_1_cts — setup worst slack is negative from there (-0.030) to 6_report (-0.033)
 WHAT TO DO: no known setting fixes this
   (inferred) change the design or ask for a longer period

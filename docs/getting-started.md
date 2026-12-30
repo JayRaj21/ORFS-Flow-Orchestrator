@@ -46,8 +46,8 @@ WHAT TO DO: no known setting fixes this
 
 ## 4. Fix
 `fix` without `--execute` is a dry run: it prints a plan and runs nothing.
-On `gcd-run` it prints `NO KNOWN FIX APPLIES` and suggests a clock period. The `constraint.sdc` it
-names is inside the image, so changing it needs your own copy of the design.
+On `gcd-run` it prints `NO KNOWN FIX APPLIES` and suggests a clock period. It also says that the
+`constraint.sdc` it names is inside the image, so changing it needs your own copy of the design.
 
 To see a fix work, use a stored run that fails because its core utilization is too high.
 
@@ -66,7 +66,7 @@ Add `--execute` to re-run the flow in Docker and compare:
 flow-orch fix --flow-dir tests/fixtures/nangate45_gcd_high_util --platform nangate45 --design gcd --work-dir fix-work --execute
 ```
 ```
-VERDICT: ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS: setup timing at 4_1_cts: setup worst slack is negative from 4_1_cts (-0.037) through the final measured stage 6_report (-0.035)
+VERDICT: ORIGINAL ERROR GONE; A DIFFERENT FAILURE REMAINS: setup timing at 4_1_cts: setup worst slack is negative from 4_1_cts (-0.037) through the final measured stage 6_report (-0.035)
   the original run stopped at 3_1_place_gp_skip_io, so it cannot show whether this was there before the change
 ```
 

@@ -1,7 +1,9 @@
-sky130hd/ibex/base: 20 stages, 110 findings
+sky130hd/ibex/base: 20 stages, errors and numbered warnings: 110
 FIRST FAILURE: 4_1_cts — setup worst slack is negative from there (-0.011) to 6_report (-0.053)
   got much worse at 5_1_grt: -0.011 -> -0.253
-WHAT TO DO: (inferred) try REMOVE_ABC_BUFFERS=0, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try REMOVE_ABC_BUFFERS=0, using
+  flow-orch fix --flow-dir tests/fixtures/sky130hd_ibex_base --platform sky130hd --design ibex --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ns.
   [WARNING RSZ-0062] Unable to repair all setup violations.  (5_1_grt.log:683)

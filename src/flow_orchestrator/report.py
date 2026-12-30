@@ -15,6 +15,7 @@ from .runner import docker
 MARKER = "<!doctype html><!-- flow-orch report -->"
 _SHOWN = 5  # evidence messages
 _TEXT_LIMIT = 400
+_FIX_NOTE = "Without --execute this only prints the plan. For your own design add --design-config."
 _JUDGED = ("Judged: logged errors, unfinished steps, setup and hold timing, and routing DRC and antenna violations "
            "left after detailed routing. KLayout DRC (make drc) is not judged.")
 _STYLE = """
@@ -96,15 +97,17 @@ def _no_final_setup(run: Run) -> str | None:
     return f"this run did not reach {FINAL_STAGE}, so no change is proposed"
 
 
-def _todo_lines(run: Run, dx: Diagnosis) -> list[str]:
+def _todo_lines(run: Run, dx: Diagnosis, command: str | None) -> list[str]:
     if dx.cut:
         return []
     proposal = fixes.propose(run, dx)
     if changes := [proposal[1]] if proposal else fixes.propose_timing(run, dx):
         settings = " or ".join(fixes.setting(c.variable, c.new) for c in changes)
         refused = docker.name_refusal(run.platform, run.design, run.tag)
-        using = "" if refused else ", using flow-orch fix --work-dir NEW_DIR"
-        return [f"WHAT TO DO: (inferred) try {settings}{using}"]
+        todo = f"WHAT TO DO: (inferred) try {settings}"
+        if refused or command is None:
+            return [todo]
+        return [f"{todo}, using", f"  {command}", f"  {_FIX_NOTE}"]
     if dx.onset is None and dx.hold is None:
         return []
     if why := _no_final_setup(run):
@@ -122,7 +125,7 @@ def _key_lines(run: Run, dx: Diagnosis) -> list[str]:
             f"  ends; {period.times(run)}."]
 
 
-def summarize(run: Run, dx: Diagnosis) -> Summary:
+def summarize(run: Run, dx: Diagnosis, command: str | None = None) -> Summary:
     head = cut_lines(dx.cut) if dx.cut else []
     abc = abc_failure_lines(run)
     if dx.first_failure is None:
@@ -135,7 +138,7 @@ def summarize(run: Run, dx: Diagnosis) -> Summary:
     first, *more = headline(run, dx)
     head = [*head, f"FIRST FAILURE: {first}", *more, *hold_lines(run, dx), *routing_lines(run, dx)]
     return Summary(status, 1, head, _message_lines(run, dx), _detail_lines(run, dx), _brief_lines(run, dx),
-                   _todo_lines(run, dx), _key_lines(run, dx), abc)
+                   _todo_lines(run, dx, command), _key_lines(run, dx), abc)
 
 
 def _rerun_counts(t: Tried) -> str:
@@ -213,7 +216,7 @@ def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, ref
     if refusal:
         return [*out, f"No fix command is given, because fix refuses this run: {refusal}"]
     out.append(f"{command} --timeout SECONDS" if timed_out else command)
-    out.append("Without --execute this only prints the plan. For your own design add --design-config.")
+    out.append(_FIX_NOTE)
     out.append(fixes.SETTINGS_NOTE)
     if not proposal and (missing := verify.missing_synth(run)):
         out.append(f"--execute will refuse: the original run has no readable {' or '.join(missing)}.")
@@ -381,7 +384,7 @@ def to_html(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], ac
         out += _fix_results(results)
     out += _table(run, dx, rows, summary.key)
     out += ["<h2>Detail</h2>",
-            _line(f"{name}: {len(run.stages)} stages, {len(run.findings)} findings"),
+            _line(f"{name}: {len(run.stages)} stages, errors and numbered warnings: {len(run.findings)}"),
             *map(_line, summary.brief)]
     full = _blocks(summary.messages, 2)
     if len(dx.evidence) > _SHOWN:
