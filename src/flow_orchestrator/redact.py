@@ -18,6 +18,8 @@ _END = r"(?![\w-]|\.\w)"  # so that /a/flow does not match in /a/flow2
 _TO_FILES = r"""(?=(?!/[^\s'"])|/[^\s'"]*?(?:(?<=/)(?:logs|reports|results|objects|designs)(?![\w-])|\.[A-Za-z]))"""
 _BEFORE_PATH = r"""[\s'"`<>:;,()=|]"""  # no brackets: net names have them
 _OPTION = r"(?:-[A-Za-z]|\+\w+\+|@)?"
+# a trailing slash is not taken, so it stays; %s is where another path to hide begins
+_BELOW = r"""(?:(?!%s)/+[^/\s'"`<>:;,=|]+)*"""
 
 
 def _parts(path: str) -> list[str]:
@@ -41,13 +43,26 @@ def _is_path(head: str, form: str | None) -> bool:
         return False
     if form and len(_parts(form)) == 1:  # /flow is not /mnt/flow
         return re.fullmatch(_OPTION, head) is not None
+    if form:
+        return True
     return re.match(r"[\w\\]", head) is None  # core/home/q is a net name
 
 
+def _short(below: str, users: set[str]) -> str:
+    """A path in a home directory, given by what follows the home: only its last name is shown."""
+    parts = _parts(below)
+    if not parts:
+        return "~"
+    name = parts[-1]
+    bare = name.rstrip(".)]}!?")
+    return f"…{name[len(bare):]}" if bare in users else f"…/{name}"
+
+
 def redactor(places: Sequence[tuple[str, Path]]) -> Callable[[str], str]:
-    """Replace each directory with its placeholder, and home directories with ~."""
+    """Replace each directory with its placeholder, and cut a path in a home directory to its last name."""
     found: dict[str, str] = {}
-    for placeholder, directory in [*places, ("~", Path(os.path.expanduser("~")))]:
+    home = os.path.expanduser("~")
+    for placeholder, directory in [*places, ("~", Path(home))]:
         for form in _forms(str(directory)):
             found.setdefault(form, placeholder)
     forms = sorted(found, key=len, reverse=True)
@@ -58,11 +73,22 @@ def redactor(places: Sequence[tuple[str, Path]]) -> Callable[[str], str]:
             patterns.append(_SEP + body)
         else:
             patterns.append(body + ("" if _parts(f)[0] == ".." else _TO_FILES))
-    pattern = re.compile("|".join(f"({p})" for p in [*patterns, _ANY_HOME]))
+    patterns.append(_ANY_HOME)
+    homes = [found[f] == "~" for f in forms] + [True]
+    stops = [p for p, f in zip(patterns, forms) if os.path.isabs(f)] + [_ANY_HOME]
+    below = _BELOW % "|".join(stops)
+    pattern = re.compile("|".join(f"(?P<p{i}>{p})" + (f"(?P<below{i}>{below})" if is_home else "")
+                                  for i, (p, is_home) in enumerate(zip(patterns, homes))))
 
     def replace(m: re.Match[str]) -> str:
-        form = forms[m.lastindex - 1] if m.lastindex <= len(forms) else None
+        i = next(i for i in range(len(patterns)) if m[f"p{i}"] is not None)
+        form = forms[i] if i < len(forms) else None
         head = re.split(_BEFORE_PATH, m.string[:m.start()])[-1]
-        return found.get(form, "~") if _is_path(head, form) else m[0]
+        if not _is_path(head, form):
+            return m[0]
+        if not homes[i]:
+            return found[form]
+        users = {os.path.basename(home), _parts(m[f"p{i}"])[-1]}
+        return _short(m[f"below{i}"], users)
 
     return lambda text: pattern.sub(replace, text)

@@ -47,7 +47,7 @@ def test_report_with_fix_dir(tmp_path, fake_docker, monkeypatch, capsys, relativ
     assert _report(flow, page, "--fix-dir", str(work), d="aes") == 0
     text = _shared(page)
     assert "<h2>Fix results</h2>" in page.read_text()
-    assert "in ~/designs/aes.sdc  (1_2_yosys.log:" in text
+    assert "in …/aes.sdc  (1_2_yosys.log:" in text
     assert f"/home/{USER}/designs/aes.sdc" in (logs / "1_2_yosys.log").read_text()
 
 
@@ -59,7 +59,7 @@ def test_logged_error(tmp_path):
     page = tmp_path / "out.html"
     assert _report(flow, page) == 0
     text = _shared(page)
-    assert "cannot read FLOW_DIR/a.sdc and ~/c." in text and "--flow-dir FLOW_DIR " in text
+    assert "cannot read FLOW_DIR/a.sdc and …/c." in text and "--flow-dir FLOW_DIR " in text
 
 
 def test_compare(tmp_path, capsys):
@@ -80,7 +80,7 @@ def test_home_and_symlink(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     redact = redactor([("FLOW_DIR", tmp_path / "link")])
     assert redact(f"{home}/real/logs:3 {tmp_path}/link/x") == "FLOW_DIR/logs:3 FLOW_DIR/x"
-    assert redact(f"-I{home}/inc {home}2 {tmp_path}/link2") == f"-I~/inc {home}2 {tmp_path}/link2"
+    assert redact(f"-I{home}/inc {home}2 {tmp_path}/link2") == f"-I…/inc {home}2 {tmp_path}/link2"
 
 
 def test_names_and_image_paths_are_left():
@@ -90,10 +90,10 @@ def test_names_and_image_paths_are_left():
 
 
 @pytest.mark.parametrize("text, expected", [
-    ("/home//alice/a.sdc", "~/a.sdc"),
-    ("/home/./alice/x", "~/x"),
+    ("/home//alice/a.sdc", "…/a.sdc"),
+    ("/home/./alice/x", "…/x"),
     ("/data/alice//flow/x /data/./alice/flow/y", "FLOW_DIR/x FLOW_DIR/y"),
-    ("-I/home/alice/inc /var/home/alice/x file:///Users/alice/x", "-I~/inc /var~/x file:~/x"),
+    ("-I/home/alice/inc /var/home/alice/x file:///Users/alice/x", "-I…/inc /var…/x file:…/x"),
     ("/net/h/data/alice/flow/x", "/net/hFLOW_DIR/x"),
 ])
 def test_written_otherwise(text, expected):
@@ -104,7 +104,23 @@ def test_net_names_are_not_homes(monkeypatch):
     monkeypatch.setenv("HOME", "/root")
     text = "core/home/state_reg/D top/root/z gen[0]/home/q"
     assert redactor([])(text) == text
-    assert redactor([])("-I/root/inc") == "-I~/inc"
+    assert redactor([])("-I/root/inc") == "-I…/inc"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("/home/alice/Code/x/constraint.sdc:12:3, line 4", "…/constraint.sdc:12:3, line 4"),
+    ("DESIGN_CONFIG=/home/alice/Code/x/config.mk", "DESIGN_CONFIG=…/config.mk"),
+    ("-v /home/alice/Code/x:/work/x /Users/bob/a/b/:/work", "-v …/x:/work/x …/b/:/work"),
+    ("'/home/alice/a/b.v', (/home/alice/a/c.v) /home/alice/a->/home/alice/d/e|f",
+     "'…/b.v', (…/c.v) …/a->…/e|f"),
+    ("/home/alice/x(1)/y[0]/z.v,/tmp/q", "…/z.v,/tmp/q"),
+    ("/home/alice /home/alice/ (/Users/alice): /home/alice/.", "~ ~/ (~): ~"),
+    ("/home/alice/alice /home/alice/src/alice/:1 /home/bob/bob", "… …/:1 …"),
+    ("/home/alice/My Designs/top/a.sdc", "…/My Designs/top/a.sdc"),
+])
+def test_only_the_last_name(monkeypatch, text, expected):
+    monkeypatch.setenv("HOME", "/home/alice")
+    assert redactor([])(text) == expected
 
 
 @pytest.mark.parametrize("flow", ["/flow", "/work", "/OpenROAD-flow-scripts/flow"])
@@ -132,3 +148,33 @@ def test_relative_dir_and_net_names(tmp_path, monkeypatch):
     assert redact(text) == text
     assert redact("--flow-dir core/alu ./core//alu/logs/a core/alu/config.mk core/alu/try1/results -Icore/alu") == (
         "--flow-dir FLOW_DIR ./FLOW_DIR/logs/a FLOW_DIR/config.mk FLOW_DIR/try1/results -IFLOW_DIR")
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("core/home/q/x(/home/ann/y)", "core/home/q/x(…/y)"),
+    ("u/home/reg/D(/home/ann/a/b.v)", "u/home/reg/D(…/b.v)"),
+    ("/OpenROAD-flow-scripts/home/a/b(/home/ann/secret/a.v)", "/OpenROAD-flow-scripts/home/a/b(…/a.v)"),
+    ("/home/ann/src/home/bob", "…/src~"),
+    ("/home/ann/a&/home/ann/b /home/ann/a+/home/ann/b", "…/a&…/b …/a+…/b"),
+    (r"/home/ann/a#/home/ann/b /home/ann/a\n/home/ann/b", r"…/a#…/b …/a\n…/b"),
+    ("{/home/ann/a}{/home/ann}", "{…/a}{~}"),
+    ("/home/ann/a.v(/home/ann/flow)", "…/a.v(FLOW_DIR)"),
+    ("/home/ann/src/ann. [/home/ann/ann]", "…. […]"),
+    ("(/home/ann/ann) {/home/ann/ann} /home/ann/ann! /home/ann/ann?", "(…) {…} …! …?"),
+    ("/mnt/My Disk/home/ann/x", "/mnt/My Disk…/x"),
+])
+def test_joined_paths(monkeypatch, text, expected):
+    monkeypatch.setenv("HOME", "/home/ann")
+    assert redactor([("FLOW_DIR", "/home/ann/flow")])(text) == expected
+
+
+@pytest.mark.parametrize("joiner", ["(", "&", "+", "#", "{", r"\n"])
+@pytest.mark.parametrize("prefix", [
+    "core/home/q/x", "u/home/reg/D", "/OpenROAD-flow-scripts/home/a/b", "/home/ann/a.v", "/home/bob/a",
+])
+@pytest.mark.parametrize("path", ["/home/ann", "/home/ann/y", "/home/ann/secret/a.v", "/home/ann/flow"])
+def test_joined_home_is_never_shown(monkeypatch, prefix, joiner, path):
+    if prefix.startswith("/OpenROAD") and joiner != "(":
+        pytest.skip("known limit: a path glued to an image path reads as part of it")
+    monkeypatch.setenv("HOME", "/home/ann")
+    assert "/home/ann" not in redactor([("FLOW_DIR", "/home/ann/flow")])(prefix + joiner + path)

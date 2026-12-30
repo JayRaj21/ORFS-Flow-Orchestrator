@@ -12,7 +12,8 @@ Says what got worse and better between an old and a new run of one design. It on
 - `--html` also writes the comparison as one page, with no script, and prints its path after the text.
 - The page says what the text says, apart from folder paths. Stage changes are collapsed under `BY STAGE`.
 - In the page, the `--flow-dir` directory is shown as `FLOW_DIR`, or as `OLD_FLOW_DIR` and `NEW_FLOW_DIR` if
-  the two differ. Your home directory, and any other `/home/NAME` or `/Users/NAME`, is shown as `~`.
+  the two differ. Any other path in your home directory, or in a `/home/NAME` or `/Users/NAME`, is cut to its last
+  name, `…/NAME`; the home itself is `~`. What can still show is listed for [`report`](report.md#paths-in-the-page).
 - A directory is replaced as given, as an absolute path and with symlinks resolved. A name with no `/` is left.
 - Other paths, and design, platform, tag and file names, are still in the page. Terminal output is not changed.
 - The name must end in `.html`. `--force` replaces an earlier `compare` or [`report`](report.md) page, never any other file.
