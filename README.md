@@ -8,6 +8,8 @@ For some failures it can also propose a make-variable change, re-run the flow an
 
 **Status:** early. Changes per release: [CHANGELOG.md](CHANGELOG.md).
 
+New here? Start with [Getting started](docs/getting-started.md).
+
 ## Install
 Needs Python 3.10+.
 ```
