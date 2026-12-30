@@ -1,4 +1,4 @@
-asap7/gcd/base: 20 stages, 15 findings
+asap7/gcd/base: 20 stages, errors and numbered warnings: 15
 FIRST FAILURE: 2_1_floorplan — setup worst slack is negative from there (-131.470) to 6_report (-81.247)
 WORST SETUP PATH at 6_report (6_finish.rpt:83): misses by 81.25 (26% of the 310.00 between its clock edges)
   from dpath.a_reg.out[7]$_DFFE_PP_ (register)
@@ -7,7 +7,9 @@ WORST SETUP PATH at 6_report (6_finish.rpt:83): misses by 81.25 (26% of the 310.
 CLOCK PERIOD REACHED: 391.247, asked 310.00 (core_clock, setup only)
   (inferred) A new run at that period can still miss
 REPAIR GAVE UP at 2_1_floorplan (2_1_floorplan.log:85, RSZ-0062): worst slack -141.886 -> -131.470
-WHAT TO DO: (inferred) try ABC_AREA=1, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try ABC_AREA=1, using
+  flow-orch fix --flow-dir tests/fixtures/asap7_gcd_base --platform asap7 --design gcd --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ps. Full detail: --verbose
 exit=1

@@ -1,4 +1,4 @@
-nangate45/gcd/base: 1 stages, 1 findings
+nangate45/gcd/base: 1 stages, errors and numbered warnings: 1
 FIRST FAILURE: 1_1_yosys_canonicalize — 1 error message(s) logged
   [ERROR YOSYS-ERROR] /OpenROAD-flow-scripts/flow/designs/nangate45/gcd/config.mk:1: syntax error, unexpected TOK_ID  (1_1_yosys_canonicalize.log:8)
       category: input

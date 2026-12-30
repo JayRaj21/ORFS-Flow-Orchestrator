@@ -1,4 +1,4 @@
-nangate45/gcd/base: 16 stages, 35 findings
+nangate45/gcd/base: 16 stages, errors and numbered warnings: 35
 FIRST FAILURE: 5_2_route — 1 error message(s) logged
   [ERROR DRT-0155] Guide in net _004_ uses layer metal5 (10) that is outside the allowed routing range [metal6 (12), metal10 (20)] with via access on [metal1 (2)].  (5_2_route.log:103)
       category: config

@@ -341,6 +341,22 @@ def test_diagnose_offers_fix_only_for_names_fix_accepts(tmp_path, capsys, tag, c
     assert ("flow-orch fix" in out) == command
 
 
+@pytest.mark.parametrize("tag, given", [("base", ""), ("v1", " --tag v1")])
+def test_diagnose_fix_command_can_be_pasted(tmp_path, capsys, tag, given):
+    flow = tmp_path / "my flow"
+    shutil.copytree(FIXTURES / "nangate45_gcd_high_util", flow, copy_function=shutil.copyfile)
+    for top in ("logs", "reports"):
+        base = flow / top / "nangate45" / "gcd" / "base"
+        if base.exists():
+            base.rename(base.with_name(tag))
+    main(_args("diagnose", flow, t=tag))
+    lines = capsys.readouterr().out.splitlines()
+    command = next(x for x in lines if x.startswith("  flow-orch fix")).strip()
+    assert command == (f"flow-orch fix --flow-dir '{flow}' --platform nangate45 --design gcd{given} "
+                       f"--work-dir NEW_DIR")
+    assert main([*shlex.split(command)[1:-1], str(tmp_path / "work")]) == 0
+
+
 def test_merge_without_layout(tmp_path):
     flow = _flow(tmp_path, {"6_report.json": _finish(0.5), "6_1_merge.log": FOOTER})
     results = flow / "results" / "nangate45" / "gcd" / "base"

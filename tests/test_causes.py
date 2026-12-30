@@ -296,6 +296,6 @@ def test_ingest_observations_and_finding_count(capsys):
     obs = [o for o in run.observations if o.kind == "IFP-0102"]
     assert [(o.values, o.source.name, o.line) for o in obs] == [((824.6,), "2_1_floorplan.log", 20)]
     _, out = _diagnose(fx, capsys)
-    assert out.splitlines()[0].endswith(f"{len(run.findings)} findings")
+    assert out.splitlines()[0].endswith(f"errors and numbered warnings: {len(run.findings)}")
     assert len(run.findings) == 4
     assert first_failure(run).first_failure == "4_1_cts"

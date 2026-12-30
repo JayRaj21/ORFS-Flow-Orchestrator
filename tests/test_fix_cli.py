@@ -56,7 +56,7 @@ def test_dry_run(tmp_path, fake_docker, capsys):
 
 
 @pytest.mark.parametrize("slack,code,verdict", [
-    (None, 1, "VERDICT: ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS: setup timing"),
+    (None, 1, "VERDICT: ORIGINAL ERROR GONE; A DIFFERENT FAILURE REMAINS: setup timing"),
     (0.1, 0, "VERDICT: FIXED"),
 ])
 def test_execute(tmp_path, fake_docker, monkeypatch, capsys, slack, code, verdict):
@@ -480,10 +480,11 @@ def test_timing_without_a_candidate(tmp_path, capsys):
     assert (first, last) == ("nangate45/gcd/base: FIRST FAILURE 4_1_cts", "NO KNOWN FIX APPLIES")
     assert reached[0] == ("CLOCK PERIOD REACHED by this run: 0.493 for core_clock, 0.46 asked "
                           "(setup only, from fmax at 6_report)")
-    assert len(reached) == 6 and "needs about 0.501" in reached[1]
+    assert len(reached) == 7 and "needs about 0.501" in reached[1]
     assert reached[3].startswith("SUGGESTED CLOCK PERIOD: (inferred) about 0.502 ns for core_clock, ")
     assert reached[4].endswith("constraint.sdc  (1_2_yosys.log:196); fix does not edit it")
-    assert reached[5] == "  (inferred) A new run at that period can still miss slightly"
+    assert reached[5].startswith("  That file is inside the image: ")
+    assert reached[6] == "  (inferred) A new run at that period can still miss slightly"
 
 
 def test_timing_without_synth_results(tmp_path, fake_docker, capsys):
@@ -849,7 +850,7 @@ def test_script_no_second_try_after_another_verdict(tmp_path, fake_docker, monke
     _script_tries(tmp_path, monkeypatch, first=-0.5)
     work = tmp_path / "work"
     assert main(_argv(work, "--execute", flow=CONGESTED)) == 1
-    assert "BUT THE RUN STILL FAILS: setup timing" in capsys.readouterr().out
+    assert "A DIFFERENT FAILURE REMAINS: setup timing" in capsys.readouterr().out
     assert not (work / f"try2_{F}").exists()
 
 

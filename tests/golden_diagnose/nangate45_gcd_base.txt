@@ -1,4 +1,4 @@
-nangate45/gcd/base: 20 stages, 28 findings
+nangate45/gcd/base: 20 stages, errors and numbered warnings: 28
 FIRST FAILURE: 4_1_cts — setup worst slack is negative from there (-0.030) to 6_report (-0.033)
 WORST SETUP PATH at 6_report (6_finish.rpt:86): misses by 0.03 (7% of the 0.46 between its clock edges)
   from dpath.a_reg.out[9]$_DFFE_PP_ (register)

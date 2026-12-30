@@ -1,6 +1,8 @@
-nangate45/aes/base: 20 stages, 22 findings
+nangate45/aes/base: 20 stages, errors and numbered warnings: 22
 FIRST FAILURE: 5_1_grt — setup worst slack is negative from there (-0.023) to 6_report (-0.021)
-WHAT TO DO: (inferred) try SKIP_INCREMENTAL_REPAIR=0, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try SKIP_INCREMENTAL_REPAIR=0, using
+  flow-orch fix --flow-dir tests/fixtures/nangate45_aes_base --platform nangate45 --design aes --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ns.
   no known timing-related message was logged at 5_1_grt

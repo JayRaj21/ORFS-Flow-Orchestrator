@@ -1,4 +1,4 @@
-nangate45/gcd/base: 3 stages, 1 findings
+nangate45/gcd/base: 3 stages, errors and numbered warnings: 1
 FIRST FAILURE: 1_synth — 1 error message(s) logged
   [ERROR TCL-ERROR] 1_2_yosys.sdc, 1 invalid command name "export"  (1_synth.log:11)
       meaning: A Tcl script stopped with an uncaught error. This id is made up by this tool; the text starts with the script name and line number.

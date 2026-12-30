@@ -1,8 +1,10 @@
-nangate45/gcd/base: 15 stages, 7 findings
+nangate45/gcd/base: 15 stages, errors and numbered warnings: 7
 FIRST FAILURE: 5_1_grt — 1 error message(s) logged
   [ERROR GRT-0116] Global routing finished with congestion. Check the congestion regions in the DRC Viewer.  (5_1_grt.log:264)
       meaning: Global routing finished with congestion (overflow). An error unless congestion is allowed or CUGR is used, when it is warning GRT-0115.
       what to try: Lower the layer adjustment in a copy of FASTROUTE_TCL
-WHAT TO DO: (inferred) try adjustment 0.2 in a copy of the routing script, passed as FASTROUTE_TCL, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try adjustment 0.2 in a copy of the routing script, passed as FASTROUTE_TCL, using
+  flow-orch fix --flow-dir tests/fixtures/nangate45_gcd_congestion --platform nangate45 --design gcd --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 Full detail: --verbose
 exit=1

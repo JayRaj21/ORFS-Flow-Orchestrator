@@ -47,7 +47,7 @@ A stored failing run.
 <!-- BEGIN sample: real output, lines omitted only -->
 ```
 $ flow-orch diagnose --flow-dir tests/fixtures/nangate45_gcd_util_75 --platform nangate45 --design gcd
-nangate45/gcd/base: 14 stages, 4 findings
+nangate45/gcd/base: 14 stages, errors and numbered warnings: 4
 FIRST FAILURE: 4_1_cts — 1 error message(s) logged
   [ERROR DPL-0038] Utilization greater than 100%, impossible to legalize  (4_1_cts.log:164)
       meaning: Detailed placement gave up: the movable cells plus the fixed cells inside the core need more than 100% of the core area.

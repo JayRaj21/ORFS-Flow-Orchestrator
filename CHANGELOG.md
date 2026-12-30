@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `diagnose` prints a `fix` command that can be pasted, with the `--flow-dir`, `--platform`, `--design` and `--tag`
+  that were given.
+- The clock period suggestion says when the SDC it names is inside the image.
+- The verdict `ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS` now reads
+  `ORIGINAL ERROR GONE; A DIFFERENT FAILURE REMAINS`. Verdict kinds, exit codes and `fix_result.json` are unchanged.
+- The `diagnose` and `report` header says `errors and numbered warnings`, not `findings`.
+
 ## 0.3.1
 
 - When nothing `fix` tried closes setup timing, `fix` and `report --fix-dir` suggest a clock period, as an

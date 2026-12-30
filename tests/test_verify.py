@@ -201,7 +201,7 @@ def test_hold_only_still_fails(logs):
     _set(logs, "6_report", "timing__hold__ws", -0.1)
     v = _judge(logs)
     assert v.kind == "still_fails"
-    assert v.headline == ("ORIGINAL FAILURE GONE, BUT THE RUN STILL FAILS: hold timing at 6_report: "
+    assert v.headline == ("ORIGINAL ERROR GONE; A DIFFERENT FAILURE REMAINS: hold timing at 6_report: "
                           "hold worst slack is negative at the final measured stage 6_report (-0.100)")
     assert v.notes == ("the original run stopped at 3_1_place_gp_skip_io, "
                        "so it cannot show whether this was there before the change",)

@@ -1,4 +1,4 @@
-nangate45/ibex/base: 20 stages, 1011 findings
+nangate45/ibex/base: 20 stages, errors and numbered warnings: 1011
 OK: no errors; setup worst slack at the final measured stage 6_report is 0.005
   merged layout not checked: the results have no final layout or database
 exit=0

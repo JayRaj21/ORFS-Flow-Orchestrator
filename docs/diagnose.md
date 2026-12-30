@@ -22,7 +22,9 @@ By default it prints the answer first.
 - For timing, the worst path at the last stage that measured it, `CLOCK PERIOD REACHED` and `REPAIR GAVE UP`, in short.
 - `LIKELY SET EARLIER (inferred)` for DPL-0038, FLW-0024 and DRT-0155, with the file and line of each log line it rests on.
 - `WHAT TO DO`, when a setting change can be proposed or a timing failure has none. Without setup slack at `6_report` it
-  says that no change is proposed, and why. The `flow-orch fix` command is left out if `fix` would refuse the run's names.
+  says that no change is proposed, and why. The `flow-orch fix` command repeats the `--flow-dir`, `--platform`,
+  `--design` and `--tag` given, and without `--execute` only prints the plan. For your own design add `--design-config`.
+  The command is left out if `fix` would refuse the run's names.
 - For timing, a `KEY` of the terms and the unit of time.
 - `Full detail: --verbose`, when `--verbose` has more to show.
 

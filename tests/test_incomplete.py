@@ -440,8 +440,10 @@ def test_abc_failure_is_noted_on_an_ok_run(logs, capsys):
 @pytest.mark.parametrize("folder, extra", [(GOLDEN, ()), (GOLDEN_VERBOSE, ("--verbose",))],
                          ids=["default", "verbose"])
 @pytest.mark.parametrize("name", sorted(p.stem for p in GOLDEN.glob("*.txt")))
-def test_diagnose_output_unchanged(name, folder, extra, capsys):
-    fx = FIXTURES / name
+def test_diagnose_output_unchanged(name, folder, extra, capsys, monkeypatch):
+    # the printed fix command repeats --flow-dir, so it is given relative to the repository
+    monkeypatch.chdir(FIXTURES.parent.parent)
+    fx = Path("tests") / "fixtures" / name
     m = json.loads((fx / "MANIFEST.json").read_text())
     rc = cli.main(["diagnose", *extra, "--flow-dir", str(fx), "--platform", m["platform"],
                    "--design", m["design"], "--tag", m["tag"]])

@@ -1,4 +1,4 @@
-sky130hd/ibex/base: 20 stages, 110 findings
+sky130hd/ibex/base: 20 stages, errors and numbered warnings: 110
 FIRST FAILURE: 4_1_cts — setup worst slack is negative from there (-0.011) to 6_report (-0.053)
   got much worse at 5_1_grt: -0.011 -> -0.253
 WORST SETUP PATH at 6_report (6_finish.rpt:337): misses by 0.05 (under 1% of the 10.00 between its clock edges)
@@ -17,7 +17,9 @@ NOTE: ABC failed in 1_2_yosys with return code 134, and Yosys only warned  (1_2_
   seen once elsewhere (sky130hd ibex): code 134 came from ABC's self-check,
     after the result was written; this run was not checked
   not judged: the log does not say whether this changed the netlist
-WHAT TO DO: (inferred) try REMOVE_ABC_BUFFERS=0, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try REMOVE_ABC_BUFFERS=0, using
+  flow-orch fix --flow-dir tests/fixtures/sky130hd_ibex_base --platform sky130hd --design ibex --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ns. Full detail: --verbose
 exit=1

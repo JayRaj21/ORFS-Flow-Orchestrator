@@ -21,6 +21,7 @@ _TOLERANCE = 2e-4  # of the asked period
 _DELAY_ROUNDING = 0.01  # the path report prints delays to two decimals
 _SCALED_LIMIT = 0.01
 _LARGE_MISS = 0.5  # of the asked period
+_IN_IMAGE = "in /OpenROAD-flow-scripts/"
 
 
 @dataclass(frozen=True)
@@ -159,9 +160,12 @@ def suggestion(run: Run, original: Run, keep: str | None = None) -> list[str]:
     unit = time_unit(run)
     amount = f"{period:.3f}" + (f" {unit}" if unit else "")
     keeping = f", keeping {keep}" if keep else ""
+    place = _sdc_place(original)
     out = [f"SUGGESTED CLOCK PERIOD: (inferred) about {amount} for {r.clock}{keeping}, if the design allows it",
-           f"  set it where create_clock gets its period, {_sdc_place(original)}; fix does not edit it",
-           "  (inferred) A new run at that period can still miss slightly"]
+           f"  set it where create_clock gets its period, {place}; fix does not edit it"]
+    if place.startswith(_IN_IMAGE):
+        out.append("  That file is inside the image: changing it needs your own copy of the design (--design-config)")
+    out.append("  (inferred) A new run at that period can still miss slightly")
     miss = (r.period - r.asked) / r.asked
     if miss >= _LARGE_MISS:
         out.append(f"  (inferred) The miss is {miss:.0%} of the period. In 4 stored designs with misses this large, "

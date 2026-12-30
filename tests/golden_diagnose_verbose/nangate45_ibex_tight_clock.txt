@@ -1,6 +1,8 @@
-nangate45/ibex/base: 20 stages, 1011 findings
+nangate45/ibex/base: 20 stages, errors and numbered warnings: 1011
 FIRST FAILURE: 2_1_floorplan — setup worst slack is negative from there (-0.814) to 6_report (-0.888)
-WHAT TO DO: (inferred) try ABC_AREA=1, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try ABC_AREA=1, using
+  flow-orch fix --flow-dir tests/fixtures/nangate45_ibex_tight_clock --platform nangate45 --design ibex --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ns.
   [WARNING RSZ-0062] Unable to repair all setup violations.  (2_1_floorplan.log:211)

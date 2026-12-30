@@ -261,7 +261,7 @@ def test_large_miss_line():
     run = _fixture("nangate45_ibex_tight_clock")
     assert period.suggestion(run, run)[3].startswith("  (inferred) The miss is ")
     small = _fixture("nangate45_gcd_base")
-    assert period.suggestion(small, small)[2:] == ["  (inferred) A new run at that period can still miss slightly"]
+    assert period.suggestion(small, small)[3:] == ["  (inferred) A new run at that period can still miss slightly"]
 
 
 @pytest.mark.parametrize("reached,shown", [(3.41515, "3.416"), (3.06, "3.060")])
@@ -327,6 +327,7 @@ def test_suggestion_names_a_hold_failure(tmp_path):
     ("/sdc/c.sdc", _sdc("1.0000"), "in /sdc/c.sdc  (1_2_yosys.log:1)"),
     (None, None, "in the design's SDC"),
     ("/sdc/c.sdc", _sdc("2.0000"), "in the design's SDC"),
+    ("/OpenROAD-flow-scripts/c.sdc", None, "in /OpenROAD-flow-scripts/c.sdc  (1_2_yosys.log:1)"),
 ])
 def test_suggestion_sdc_path(tmp_path, copied, synth, place):
     _run(tmp_path)
@@ -336,4 +337,6 @@ def test_suggestion_sdc_path(tmp_path, copied, synth, place):
     if synth:
         (tmp_path / "results" / "p" / "d" / "t" / "1_synth.sdc").write_text(synth)
     run = _reingest(tmp_path)
-    assert period.suggestion(run, run)[1] == f"  set it where create_clock gets its period, {place}; fix does not edit it"
+    out = period.suggestion(run, run)
+    assert out[1] == f"  set it where create_clock gets its period, {place}; fix does not edit it"
+    assert out[2].startswith("  That file is inside the image") == place.startswith("in /OpenROAD-flow-scripts/")

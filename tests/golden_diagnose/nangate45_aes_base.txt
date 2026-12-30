@@ -1,4 +1,4 @@
-nangate45/aes/base: 20 stages, 22 findings
+nangate45/aes/base: 20 stages, errors and numbered warnings: 22
 FIRST FAILURE: 5_1_grt — setup worst slack is negative from there (-0.023) to 6_report (-0.021)
 WORST SETUP PATH at 6_report (6_finish.rpt:86): misses by 0.02 (2% of the 0.82 between its clock edges)
   from u0.w[0][12]$_DFF_P_ (register)
@@ -6,7 +6,9 @@ WORST SETUP PATH at 6_report (6_finish.rpt:86): misses by 0.02 (2% of the 0.82 b
   arrives 1.00, required 0.98; 13 cells, largest cell delay 0.10: _21703_ (NOR2_X1)
 CLOCK PERIOD REACHED: 0.841, asked 0.82 (clk, setup only)
   (inferred) A new run at that period can still miss
-WHAT TO DO: (inferred) try SKIP_INCREMENTAL_REPAIR=0, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try SKIP_INCREMENTAL_REPAIR=0, using
+  flow-orch fix --flow-dir tests/fixtures/nangate45_aes_base --platform nangate45 --design aes --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
 KEY: slack = time to spare, negative is a miss; TNS = sum of negative slacks; endpoint = where a path
   ends; times in ns. Full detail: --verbose
 exit=1

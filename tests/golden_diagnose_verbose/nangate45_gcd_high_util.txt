@@ -1,6 +1,8 @@
-nangate45/gcd/base: 8 stages, 3 findings
+nangate45/gcd/base: 8 stages, errors and numbered warnings: 3
 FIRST FAILURE: 3_1_place_gp_skip_io — 1 error message(s) logged
-WHAT TO DO: (inferred) try CORE_UTILIZATION=45, using flow-orch fix --work-dir NEW_DIR
+WHAT TO DO: (inferred) try CORE_UTILIZATION=45, using
+  flow-orch fix --flow-dir tests/fixtures/nangate45_gcd_high_util --platform nangate45 --design gcd --work-dir NEW_DIR
+  Without --execute this only prints the plan. For your own design add --design-config.
   [ERROR FLW-0024] Place density exceeds 1.0 (current PLACE_DENSITY_LB_ADDON =  0.20). Please check if the value of  PLACE_DENSITY_LB_ADDON is between 0 and 0.99.  (3_1_place_gp_skip_io.log:11)
       category: capacity
       meaning: ORFS refused to start global or macro placement because the computed placement density is above 1.0.
