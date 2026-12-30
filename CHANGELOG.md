@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - When nothing `fix` tried closes setup timing, `fix` and `report --fix-dir` suggest a clock period, as an
   inference, say which SDC to set it in, and name any setting that applies and was not tried. Nothing is edited.
