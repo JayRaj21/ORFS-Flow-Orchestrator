@@ -193,10 +193,16 @@ def _tried_line(t: Tried, arrow: str) -> str:
 
 
 def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, refusal: str | None) -> list[str]:
-    fixed = next((t for t in tried.values() if t.verdict.kind == "fixed"), None)
-    if fixed:
-        return [f"FIXED on a re-run: keep {fixes.setting(fixed.variable, fixed.value)}. Nothing further to try."]
     proposal = fixes.propose(run, dx)
+    fixed = next((t for t in reversed(tried.values()) if t.verdict.kind == "fixed"), None)
+    if fixed:
+        rest = "Nothing further to try."
+        if proposal and (higher := proposal[1].higher):
+            t = tried.get(f"{fixes.shown_name(higher.variable)} -> {higher.new}")
+            if t is None or t.verdict.kind == "inconclusive":
+                rest = (f"{fixes.setting(higher.variable, higher.new)} was not judged; it would give a smaller core "
+                        f"if it builds.")
+        return [f"FIXED on a re-run: keep {fixes.setting(fixed.variable, fixed.value)}. {rest}"]
     if proposal:
         target, change = proposal
         proposed = []
@@ -216,7 +222,10 @@ def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, ref
             out.append(_tried_line(t, arrow))
         elif not blocked:
             untried = True
-            out.append(f"Try {fixes.shown_name(change.variable)} {arrow}. (inferred) {change.why}")
+            line = f"Try {fixes.shown_name(change.variable)} {arrow}. (inferred) {change.why}"
+            if proposal and change.higher:
+                line += f" If that is FIXED, fix also tries {change.higher.new}."
+            out.append(line)
     if not (untried or blocked or timed_out or mismatched or control_failed):
         return out
     if refusal:

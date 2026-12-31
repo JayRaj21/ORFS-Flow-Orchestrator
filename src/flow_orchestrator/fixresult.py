@@ -127,9 +127,12 @@ def load(fix_dir: Path, run: Run) -> Results:
     while step:
         chain.append(step)
         step = step.then
+    higher = proposal[1].higher if proposal else None
+    if higher:
+        chain.append(higher)
     controls = {(e["variable"], e["value"]): e for e in data["runs"] if e["dir"] == "control"}
     made = {(e["variable"], e["value"]) for e in data["runs"] if e["dir"] != "control"}
-    tried, judged = [], []
+    tried, judged, lowered = [], [], []
     inputs_failed = False
     for entry in data["runs"]:
         variable, value = entry["variable"], entry["value"]
@@ -156,6 +159,7 @@ def load(fix_dir: Path, run: Run) -> Results:
             continue
         if of_failure:
             verdict = verify.judge(run, proposal[0], change, rerun, status, timed_out)
+            lowered.append((change, verdict, rerun))
         else:
             control = None
             if not change.keeps_netlist and (saved := controls.get((variable, value))):
@@ -175,6 +179,8 @@ def load(fix_dir: Path, run: Run) -> Results:
             best = verify.NO_BEST
         elif inputs_failed:
             best = verify.NO_BEST_INPUTS
+        elif higher and data["planned"] > 1 and all(t.problem is None for t in tried):
+            best = verify.best_utilization(lowered)
         elif judged and all(t.problem is None for t in tried):
             best, reached = verify.best_line(judged), tuple(period.after_tries(run, judged, data["planned"]))
     return Results(tuple(tried), best, planned=data["planned"], finished=data["finished"],

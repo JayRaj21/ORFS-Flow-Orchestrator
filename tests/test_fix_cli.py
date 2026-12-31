@@ -26,18 +26,28 @@ def _snapshot(root):
             for p in root.rglob("*") if p.is_file()}
 
 
-def _prepared(tmp_path, slack=None):
-    run = tmp_path / "prepared"
+U = "CORE_UTILIZATION"
+
+
+def _prepared(tmp_path, slack=None, util=45, name="prepared"):
+    run = tmp_path / name
     shutil.copytree(FIXTURES / "nangate45_gcd_base" / "logs", run / "logs", copy_function=shutil.copyfile)
     logs = run_dirs(run, P, D, "base")[0]
     floorplan = logs / "2_1_floorplan.log"
-    floorplan.write_text(floorplan.read_text().replace("utilization: 55.00%", "utilization: 45.00%"))
+    floorplan.write_text(floorplan.read_text().replace("utilization: 55.00%", f"utilization: {util}.00%"))
     if slack is not None:
         path = logs / "6_report.json"
         data = json.loads(path.read_text())
         data.update({k: slack for k in data if k.endswith("timing__setup__ws")})
         path.write_text(json.dumps(data))
     return run
+
+
+def _util_tries(tmp_path, monkeypatch, first=0.1, second=0.1):
+    """A source directory for each try, at 45 and at 70."""
+    for n, util, slack in ((1, 45, first), (2, 70, second)):
+        _prepared(tmp_path, slack, util, f"sources/try{n}_{U}")
+    monkeypatch.setenv("FAKE_SRC", str(tmp_path / "sources"))
 
 
 def test_dry_run(tmp_path, fake_docker, capsys):
@@ -48,8 +58,12 @@ def test_dry_run(tmp_path, fake_docker, capsys):
     assert "PROPOSED CHANGE: CORE_UTILIZATION 95 -> 45" in out
     assert "observed 2_1_floorplan.log:15:" in out and "(inferred)" in out
     assert "not known from its logs" in out
-    assert f"COMMAND: mkdir -p {work.resolve()} && docker run --rm --name flow-orch-" in out
+    assert f"COMMAND: mkdir -p {work.resolve()}/try1_{U} && docker run --rm --name flow-orch-" in out
     assert "CORE_UTILIZATION=45" in out
+    then = out.split("THEN, only if that is FIXED: CORE_UTILIZATION 95 -> 70\n")[1]
+    assert then.startswith("  (inferred) ") and f"COMMAND: mkdir -p {work.resolve()}/try2_{U} && " in then
+    assert "CORE_UTILIZATION=70" in then
+    assert "Up to 2 runs, one after another, at most 1800 seconds each\n" in then
     assert out.endswith("DRY RUN: nothing was run; add --execute to run it\n")
     assert not work.exists()
     assert not (fake_docker / "calls").exists()
@@ -67,8 +81,53 @@ def test_execute(tmp_path, fake_docker, monkeypatch, capsys, slack, code, verdic
     out = capsys.readouterr().out
     assert "IMAGE: sha256:fake" in out and f"WORK DIR: {work.resolve()}" in out
     assert "MAKE: status 0," in out and verdict in out and "DRY RUN" not in out
-    assert (work / "make.out").is_file() and (work / "run.status").is_file()
+    assert (work / f"try1_{U}" / "make.out").is_file() and (work / f"try1_{U}" / "run.status").is_file()
     assert _snapshot(HIGH) == before
+
+
+ONLY_45 = f"BEST: {U} -> 45: the only one tried that is FIXED"
+
+
+def test_both_utilizations_fixed(tmp_path, fake_docker, monkeypatch, capsys):
+    _util_tries(tmp_path, monkeypatch, 0.5, 0.1)
+    floorplan = run_dirs(tmp_path / "sources" / f"try2_{U}", P, D, "base")[0] / "2_1_floorplan.log"
+    floorplan.write_text(floorplan.read_text().replace("1161.888 um^2", "800 um^2"))
+    assert main(_argv(tmp_path / "work", "--execute")) == 0
+    out = capsys.readouterr().out
+    assert len(_runs(fake_docker)) == 2 and out.count("VERDICT: FIXED") == 2
+    best = next(x for x in out.splitlines() if x.startswith("BEST: "))
+    assert best.startswith(f"BEST: {U} -> 70: the highest tried that is FIXED (core area 1162 -> 800 um^2, "
+                           f"setup WS 0.500 -> 0.100, hold WS ")
+
+
+@pytest.mark.parametrize("how", ["fails", "inconclusive", "timeout", "cannot start"])
+def test_second_utilization_not_fixed(tmp_path, fake_docker, monkeypatch, capsys, how):
+    _util_tries(tmp_path, monkeypatch, second=-1.0 if how == "fails" else 0.1)
+    extra = []
+    if how == "inconclusive":
+        shutil.rmtree(tmp_path / "sources" / f"try2_{U}" / "logs")
+        (tmp_path / "sources" / f"try2_{U}" / "empty").write_text("")
+    if how == "timeout":
+        monkeypatch.setenv("FAKE_HANG", f"try2_{U}")
+        extra = ["--timeout", "1"]
+    if how == "cannot start":
+        real = docker.run_container
+
+        def refuse_second(work_dir, *args):
+            if work_dir.name.startswith("try2"):
+                raise OSError("no")
+            return real(work_dir, *args)
+
+        monkeypatch.setattr(docker, "run_container", refuse_second)
+    assert main(_argv(tmp_path / "work", "--execute", *extra)) == 0
+    assert ONLY_45 in capsys.readouterr().out.splitlines()
+
+
+def test_first_utilization_not_fixed(tmp_path, fake_docker, monkeypatch, capsys):
+    _util_tries(tmp_path, monkeypatch, first=-1.0)
+    assert main(_argv(tmp_path / "work", "--execute")) == 1
+    out = capsys.readouterr().out
+    assert len(_runs(fake_docker)) == 1 and "BEST" not in out
 
 
 def test_execute_not_fixed(tmp_path, fake_docker, monkeypatch, capsys):
@@ -183,7 +242,7 @@ def test_unsafe_work_dir(fake_docker):
 def test_dry_run_quotes_work_dir(tmp_path, capsys):
     work = tmp_path / "a b"
     assert main(_argv(work)) == 0
-    assert f"COMMAND: mkdir -p '{work.resolve()}' && docker run" in capsys.readouterr().out
+    assert f"COMMAND: mkdir -p '{work.resolve()}/try1_{U}' && docker run" in capsys.readouterr().out
 
 
 def test_nonzero_status_with_complete_logs_is_inconclusive(tmp_path, fake_docker, monkeypatch, capsys):

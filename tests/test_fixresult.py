@@ -9,8 +9,8 @@ from flow_orchestrator import fixresult
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
-from test_fix_cli import (A, B, C, CONGESTED, F, HIGH, _abc_tries, _argv, _prepared, _script_tries,
-                          _timing_argv, _two_tries)
+from test_fix_cli import (A, B, C, CONGESTED, F, HIGH, ONLY_45, U, _abc_tries, _argv, _prepared, _script_tries,
+                          _timing_argv, _two_tries, _util_tries)
 from test_report import Page, _report
 
 SHOWN = ("VERDICT: ", "BEST: ")
@@ -24,6 +24,12 @@ def _fix(capsys, argv):
 def _page(tmp_path, flow, work, **ident):
     out = tmp_path / "report.html"
     assert _report(flow, out, "--fix-dir", str(work), "--force", **ident) == 0
+    return Page(out.read_text())
+
+
+def _page_without_fix(tmp_path, flow):
+    out = tmp_path / "report.html"
+    assert _report(flow, out) == 0
     return Page(out.read_text())
 
 
@@ -49,14 +55,16 @@ def _timing_fix(tmp_path, monkeypatch, capsys):
 def test_error_fix(tmp_path, fake_docker, monkeypatch, capsys, slack):
     flow, work, out = _error_fix(tmp_path, monkeypatch, capsys, slack)
     data = json.loads((work / "fix_result.json").read_text())
-    assert [(r["variable"], r["value"], r["dir"]) for r in data["runs"]] == [("CORE_UTILIZATION", "45", ".")]
+    runs = [(U, "45", f"try1_{U}"), *([(U, "70", f"try2_{U}")] if slack else [])]
+    assert [(r["variable"], r["value"], r["dir"]) for r in data["runs"]] == runs
     page = _page(tmp_path, flow, work)
-    assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 1
+    assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == (3 if slack else 1)
     assert "judged again from the re-run logs" in page.text.lower()
     if slack is None:
         assert "Keep CORE_UTILIZATION=45: it removed the original error" in page.text
     else:
-        assert "keep CORE_UTILIZATION=45. Nothing further to try." in page.text
+        assert ("keep CORE_UTILIZATION=45. CORE_UTILIZATION=70 was not judged; it would give a smaller core if it "
+                "builds.") in page.text
     assert "--work-dir NEW_DIR" not in page.text and "did not finish" not in page.text
     assert "FAILURE FOUND" in page.chunks
 
@@ -263,7 +271,7 @@ def test_change_no_longer_proposed(tmp_path, fake_docker, monkeypatch, capsys):
     flow, work, _ = _error_fix(tmp_path, monkeypatch, capsys)
     result = work / "fix_result.json"
     data = json.loads(result.read_text())
-    data["runs"][0]["value"] = "40"
+    data["runs"] = [{**data["runs"][0], "value": "40"}]
     result.write_text(json.dumps(data))
     page = _page(tmp_path, flow, work)
     assert "CORE_UTILIZATION -> 40: not shown: this change is no longer proposed for the original run" in page.chunks
@@ -295,7 +303,9 @@ def test_planted_symlink_is_replaced(tmp_path, fake_docker, monkeypatch, capsys)
 
     def plant(work_dir, *args):
         outcome = real(work_dir, *args)
-        (work_dir / "fix_result.json").symlink_to(victim)
+        link = work_dir.parent / "fix_result.json"
+        link.unlink(missing_ok=True)
+        link.symlink_to(victim)
         return outcome
 
     monkeypatch.setattr(docker, "run_container", plant)
@@ -312,7 +322,76 @@ def test_write_failure_only_warns(tmp_path, fake_docker, monkeypatch, capsys):
     assert main(_argv(tmp_path / "work", "--execute")) == 0
     captured = capsys.readouterr()
     assert "VERDICT: FIXED" in captured.out and "fix_result" not in captured.out
-    assert captured.err == "warning: could not write fix_result.json: disk full\n"
+    assert set(captured.err.splitlines()) == {"warning: could not write fix_result.json: disk full"}
+
+
+def _util_fix(tmp_path, monkeypatch, capsys, first=0.1, second=0.1):
+    _util_tries(tmp_path, monkeypatch, first, second)
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
+    code, out = _fix(capsys, _argv(work, "--execute", flow=flow))
+    return flow, work, code, out
+
+
+@pytest.mark.parametrize("first,second,advice", [
+    (0.1, 0.1, f"keep {U}=70. Nothing further to try."),
+    (0.5, 0.1, f"keep {U}=70. Nothing further to try."),
+    (0.1, -1.0, f"keep {U}=45. Nothing further to try."),
+], ids=["both fixed", "better slack at 45", "second fails"])
+def test_utilization_report(tmp_path, fake_docker, monkeypatch, capsys, first, second, advice):
+    flow, work, _, out = _util_fix(tmp_path, monkeypatch, capsys, first, second)
+    page = _page(tmp_path, flow, work)
+    assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 3
+    assert _results(page.chunks)[-1].startswith(f"BEST: {U} -> {70 if second > 0 else 45}: ")
+    assert advice in page.text
+
+
+def test_interrupted_second_utilization(tmp_path, fake_docker, monkeypatch, capsys):
+    real = docker.run_container
+
+    def interrupt_second(work_dir, *args):
+        if work_dir.name.startswith("try2"):
+            raise KeyboardInterrupt
+        return real(work_dir, *args)
+
+    monkeypatch.setattr(docker, "run_container", interrupt_second)
+    flow, work, code, out = _util_fix(tmp_path, monkeypatch, capsys)
+    assert code == 130 and "VERDICT: FIXED" in out and "BEST" not in out
+    page = _page(tmp_path, flow, work)
+    assert "The fix run did not finish: 1 of 2 planned tries recorded, so there is no BEST." in page.chunks
+    assert f"{U}=70 was not judged" in page.text
+
+
+def test_second_utilization_not_started(tmp_path, fake_docker, monkeypatch, capsys):
+    real = docker.run_container
+
+    def refuse_second(work_dir, *args):
+        if work_dir.name.startswith("try2"):
+            raise OSError("no")
+        return real(work_dir, *args)
+
+    monkeypatch.setattr(docker, "run_container", refuse_second)
+    flow, work, code, out = _util_fix(tmp_path, monkeypatch, capsys)
+    page = _page(tmp_path, flow, work)
+    assert code == 0 and _results(page.chunks) == _results(out.splitlines())
+    assert ONLY_45 in page.chunks
+
+
+def test_single_run_record_still_loads(tmp_path, fake_docker, monkeypatch, capsys):
+    flow, work, _, _ = _util_fix(tmp_path, monkeypatch, capsys)
+    shutil.copytree(work / f"try1_{U}", work, dirs_exist_ok=True, copy_function=shutil.copyfile)
+    record = json.loads((work / "fix_result.json").read_text())
+    record.update(planned=1, runs=[{**record["runs"][0], "dir": "."}])
+    (work / "fix_result.json").write_text(json.dumps(record))
+    page = _page(tmp_path, flow, work)
+    assert [x.split(":")[0] for x in _results(page.chunks)] == ["VERDICT"]
+    assert f"{U}=70 was not judged" in page.text
+
+
+def test_untried_utilization_names_the_second_value(tmp_path):
+    page = _page_without_fix(tmp_path, HIGH)
+    assert any(x.startswith(f"Try {U} 95 -> 45. (inferred) ") and x.endswith("If that is FIXED, fix also tries 70.")
+               for x in page.chunks)
 
 
 def test_dry_run_writes_nothing(tmp_path, capsys):

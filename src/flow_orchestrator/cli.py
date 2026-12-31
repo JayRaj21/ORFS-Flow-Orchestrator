@@ -450,20 +450,26 @@ def _fix(a) -> int:
         return 2
     if change.script:
         return _fix_script(a, run, target, change, make_vars, user)
-    work_dir = _work_dir(a, user)
-    if work_dir is None:
+    top = _work_dir(a, user)
+    if top is None:
         return 2
     if a.tag != "base" or user:
         make_vars["FLOW_VARIANT"] = a.tag
-    make_vars[change.variable] = change.new
-    if user:
-        report = _check_design(a, user, make_vars, change.variable)
-        if report is None:
-            return 2
-        if report.blocked:
-            print(f"error: {report.blocked}", file=sys.stderr)
-            return 2
-    container, cmd = _command(a, work_dir, make_vars, user)
+    steps = [change, *([change.higher] if change.higher else [])]
+    tries, reports = [], []
+    for n, step in enumerate(steps, 1):
+        changed = {**make_vars, step.variable: step.new}
+        if user:
+            report = _check_design(a, user, changed, step.variable)
+            if report is None:
+                return 2
+            if report.blocked:
+                print(f"error: {report.blocked}", file=sys.stderr)
+                return 2
+            reports.append(report)
+        directory = f"try{n}_{step.variable}" if change.higher else "."
+        work_dir = top / directory
+        tries.append((step, directory, work_dir, *_command(a, work_dir, changed, user)))
 
     print(f"{name}: FIRST FAILURE {target.stage} [ERROR {target.code}]")
     print(f"PROPOSED CHANGE: {change.variable} {change.old} -> {change.new}")
@@ -472,27 +478,45 @@ def _fix(a) -> int:
     print(f"  (inferred) {change.why}")
     print(fixes.SETTINGS_NOTE)
     if user:
-        _print_design(user, [report])
-    _print_command(work_dir, cmd)
+        _print_design(user, reports)
+    for n, (step, _, work_dir, _, cmd) in enumerate(tries, 1):
+        if n > 1:
+            print(f"THEN, only if that is FIXED: {step.variable} {step.old} -> {step.new}")
+            print(f"  (inferred) {step.why}")
+        _print_command(work_dir, cmd)
+    if len(tries) > 1:
+        print(f"Up to {len(tries)} runs, one after another, at most {a.timeout} seconds each")
     if not a.execute:
         print("DRY RUN: nothing was run; add --execute to run it")
         return 0
 
+    tried, records, all_recorded = [], [], True
     try:
         if _image(a) is None:
             return 2
         original_fp = _original_fingerprint(run)
-        ran = _run_and_ingest(a, work_dir, cmd, container)
+        for step, directory, work_dir, container, cmd in tries:
+            ran = _run_and_ingest(a, work_dir, cmd, container)
+            if ran is None:
+                if not tried:
+                    return 2
+                break
+            outcome, rerun = ran
+            verdict = verify.judge(run, target, step, rerun, outcome.status, outcome.timed_out)
+            _print_verdict(verdict)
+            tried.append((step, verdict, rerun))
+            all_recorded &= _record(top, run, original_fp, records, step, directory, outcome, rerun, len(tries),
+                                    False)
+            if verdict.kind != "fixed":
+                break
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 130
-    if ran is None:
-        return 2
-    outcome, rerun = ran
-    verdict = verify.judge(run, target, change, rerun, outcome.status, outcome.timed_out)
-    _print_verdict(verdict)
-    _record(work_dir, run, original_fp, [], change, ".", outcome, rerun, 1, True)
-    return _VERDICT_EXIT[verdict.kind]
+    if change.higher and (best := verify.best_utilization(tried)):
+        print(best)
+    if records:
+        _save(top, run, original_fp, records, len(tries), all_recorded)
+    return _VERDICT_EXIT[tried[0][1].kind]
 
 
 def _refusal(output: Path, force: bool) -> str | None:

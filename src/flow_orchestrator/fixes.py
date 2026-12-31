@@ -33,6 +33,7 @@ class Change:
     rerun_script: str = ""  # path the re-run must source instead of a value equal to new
     same_obs: tuple[str, ...] = ()  # observation kinds that must match the original
     then: Change | None = None  # tried only if this one hits the same error again
+    higher: Change | None = None  # tried only if this one is FIXED
 
 
 def lower_core_utilization(run: Run, finding: Finding) -> Change | None:
@@ -52,8 +53,14 @@ def lower_core_utilization(run: Run, finding: Finding) -> Change | None:
     why = (f"Design area was {filled:g}% at {area.stage} with utilization {old:g}, so "
            f"{old:g}*{_TARGET_UTILIZATION}/{filled:g} rounded down to a multiple of 5 gives {new}, "
            f"aiming for about {_TARGET_UTILIZATION}% at {area.stage}.")
-    return Change("CORE_UTILIZATION", f"{old:g}", str(new), why, (util, area), "IFP-0107",
-                  ("design__instance__area", "timing__setup__ws"))
+    change = Change("CORE_UTILIZATION", f"{old:g}", str(new), why, (util, area), "IFP-0107",
+                    ("design__instance__area", "timing__setup__ws"))
+    higher = math.floor((old + new) / 2 / 5) * 5
+    if higher <= new:
+        return change
+    why = (f"Halfway between {new}, the safe value, and {old:g}, which failed, rounded down to a multiple of 5 "
+           f"gives {higher}, a smaller core if it builds.")
+    return replace(change, higher=replace(change, new=str(higher), why=why))
 
 
 def full_core(run: Run, finding: Finding) -> Change | None:

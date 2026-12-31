@@ -57,6 +57,23 @@ def test_does_not_apply(tmp_path, floorplan):
     assert _propose(_synthetic(tmp_path, floorplan)) is None
 
 
+@pytest.mark.parametrize("old,filled,new,higher", [
+    ("95.00", 102, "45", "70"),
+    ("90.00", 92, "45", "65"),
+    ("95.00", 124, "35", "65"),
+    ("40.00", 55, "35", None),
+])
+def test_higher_utilization(tmp_path, old, filled, new, higher):
+    _, change = _propose(_synthetic(tmp_path, UTIL.format(old) + AREA.format(filled)))
+    assert change.new == new
+    if higher is None:
+        assert change.higher is None
+        return
+    assert (change.higher.variable, change.higher.old, change.higher.new) == (change.variable, change.old, higher)
+    assert change.higher.observed == change.observed and change.higher.same_design == change.same_design
+    assert change.higher.check_kind == change.check_kind and f"gives {higher}," in change.higher.why
+
+
 def test_last_utilization_line_counts(tmp_path):
     _, change = _propose(_synthetic(tmp_path, UTIL.format("50.00") + UTIL.format("95.00") + AREA.format(124)))
     assert (change.old, change.new) == ("95", "35")

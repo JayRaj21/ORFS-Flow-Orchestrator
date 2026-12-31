@@ -9,7 +9,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 
 ## What it does
 
-- It diagnoses the run. It proposes one change for an error (GRT-0116 can have a second step), or up to two for a setup timing failure.
+- It diagnoses the run. It proposes one change for an error (GRT-0116 can have a second step, and a lower utilization [a higher second value](#a-higher-utilization)), or up to two for a setup timing failure.
 - Without `--execute` it only prints the proposal and the Docker command. Nothing is run or written, and Docker is not called.
 - With `--execute` it runs the flow in Docker in `--work-dir`, compares each re-run with the original and prints a verdict.
 - `--work-dir` must be new or empty.
@@ -27,7 +27,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 | setup timing | `REMOVE_ABC_BUFFERS=0` | `2_1_floorplan` logged RSZ-0026 (buffers removed) and no `repair_timing` command |
 | setup timing | `ABC_AREA=1` | `1_2_yosys` logged ABC's speed script and an ABC pass |
 
-- The utilization change aims for about 50% design area at the last stage before the failure.
+- The utilization change aims for about 50% design area at the last stage before the failure. If that is `FIXED`, [one higher value](#a-higher-utilization) is tried.
 - Setup timing changes are only for runs with no logged error.
 - They are tried in the table's order. At most two are tried: the first two that apply.
 - The changes are not combined, and it stops after the first `FIXED`.
@@ -44,6 +44,19 @@ Where the runs go:
 - Before `BEST:`, `CLOCK PERIOD REACHED` may be printed, as in [diagnose](diagnose.md#setup-timing-blocks). It describes the best run after the tries, or the original run if none clearly helped. It is absent if a try met setup timing, or if no `BEST:` can be given because of the control run or changed files. The clock period is still never changed.
 - When no fix applies, it describes the original run and is printed before `NO KNOWN FIX APPLIES`.
 - The last line, `BEST:`, names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse.
+
+## A higher utilization
+
+The lowered utilization is on the safe side, so after it is `FIXED`, one higher value is tried for a smaller core.
+
+- The second value is halfway between the first value and the failing one, rounded down to a multiple of 5 (95 and 45 give 70). There is none if that is not above the first value.
+- The second run is made only if the first is `FIXED`. There is no third run.
+- A dry run prints both commands. `--execute` can run the flow twice, one after the other, and `--timeout` applies to each.
+- The runs use `<work-dir>/try1_CORE_UTILIZATION` and `try2_CORE_UTILIZATION`. With no second value, the one run uses `<work-dir>` itself.
+- If the second run cannot be started, the first one still counts.
+- `BEST:` names the highest value tried that is `FIXED`, not the one with the best slack. It shows core area, setup WS and hold WS of both runs, where logged, if both are `FIXED`. Check them, because the margin can be thin.
+- Without a `FIXED` run there is no `BEST:`.
+- The exit code is that of the first verdict. Ctrl-C during the second run still exits 130.
 
 ## Suggested clock period
 

@@ -71,7 +71,8 @@ VERDICT: ORIGINAL ERROR GONE; A DIFFERENT FAILURE REMAINS: setup timing at 4_1_c
 ```
 
 So the utilization error is fixed, and the run now gets far enough to miss timing.
-`--work-dir` must be new or empty. Details: [fix.md](fix.md).
+`--work-dir` must be new or empty. The re-run is in `fix-work/try1_CORE_UTILIZATION`; a higher utilization would be
+tried only if it were `FIXED`. Details: [fix.md](fix.md).
 
 ## 5. Make a report
 ```
@@ -95,7 +96,7 @@ you have none. Details: [report.md](report.md).
 
 For example, the run before the fix against the run after it, then both of your own runs in one table:
 ```
-flow-orch compare --flow-dir tests/fixtures/nangate45_gcd_high_util --new-flow-dir fix-work --platform nangate45 --design gcd
+flow-orch compare --flow-dir tests/fixtures/nangate45_gcd_high_util --new-flow-dir fix-work/try1_CORE_UTILIZATION --platform nangate45 --design gcd
 flow-orch summary ../gcd-run fix-work
 ```
 

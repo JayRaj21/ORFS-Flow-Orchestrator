@@ -1353,3 +1353,34 @@ threshold is a judgment, with no evidence between misses of 22% and 67%.
 
 **Limits.** Three direct tests on two designs. Only the worst path's I/O delay is scaled. Nothing is suggested unless every
 planned try was run and was conclusive. A setting that applies and was not tried is named.
+
+## 2026-12-30 — `fix` tries one higher utilization after a FIXED
+
+The lowered `CORE_UTILIZATION` aims low, so after it is `FIXED`, `fix --execute` now tries one value halfway back to
+the failing one, rounded down to a multiple of 5. `BEST:` names the highest `FIXED` value, not the best slack. The
+exit code is that of the first verdict.
+
+What stored runs showed before the change:
+
+| Design | Failed at | First value | Second value | What stored runs show |
+| --- | --- | --- | --- | --- |
+| sky130hd serv | 95 | 45, `FIXED` | 70 | 70 built: 0 DRC, 0 antenna, setup +4.596, hold +0.333. 75 and 80 hit GRT-0116 |
+| nangate45 ibex | 95 | 45, `FIXED` | 70 | 70 never run. 75 built: 0 DRC, 0 antenna, setup only +0.006, hold +0.015 |
+| sky130hd picorv32 | 90 | 45, `FIXED` | 65 | No run between 45 and 90, so unknown |
+| sky130hd riscv32i | 95 | 50, setup fails | not run | 65 completes, but setup also fails (-1.574). 75 hits GRT-0116 |
+| nangate45 gcd | 95 | 45, setup fails at the default clock | not run | 70 hits DPL-0038 |
+| sky130hd gcd | 95 | 35, setup fails | not run | 55, 70 and 80 all hit GPL-0301 |
+| sky130hd aes | 80 | 45 by the formula | not run | 45 hits GRT-0116 |
+
+Instance area and setup WS at floorplan were the same across utilizations on serv, riscv32i, aes and sky130hd gcd, so
+the same-design check holds for the second run.
+
+No third run: on serv the next midpoint is 80, which failed. Going down after a failed second value might help
+nangate45 gcd, but that is one small design.
+
+Run with the new code on serv at 95: 45 and 70 were both `FIXED` (115 and 199 seconds), and
+`BEST: CORE_UTILIZATION -> 70` showed core area 122197 -> 78871 um^2, setup WS 4.972 -> 4.596 and hold WS
+0.335 -> 0.333.
+
+**Limits.** Only serv shows the exact second value building. A second run can be slow in detailed routing and is
+limited only by `--timeout`.
