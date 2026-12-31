@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A `NEAR MISS:` line now depends only on the timing at `6_report`, so a run that missed by more at an earlier stage
+  and recovered gets one.
+
 ## 0.3.7
 
 - After `BEST:` for a utilization fix, `fix --execute` and `report --fix-dir` add a `NEAR MISS:` line for each higher

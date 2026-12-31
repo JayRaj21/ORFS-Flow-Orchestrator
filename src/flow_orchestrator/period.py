@@ -228,8 +228,7 @@ def _near_miss(change: Change, run: Run) -> str | None:
     final = {kind: -ws for kind, suffix in (("setup", _SETUP), ("hold", _HOLD))
              if (ws := run.metric(FINAL_STAGE, suffix)) is not None and ws < 0}
     limit = _NEAR_MISS * period * (1 + 1e-9)  # float noise must not exclude a miss of exactly the limit
-    if not final or any((ws := run.metric(s.id, suffix)) is not None and -ws > limit
-                        for s in run.stages for suffix in (_SETUP, _HOLD)):
+    if not final or max(final.values()) > limit:  # earlier stages may miss by more: the flow can repair that
         return None
     kind, miss = max(final.items(), key=lambda item: item[1])
     unit = time_unit(run)

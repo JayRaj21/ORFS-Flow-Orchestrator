@@ -72,9 +72,8 @@ The lowered utilization is on the safe side, so after it is `FIXED`, a higher va
 - Without a `FIXED` run there is no `BEST:`.
 - A `NEAR MISS:` line after `BEST:` names each higher value that missed only timing by little, highest first, with its
   worst miss at `6_report`. It needs a judged run that completed with no error and no routing DRC or antenna failure,
-  and no stage with setup or hold slack worse than -1% of the clock period. The period is the shortest one in the run's
-  SDC; if that is not known, there is no line. It changes neither `BEST:`, the verdicts nor the exit code. Because
-  every stage must be within 1%, a design with large early-stage negative slack gets no note.
+  with setup and hold slack at `6_report` no worse than -1% of the clock period. Earlier stages may have missed by more. The period is the shortest one in the run's
+  SDC; if that is not known, there is no line. It changes neither `BEST:`, the verdicts nor the exit code.
 - The exit code is that of the first verdict. Ctrl-C during a later run still exits 130.
 
 ## Suggested clock period
