@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.8
 
 - A `NEAR MISS:` line now depends only on the timing at `6_report`, so a run that missed by more at an earlier stage
   and recovered gets one.
