@@ -1394,3 +1394,23 @@ Run with the new code on serv at 95: 45 and 70 were both `FIXED` (115 and 199 se
 
 **Limits.** Only serv shows the exact second value building. A second run can be slow in detailed routing and is
 limited only by `--timeout`.
+
+## 2026-12-30 — Utilization tries on sky130hd picorv32
+
+`fix --execute` (0.3.4) on a picorv32 run that failed detailed placement (`DPL-0036`) at `CORE_UTILIZATION=90`, then
+one more run by hand at 55.
+
+| Utilization | Result | Core area, um^2 | Final setup WS, ns | Seconds |
+| --- | --- | --- | --- | --- |
+| 45 (first try) | `FIXED` | 185433 | 4.063 | 238 |
+| 55 (by hand, not `fix`) | No errors, setup and hold met, 0 DRC, 0 antenna | 151726 | 4.170 | 264 |
+| 65 (second try) | `DPL-0036` gone, `GRT-0116` at global routing | | | 75 |
+
+`BEST:` named 45. So the second value raised the result on serv and not on picorv32.
+
+Here a third value between 45 and the failed second one would have given an 18% smaller core. On serv the next value
+would have been 80, after a second value that was `FIXED`, and 80 is known to fail. A third try only after a
+failed second one is therefore a candidate; it is not implemented, and this is one design.
+
+**Limits.** 55 was run with `make` directly, so it did not get the same-design check that `fix` makes. No value between
+55 and 65 was tried.
