@@ -195,6 +195,8 @@ def _tried_line(t: Tried, arrow: str) -> str:
 def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, refusal: str | None) -> list[str]:
     proposal = fixes.propose(run, dx)
     fixed = next((t for t in reversed(tried.values()) if t.verdict.kind == "fixed"), None)
+    if fixed and proposal and proposal[1].higher:  # the highest value, as BEST does, not the last recorded
+        fixed = max((t for t in tried.values() if t.verdict.kind == "fixed"), key=lambda t: float(t.value))
     if fixed:
         rest = "Nothing further to try."
         if proposal and (higher := proposal[1].higher):
