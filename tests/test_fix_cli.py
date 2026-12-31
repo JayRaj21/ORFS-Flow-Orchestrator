@@ -152,7 +152,7 @@ def test_near_miss(tmp_path, fake_docker, monkeypatch, capsys, period, setup, ho
         assert lines[best + 1] == expected
 
 
-@pytest.mark.parametrize("how", ["error", "drc", "antenna", "earlier stage", "no sdc", "faster clock", "no hold", "no best"])
+@pytest.mark.parametrize("how", ["error", "drc", "antenna", "no sdc", "faster clock", "no hold", "no best"])
 def test_no_near_miss(tmp_path, fake_docker, monkeypatch, capsys, how):
     _util_tries(tmp_path, monkeypatch, first=-1.0 if how == "no best" else 0.1, second=0.1, third=-1.0)
     _timed(tmp_path, 2, 70, 2.2, -0.004, clocks=(0.3,) if how == "faster clock" else ())
@@ -166,10 +166,6 @@ def test_no_near_miss(tmp_path, fake_docker, monkeypatch, capsys, how):
         data = json.loads(path.read_text())
         key = "detailedroute__route__drc_errors" if how == "drc" else "detailedroute__antenna__violating__nets"
         path.write_text(json.dumps({**data, key: 1}))
-    if how == "earlier stage":
-        path = logs / "4_1_cts.json"
-        data = json.loads(path.read_text())
-        path.write_text(json.dumps({**data, "cts__timing__setup__ws": -0.03}))
     if how == "no sdc":
         shutil.rmtree(source / "results")
     if how == "no hold":
@@ -179,6 +175,16 @@ def test_no_near_miss(tmp_path, fake_docker, monkeypatch, capsys, how):
     main(_argv(tmp_path / "work", "--execute"))
     out = capsys.readouterr().out
     assert not _near(out) and ("BEST: " in out) == (how != "no best")
+
+
+def test_near_miss_ignores_earlier_stages(tmp_path, fake_docker, monkeypatch, capsys):
+    _util_tries(tmp_path, monkeypatch, second=0.1)
+    _timed(tmp_path, 2, 70, 2.2, -0.004)
+    path = run_dirs(tmp_path / "sources" / f"try2_{U}", P, D, "base")[0] / "4_1_cts.json"
+    data = json.loads(path.read_text())
+    path.write_text(json.dumps({**data, "cts__timing__setup__ws": -2.0}))
+    main(_argv(tmp_path / "work", "--execute"))
+    assert _near(capsys.readouterr().out) == [_miss(70, "setup", "0.004 ns", "0.2%")]
 
 
 def test_near_miss_without_hold_paths(tmp_path, fake_docker, monkeypatch, capsys):
