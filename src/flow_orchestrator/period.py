@@ -10,11 +10,14 @@ from math import ceil
 from typing import Iterable
 
 from . import fixes, timing, verify
-from .diagnosis import first_failure
-from .fixes import TimingChange
-from .model import FINAL_STAGE, Run
+from .diagnosis import first_failure, format_hold, unmeasured_routing, unwritten_layout, why_unverified
+from .fixes import Change, TimingChange
+from .ingest import LATE_SDCS, shortest_period
+from .model import FINAL_STAGE, Run, Severity
 
 _SETUP = "timing__setup__ws"
+_HOLD = "timing__hold__ws"
+_NEAR_MISS = 0.01  # of the clock period
 _FMAX_CLOCK = "timing__fmax__clock:"
 _PER_SECOND = (1e9, 1e12)  # ns, ps
 _TOLERANCE = 2e-4  # of the asked period
@@ -208,3 +211,40 @@ def _untried(original: Run, tried: list[tuple[TimingChange, verify.Verdict, Run]
     done = {(change.variable, change.new) for change, _, _ in tried}
     return [fixes.setting(c.variable, c.new) for c in fixes.applicable_timing(original, first_failure(original))
             if (c.variable, c.new) not in done]
+
+
+def _only_timing_judged(run: Run) -> bool:
+    return (all(run.recorded(FINAL_STAGE, suffix) is not None for suffix in (_SETUP, _HOLD))
+            and not any(f.severity == Severity.ERROR for f in run.findings)
+            and not ((dx := first_failure(run)).cut or dx.routing)
+            and not (why_unverified(run) or unwritten_layout(run) or unmeasured_routing(run)))
+
+
+def _near_miss(change: Change, run: Run) -> str | None:
+    sdc = next((run.sdcs[name] for name in LATE_SDCS if name in run.sdcs), None)
+    period = sdc and shortest_period(sdc)
+    if period is None or not _only_timing_judged(run):
+        return None
+    final = {kind: -ws for kind, suffix in (("setup", _SETUP), ("hold", _HOLD))
+             if (ws := run.metric(FINAL_STAGE, suffix)) is not None and ws < 0}
+    limit = _NEAR_MISS * period * (1 + 1e-9)  # float noise must not exclude a miss of exactly the limit
+    if not final or any((ws := run.metric(s.id, suffix)) is not None and -ws > limit
+                        for s in run.stages for suffix in (_SETUP, _HOLD)):
+        return None
+    kind, miss = max(final.items(), key=lambda item: item[1])
+    unit = time_unit(run)
+    amount = format_hold(-miss).removeprefix("-") + (f" {unit}" if unit else "")
+    share = miss / period * 100
+    percent = f"{share:.1f}%" if share >= 0.05 else "under 0.1%"
+    return (f"NEAR MISS: {change.variable} {change.new} missed {kind} by {amount} ({percent} of the clock period); "
+            f"no errors, DRC or antenna failures")
+
+
+def near_misses(tried: list[tuple[Change, verify.Verdict, Run]]) -> list[str]:
+    """A line for each value above the highest FIXED one that missed only timing, and by little."""
+    best = max((float(change.new) for change, verdict, _ in tried if verdict.kind == "fixed"), default=None)
+    if best is None:
+        return []
+    higher = sorted((item for item in tried if item[1].kind == "still_fails" and float(item[0].new) > best),
+                    key=lambda item: float(item[0].new), reverse=True)
+    return list(dict.fromkeys(line for change, _, run in higher if (line := _near_miss(change, run))))

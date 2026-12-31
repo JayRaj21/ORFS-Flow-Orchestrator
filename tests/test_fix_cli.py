@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fakedocker import fake_docker  # noqa: F401
 
-from flow_orchestrator import designfiles
+from flow_orchestrator import designfiles, ingest
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
@@ -102,6 +102,125 @@ def test_both_utilizations_fixed(tmp_path, fake_docker, monkeypatch, capsys):
     best = next(x for x in out.splitlines() if x.startswith("BEST: "))
     assert best.startswith(f"BEST: {U} -> 70: the highest tried that is FIXED (core area 1162 -> 800 um^2, "
                            f"setup WS 0.500 -> 0.100, hold WS ")
+
+
+def _timed(tmp_path, n, util, period, setup, hold=None, per_second=1e9, clocks=()):
+    """Give a try an SDC and final slacks, with an fmax that fixes the time unit."""
+    source = tmp_path / "sources" / f"try{n}_{U}"
+    results = source / "results" / P / D / "base"
+    results.mkdir(parents=True)
+    (results / "6_final.sdc").write_text("".join(
+        f"create_clock -name clk{i} -period {p} [get_ports {{clk{i}}}]\n" for i, p in enumerate((period, *clocks))))
+    logs = run_dirs(source, P, D, "base")[0]
+    for path in (logs / "4_1_cts.json", logs / "5_1_grt.json"):  # the fixture misses by more than the limit there
+        data = json.loads(path.read_text())
+        path.write_text(json.dumps({k: 0.001 if k.endswith("timing__setup__ws") else v for k, v in data.items()}))
+    path = logs / "6_report.json"
+    data = json.loads(path.read_text())
+    data.update({"finish__timing__setup__ws": setup, "finish__timing__fmax": per_second / (period - setup)})
+    if hold is not None:
+        data["finish__timing__hold__ws"] = hold
+    path.write_text(json.dumps(data))
+
+
+def _near(out):
+    return [x for x in out.splitlines() if x.startswith("NEAR MISS: ")]
+
+
+def _miss(util, what, amount, percent):
+    return (f"NEAR MISS: {U} {util} missed {what} by {amount} ({percent} of the clock period); "
+            f"no errors, DRC or antenna failures")
+
+
+@pytest.mark.parametrize("period,setup,hold,per_second,expected", [
+    (2.2, -0.004, None, 1e9, _miss(70, "setup", "0.004 ns", "0.2%")),
+    (300, -0.9, None, 1e12, _miss(70, "setup", "0.900 ps", "0.3%")),
+    (2.2, -0.022, None, 1e9, _miss(70, "setup", "0.022 ns", "1.0%")),
+    (2.2, -0.0221, None, 1e9, None),
+    (2.2, 0.1, -0.004, 1e9, _miss(70, "hold", "0.004 ns", "0.2%")),
+    (2.2, -0.004, -0.01, 1e9, _miss(70, "hold", "0.010 ns", "0.5%")),
+], ids=["ns", "ps", "at the limit", "past the limit", "hold", "worst of both"])
+def test_near_miss(tmp_path, fake_docker, monkeypatch, capsys, period, setup, hold, per_second, expected):
+    _util_tries(tmp_path, monkeypatch, second=0.1)
+    _timed(tmp_path, 2, 70, period, setup, hold, per_second)
+    assert main(_argv(tmp_path / "work", "--execute")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    best = next(i for i, x in enumerate(lines) if x.startswith("BEST: "))
+    assert lines[best].startswith(f"BEST: {U} -> 55: ")
+    assert _near("\n".join(lines)) == ([expected] if expected else [])
+    if expected:
+        assert lines[best + 1] == expected
+
+
+@pytest.mark.parametrize("how", ["error", "drc", "antenna", "earlier stage", "no sdc", "faster clock", "no hold", "no best"])
+def test_no_near_miss(tmp_path, fake_docker, monkeypatch, capsys, how):
+    _util_tries(tmp_path, monkeypatch, first=-1.0 if how == "no best" else 0.1, second=0.1, third=-1.0)
+    _timed(tmp_path, 2, 70, 2.2, -0.004, clocks=(0.3,) if how == "faster clock" else ())
+    source = tmp_path / "sources" / f"try2_{U}"
+    logs = run_dirs(source, P, D, "base")[0]
+    if how == "error":
+        with open(logs / "6_report.log", "a") as f:
+            f.write("[ERROR GUI-0001] failed\n")
+    if how in ("drc", "antenna"):
+        path = logs / "5_2_route.json"
+        data = json.loads(path.read_text())
+        key = "detailedroute__route__drc_errors" if how == "drc" else "detailedroute__antenna__violating__nets"
+        path.write_text(json.dumps({**data, key: 1}))
+    if how == "earlier stage":
+        path = logs / "4_1_cts.json"
+        data = json.loads(path.read_text())
+        path.write_text(json.dumps({**data, "cts__timing__setup__ws": -0.03}))
+    if how == "no sdc":
+        shutil.rmtree(source / "results")
+    if how == "no hold":
+        for path in logs.glob("*.json"):
+            data = json.loads(path.read_text())
+            path.write_text(json.dumps({k: v for k, v in data.items() if not k.endswith("timing__hold__ws")}))
+    main(_argv(tmp_path / "work", "--execute"))
+    out = capsys.readouterr().out
+    assert not _near(out) and ("BEST: " in out) == (how != "no best")
+
+
+def test_near_miss_without_hold_paths(tmp_path, fake_docker, monkeypatch, capsys):
+    _util_tries(tmp_path, monkeypatch, second=0.1)
+    _timed(tmp_path, 2, 70, 2.2, -0.004)
+    for path in run_dirs(tmp_path / "sources" / f"try2_{U}", P, D, "base")[0].glob("*.json"):
+        data = json.loads(path.read_text())
+        path.write_text(json.dumps({k: 1e39 if k.endswith("timing__hold__ws") else v for k, v in data.items()}))
+    main(_argv(tmp_path / "work", "--execute"))
+    assert _near(capsys.readouterr().out) == [_miss(70, "setup", "0.004 ns", "0.2%")]
+
+
+_CLOCK = "create_clock -name a -period 2 [get_ports a]\n"
+_GENERATED = "create_generated_clock -name g -source [get_ports a] "
+
+
+@pytest.mark.parametrize("sdc,period", [
+    (_CLOCK, 2),
+    (_CLOCK + _GENERATED + "-divide_by 2 [get_pins r/Q]\n", 2),
+    (_CLOCK + "# create_clock -period 1; create_clock -period 1\nif {1} {\n  set x 1\n}\n", 2),
+    (_CLOCK + _GENERATED + "-multiply_by 2 [get_pins r/Q]\n", None),
+    (_CLOCK + _GENERATED + "-mult 2 [get_pins r/Q]\n", None),
+    (_CLOCK + _GENERATED + "-edges {1 2 3} [get_pins r/Q]\n", None),
+    (_CLOCK + _GENERATED + "-divide_by 1 -edge_shift {0 0 0} [get_pins r/Q]\n", None),
+    (_CLOCK + "create_clock -name b -period 3; create_clock -name c -period 1\n", None),
+    (_CLOCK + "set x 1; create_clock -name b -period 1\n", None),
+    (_CLOCK + "if {1} {create_clock -name b -period 1}\n", None),
+    (_CLOCK + "if {0} {\n  create_clock -name b -period 1\n}\n", None),
+    (_CLOCK + "if {1} {" + _GENERATED + "-divide_by 2 [get_pins r/Q]}\n", None),
+])
+def test_shortest_period(tmp_path, sdc, period):
+    path = tmp_path / "6_final.sdc"
+    path.write_text(sdc)
+    assert ingest.shortest_period(ingest._read_sdc(path)) == period
+
+
+@pytest.mark.parametrize("short,period", [(0, 2), (1, None)])
+def test_shortest_period_of_cut_sdc(tmp_path, monkeypatch, short, period):
+    path = tmp_path / "6_final.sdc"
+    path.write_text(_CLOCK)
+    monkeypatch.setattr(ingest, "_REPORT_LIMIT", len(_CLOCK) - short)
+    assert ingest.shortest_period(ingest._read_sdc(path)) == period
 
 
 @pytest.mark.parametrize("how", ["inconclusive", "timeout", "cannot start"])
@@ -1108,3 +1227,13 @@ def test_max_tries_script(tmp_path, fake_docker, monkeypatch, capsys):
     assert _record_of(work) == (1, True, [f"try1_{F}"]) and not (work / f"try2_{F}").exists()
     text = _page(tmp_path, CONGESTED, work)
     assert f"Try routing adjustment in {F} 0.95 -> 0.1." in text and "Nothing further to try" not in text
+
+
+def test_no_near_miss_when_final_hold_is_lost(tmp_path, fake_docker, monkeypatch, capsys):
+    _util_tries(tmp_path, monkeypatch, second=0.1)
+    _timed(tmp_path, 2, 70, 2.2, -0.004, 0.1)
+    path = run_dirs(tmp_path / "sources" / f"try2_{U}", P, D, "base")[0] / "6_report.json"
+    data = json.loads(path.read_text())
+    path.write_text(json.dumps({k: 1e39 if k.endswith("timing__hold__ws") else v for k, v in data.items()}))
+    main(_argv(tmp_path / "work", "--execute"))
+    assert not _near(capsys.readouterr().out)

@@ -44,6 +44,7 @@ class Results:
     planned: int = 0
     finished: bool = True  # whether fix got as far as its last line
     period: tuple[str, ...] = ()
+    near: tuple[str, ...] = ()  # shown after best
 
 
 def write_atomic(path: Path, text: str, publish: Callable[[Path, Path], None] = os.replace) -> None:
@@ -173,7 +174,7 @@ def load(fix_dir: Path, run: Run) -> Results:
                 verdict, inputs_failed = verify.untrusted_inputs(), True
             judged.append((change, verdict, rerun))
         tried.append(Tried(label, variable, value, timed_out, verdict, None, rerun))
-    best, reached = None, ()
+    best, reached, near = None, (), ()
     if data["finished"]:
         if any(t.control_failed for t in tried):
             best = verify.NO_BEST
@@ -181,8 +182,8 @@ def load(fix_dir: Path, run: Run) -> Results:
             best = verify.NO_BEST_INPUTS
         # "." is a run made when no higher value was to follow; with --max-tries 1, planned does not tell
         elif higher and any(e["dir"] != "." for e in data["runs"]) and all(t.problem is None for t in tried):
-            best = verify.best_utilization(lowered)
+            best, near = verify.best_utilization(lowered), tuple(period.near_misses(lowered))
         elif judged and all(t.problem is None for t in tried):
             best, reached = verify.best_line(judged), tuple(period.after_tries(run, judged, data["planned"]))
     return Results(tuple(tried), best, planned=data["planned"], finished=data["finished"],
-                   period=reached)
+                   period=reached, near=near)

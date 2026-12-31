@@ -10,10 +10,10 @@ from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
 from test_fix_cli import (A, B, C, CONGESTED, F, HIGH, ONLY_45, U, _abc_tries, _argv, _prepared, _script_tries,
-                          _timing_argv, _two_tries, _util_tries)
+                          _timed, _timing_argv, _two_tries, _util_tries)
 from test_report import Page, _report
 
-SHOWN = ("VERDICT: ", "BEST: ")
+SHOWN = ("VERDICT: ", "BEST: ", "NEAR MISS: ")
 
 
 def _fix(capsys, argv):
@@ -343,6 +343,33 @@ def test_utilization_report(tmp_path, fake_docker, monkeypatch, capsys, first, s
     assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 3
     assert _results(page.chunks)[-1].startswith(f"BEST: {U} -> 70: ")
     assert advice in page.text
+
+
+def test_near_miss_report(tmp_path, fake_docker, monkeypatch, capsys):
+    _util_tries(tmp_path, monkeypatch, second=0.1)
+    _timed(tmp_path, 2, 70, 2.2, -0.004)
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
+    code, out = _fix(capsys, _argv(work, "--execute", flow=flow))
+    page = _page(tmp_path, flow, work)
+    assert code == 0 and _results(page.chunks) == _results(out.splitlines())
+    assert _results(page.chunks)[-2].startswith(f"BEST: {U} -> 55: ")
+    assert _results(page.chunks)[-1].startswith(f"NEAR MISS: {U} 70 missed setup by 0.004 ns ")
+    assert "NEAR MISS" not in (work / "fix_result.json").read_text()
+
+
+def test_near_miss_of_duplicated_entry(tmp_path, fake_docker, monkeypatch, capsys):
+    _util_tries(tmp_path, monkeypatch, second=0.1)
+    _timed(tmp_path, 2, 70, 2.2, -0.004)
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
+    _fix(capsys, _argv(work, "--execute", flow=flow))
+    path = work / "fix_result.json"
+    data = json.loads(path.read_text())
+    data["runs"] += [e for e in data["runs"] if e["value"] == "70"]
+    path.write_text(json.dumps(data))
+    page = _page(tmp_path, flow, work)
+    assert len([x for x in _results(page.chunks) if x.startswith("NEAR MISS: ")]) == 1
 
 
 @pytest.mark.parametrize("third,best,advice", [

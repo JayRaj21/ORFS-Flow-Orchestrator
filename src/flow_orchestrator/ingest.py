@@ -110,6 +110,8 @@ _OBJECTS_RE = re.compile(r"\[get_(?:ports|pins|nets|cells)\s+(?:\{[^{}]*\}|[^\[\
 _EMPTY_LIST_RE = re.compile(r"\[list\s*\]")
 _CLOCK_NAME_RE = re.compile(r"\s-name\s+(\S+)")
 _CLOCK_PERIOD_RE = re.compile(r"\s-period\s+(\S+)")
+_CLOCK_COMMANDS = ("create_clock", "create_generated_clock")
+_CLOCK_COMMAND_RE = re.compile("|".join(_CLOCK_COMMANDS))
 _REPORT_LIMIT = 8 * 1024 * 1024
 _LINE_LIMIT = 4096
 _DRC_TYPE_RE = re.compile(r"^violation type: (\S.*)$")
@@ -631,17 +633,38 @@ def _synth_digests(results_dir: Path) -> dict[str, str]:
     return out
 
 
-def _only_clock(commands: list[str]) -> tuple[str, float] | None:
-    if len(commands) != 1:
-        return None
-    name, period = _CLOCK_NAME_RE.search(commands[0]), _CLOCK_PERIOD_RE.search(commands[0])
-    if not name or not period:
+def _period(command: str) -> float | None:
+    period = _CLOCK_PERIOD_RE.search(command)
+    if not period:
         return None
     try:
         value = float(period[1])
     except ValueError:
         return None
-    return (name[1], value) if math.isfinite(value) and value > 0 else None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def _only_clock(commands: list[str]) -> tuple[str, float] | None:
+    if len(commands) != 1:
+        return None
+    name, value = _CLOCK_NAME_RE.search(commands[0]), _period(commands[0])
+    return (name[1], value) if name and value else None
+
+
+def shortest_period(sdc: Sdc) -> float | None:
+    """None if the SDC has no clock, or a clock whose period is not known."""
+    if not sdc.clocks_known:
+        return None
+    for command in sdc.commands:
+        words = command.split()
+        mentions = len(_CLOCK_COMMAND_RE.findall(command))
+        if mentions and (mentions > 1 or words[0] not in _CLOCK_COMMANDS):
+            return None
+        # a multiplied or edge-defined generated clock can be faster than any period written; options may be shortened
+        if words[0] == "create_generated_clock" and any(w.startswith(("-mu", "-e")) for w in words):
+            return None
+    periods = [_period(c) for c in sdc.commands if c.split()[0] == "create_clock"]
+    return min(periods) if periods and all(periods) else None
 
 
 def _read_sdc(path: Path) -> Sdc | None:
@@ -649,16 +672,21 @@ def _read_sdc(path: Path) -> Sdc | None:
         if not path.is_file():
             return None
         with open(path, "rb") as f:
-            text = f.read(_REPORT_LIMIT).decode(errors="replace")
+            data = f.read(_REPORT_LIMIT + 1)
     except OSError:
         return None
-    commands = []
+    text = data[:_REPORT_LIMIT].decode(errors="replace")
+    commands, depth, clocks_known = [], 0, len(data) <= _REPORT_LIMIT
     for line in text.replace("\\\n", " ").split("\n"):
         words = _EMPTY_LIST_RE.sub("", _OBJECTS_RE.sub("", line)).split()
         if words and not words[0].startswith("#"):
-            commands.append(" ".join(words))
+            command = " ".join(words)
+            commands.append(command)
+            # a clock created inside braces may not be created at all
+            clocks_known = clocks_known and not (depth > 0 and _CLOCK_COMMAND_RE.search(command))
+            depth += command.count("{") - command.count("}")
     clocks = [c for c in commands if c.split()[0] == "create_clock"]
-    return Sdc(frozenset(commands), len(clocks), _only_clock(clocks))
+    return Sdc(frozenset(commands), len(clocks), _only_clock(clocks), clocks_known)
 
 
 def run_dirs(flow_dir: Path, platform: str, design: str, tag: str) -> tuple[Path, Path]:

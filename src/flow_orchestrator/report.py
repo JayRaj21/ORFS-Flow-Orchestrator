@@ -390,6 +390,7 @@ def _fix_results(results: Results) -> list[str]:
     out += map(_line, results.period)
     if results.best:
         out.append(_line(results.best))
+    out += map(_line, results.near)
     return out
 
 

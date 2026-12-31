@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- After `BEST:` for a utilization fix, `fix --execute` and `report --fix-dir` add a `NEAR MISS:` line for each higher
+  value tried that missed only timing, by at most 1% of the clock period. No verdict or exit code changes.
+
 ## 0.3.6
 
 - `fix --max-tries N` limits how many re-runs with a change `--execute` makes. The `ABC_AREA` control run is not
