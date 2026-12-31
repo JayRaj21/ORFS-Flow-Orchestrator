@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.6
 
 - `fix --max-tries N` limits how many re-runs with a change `--execute` makes. The `ABC_AREA` control run is not
   counted. Without the flag there is no limit, as before.
