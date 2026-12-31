@@ -1414,3 +1414,18 @@ failed second one is therefore a candidate; it is not implemented, and this is o
 
 **Limits.** 55 was run with `make` directly, so it did not get the same-design check that `fix` makes. No value between
 55 and 65 was tried.
+
+## 2026-12-30 — A third utilization try on sky130hd picorv32
+
+The same run as above, `fix --execute` with the third try added (not yet released).
+
+| Utilization | Result | Core area, um^2 | Final setup WS, ns | Seconds |
+| --- | --- | --- | --- | --- |
+| 45 (first try) | `FIXED` | 185433 | 4.063 | 240 |
+| 65 (second try) | `DPL-0036` gone, `GRT-0116` at global routing | | | 77 |
+| 55 (third try) | `FIXED` | 151726 | 4.170 | 270 |
+
+`BEST:` named 55, and `report --fix-dir` advised keeping 55. Its core is 18% smaller than at 45. Hold WS was 0.454 at
+45 and 0.450 at 55.
+
+**Limits.** One design. No value between 55 and 65 was tried, and no fourth try is made.

@@ -455,7 +455,8 @@ def _fix(a) -> int:
         return 2
     if a.tag != "base" or user:
         make_vars["FLOW_VARIANT"] = a.tag
-    steps = [change, *([change.higher] if change.higher else [])]
+    higher = change.higher
+    steps = [step for step in (change, higher, higher and higher.between) if step]
     tries, reports = [], []
     for n, step in enumerate(steps, 1):
         changed = {**make_vars, step.variable: step.new}
@@ -481,7 +482,8 @@ def _fix(a) -> int:
         _print_design(user, reports)
     for n, (step, _, work_dir, _, cmd) in enumerate(tries, 1):
         if n > 1:
-            print(f"THEN, only if that is FIXED: {step.variable} {step.old} -> {step.new}")
+            condition = "that is FIXED" if step is higher else f"{higher.new} is judged and is not FIXED"
+            print(f"THEN, only if {condition}: {step.variable} {step.old} -> {step.new}")
             print(f"  (inferred) {step.why}")
         _print_command(work_dir, cmd)
     if len(tries) > 1:
@@ -507,7 +509,7 @@ def _fix(a) -> int:
             tried.append((step, verdict, rerun))
             all_recorded &= _record(top, run, original_fp, records, step, directory, outcome, rerun, len(tries),
                                     False)
-            if verdict.kind != "fixed":
+            if not (verify.judged_not_fixed(verdict) if step is higher else verdict.kind == "fixed"):
                 break
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)

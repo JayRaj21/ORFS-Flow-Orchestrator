@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- If the higher `CORE_UTILIZATION` that `fix --execute` tries is not `FIXED`, it now tries one value between it and
+  the safe one, where there is such a multiple of 5. `--execute` can now run the flow three times for this fix, and the
+  third run is in `<work-dir>/try3_CORE_UTILIZATION`. Older versions cannot read the `fix_result.json` of a run that
+  made it.
+
 ## 0.3.4
 
 - After a lowered `CORE_UTILIZATION` is `FIXED`, `fix --execute` tries one value halfway back to the failing one,
