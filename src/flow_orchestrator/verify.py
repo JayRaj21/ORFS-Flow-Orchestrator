@@ -341,6 +341,28 @@ def best_line(tried: list[tuple[TimingChange, Verdict, Run]]) -> str:
     return "BEST: none of the changes clearly helped"
 
 
+def best_utilization(tried: list[tuple[Change, Verdict, Run]]) -> str | None:
+    """The highest utilization that is FIXED; unlike best_try, slack does not rank it."""
+    fixed = sorted((item for item in tried if item[1].kind == "fixed"), key=lambda item: float(item[0].new))
+    if not fixed:
+        return None
+    change, _, rerun = fixed[-1]
+    line = f"BEST: {change.variable} -> {change.new}: "
+    if len(fixed) == 1:
+        return f"{line}the only one tried that is FIXED"
+    runs = (fixed[0][2], rerun)
+    numbers = []
+    areas = [observed_values(run, "IFP-0102") for run in runs]
+    if all(areas):
+        numbers.append(f"core area {areas[0][-1]:.0f} -> {areas[1][-1]:.0f} um^2")
+    for label, suffix in (("setup WS", _SLACK), ("hold WS", _HOLD_SLACK)):
+        a, b = (run.metric(FINAL_STAGE, suffix) for run in runs)
+        if a is not None and b is not None:
+            numbers.append(f"{label} {format_hold(a)} -> {format_hold(b)}")
+    shown = f" ({', '.join(numbers)})" if numbers else ""
+    return f"{line}the highest tried that is FIXED{shown}"
+
+
 def _not_reproduced(*differs: str) -> Verdict:
     return Verdict("inconclusive", "INCONCLUSIVE: the control run, made without the change, did not reproduce the "
                                    "original run",

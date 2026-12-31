@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- After a lowered `CORE_UTILIZATION` is `FIXED`, `fix --execute` tries one value halfway back to the failing one,
+  and `BEST:` names the highest that is `FIXED`. `--execute` can now run the flow twice for this fix, and those runs
+  are in `<work-dir>/try1_CORE_UTILIZATION` and `try2_CORE_UTILIZATION`.
 - Corrected hints, checked against the OpenROAD and ORFS sources:
   - `GRT-0116` no longer suggests `-allow_congestion`, which fails at a later reroute in ORFS.
   - `ODB-0137` and `DRT-0155` say that nangate45 and sky130hs ignore the routing layers set in `config.mk`.
