@@ -5,6 +5,17 @@
 - After a lowered `CORE_UTILIZATION` is `FIXED`, `fix --execute` tries one value halfway back to the failing one,
   and `BEST:` names the highest that is `FIXED`. `--execute` can now run the flow twice for this fix, and those runs
   are in `<work-dir>/try1_CORE_UTILIZATION` and `try2_CORE_UTILIZATION`.
+- Corrected hints, checked against the OpenROAD and ORFS sources:
+  - `GRT-0116` no longer suggests `-allow_congestion`, which fails at a later reroute in ORFS.
+  - `ODB-0137` and `DRT-0155` say that nangate45 and sky130hs ignore the routing layers set in `config.mk`.
+  - `SCRIPT-ERROR` no longer gives a cause for an orphan cell.
+  - `EST-0027` is about repair commands, not timing reports.
+  - `GRT-0246` means no usable diode cell (one with antenna diffusion area) was found.
+  - `FLW-0024` says a high `PLACE_DENSITY_LB_ADDON` alone is enough, and its short advice is now to lower or unset it.
+  - `GPL-0301` adds cell padding as a cause, and `IFP-0028` an off-grid `CORE_MARGIN`.
+
+## 0.3.3
+
 - In the `report` and `compare --html` pages, a path in a home directory now shows only its last name, such as
   `…/constraint.sdc`, not `~/` and the folders. The home itself is still `~`.
 

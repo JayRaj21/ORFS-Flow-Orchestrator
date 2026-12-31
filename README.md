@@ -97,14 +97,14 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest -q   # variable only needed if a plugin 
 | `ODB-0137` error | config | The clock routing layer range is empty (min not below max) | No documented fix; *(inferred)* Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER |
 | `DPL-0036` error | capacity | Detailed placement found no legal spot for some cells | No documented fix; *(inferred)* If full, enlarge CORE_AREA if set, else lower utilization |
 | `DPL-0038` error | capacity | Detailed placement gave up: cells need over 100% of the core | No documented fix; *(inferred)* Lower CORE_UTILIZATION or enlarge CORE_AREA |
-| `FLW-0024` error | capacity | ORFS refused placement: computed density is above 1.0 | The message asks to check PLACE_DENSITY_LB_ADDON is 0-0.99 |
+| `FLW-0024` error | capacity | ORFS refused placement: computed density is above 1.0 | *(inferred)* Lower PLACE_DENSITY_LB_ADDON, or unset it |
 | `GPL-0301` error | capacity | Global placement stopped: utilization is above 100% | No documented fix; *(inferred)* Lower CORE_UTILIZATION or enlarge CORE_AREA |
 | `GRT-0116` error | capacity | Global routing finished with congestion (overflow) | Lower the layer adjustment in a copy of FASTROUTE_TCL |
 | `RSZ-0062` warning | timing | Setup violations remain after repair_timing | No documented fix |
-| `EST-0027` warning | notice | Parasitics not estimated, so wire load models were used | No documented fix |
+| `EST-0027` warning | notice | Repair ran without parasitics, so wire load models were used | No documented fix |
 | `EST-0350` warning | notice | A pin had no routed connection when building parasitics | No documented fix |
 | `GPL-0302` warning | notice | Target density too low, so the placer raised it | The placer adjusts it, and the log has a recommended minimum |
-| `GRT-0246` warning | notice | Antenna repair skipped: no diode cell found | No documented fix |
+| `GRT-0246` warning | notice | Antenna repair skipped: no usable diode cell found | No documented fix |
 | `IFP-0028` warning | notice | Core corner snapped to the site grid, not a failure | No documented fix |
 | `ORD-0012` warning | notice | OpenROAD runs in hierarchical mode (-hier) | No documented fix; *(inferred)* Leave OPENROAD_HIERARCHICAL at 0 unless -hier is wanted |
 | `RSZ-0104` warning | notice | A one-pin (dangling) net was skipped, the flow continues | The message asks to check the dangling net is intended |

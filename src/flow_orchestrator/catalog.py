@@ -1,8 +1,7 @@
 """Catalog of known message ids: what they mean, likely causes and what to try.
 
-Every item comes from reading the OpenROAD and ORFS sources, except GPL-0301,
-which is taken from its message text alone. An item that is reasoned rather
-than stated in a source is marked inferred. The README
+Every item comes from reading the OpenROAD and ORFS sources. An item that is
+reasoned rather than stated in a source is marked inferred. The README
 holds the compact table (`flow-orch catalog --compact`) and docs/messages.md
 holds the full table (`flow-orch catalog --markdown`); both are generated from
 this module.
@@ -85,10 +84,7 @@ ENTRIES: tuple[Entry, ...] = (
     Entry(
         "SCRIPT-ERROR", E, "input",
         "A flow script printed [ERROR] with no message id, as ORFS's def2stream.py does. This id is made up by this tool; the text is the script's own.",
-        (
-            _i("For a cell with no matching GDS/OAS cell, the GDS files given to the flow (GDS_FILES, ADDITIONAL_GDS) do not cover every LEF cell"),
-            _i("For an orphan cell, a GDS file holds a cell that nothing in the design uses"),
-        ),
+        (_i("For a cell with no matching GDS/OAS cell, the GDS files given to the flow (GDS_FILES, ADDITIONAL_GDS) do not cover every LEF cell"),),
         (_i("Check the files the message is about, and the settings that list them"),),
         "This tool's ingest: [ERROR] lines without a message id; ORFS flow/util/def2stream.py. Not an OpenROAD id",
         "A flow script printed an error without an id (tool-made id)",
@@ -101,8 +97,8 @@ ENTRIES: tuple[Entry, ...] = (
             _d("The guide's layer is outside the allowed routing layers, which ORFS sets from MIN_ROUTING_LAYER and MAX_ROUTING_LAYER"),
             _i("The guide may be for a clock net routed from MIN_CLK_ROUTING_LAYER, which is below a raised MIN_ROUTING_LAYER"),
         ),
-        (_i("Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER"),),
-        "OpenROAD src/drt/src/io/GuideProcessor.cpp (DRT 155); ORFS set_routing_layers -signal call",
+        (_i("Keep MIN_CLK_ROUTING_LAYER at or above MIN_ROUTING_LAYER. nangate45 and sky130hs ignore these in config.mk, so use the make line"),),
+        "OpenROAD src/drt/src/io/GuideProcessor.cpp (DRT 155); ORFS set_routing_layers -signal call, Makefile and config.mk of platforms nangate45 and sky130hs",
         "A global-route guide uses a layer outside the allowed range",
         "Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER",
     ),
@@ -113,8 +109,8 @@ ENTRIES: tuple[Entry, ...] = (
             _d("The minimum clock routing layer is the same as or above the maximum clock routing layer"),
             _i("On nangate45 the clock range is MIN_CLK_ROUTING_LAYER (metal4) to MAX_ROUTING_LAYER, so a MAX_ROUTING_LAYER of metal4 or below fails"),
         ),
-        (_i("Keep MIN_CLK_ROUTING_LAYER strictly below MAX_ROUTING_LAYER: raise MAX_ROUTING_LAYER or lower MIN_CLK_ROUTING_LAYER"),),
-        "OpenROAD src/odb/src/swig/tcl/odb.tcl (proc define_clock_layer_range); ORFS flow/platforms/nangate45/fastroute.tcl and config.mk",
+        (_i("Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER. nangate45 and sky130hs ignore both in config.mk, so set them on the make line"),),
+        "OpenROAD src/odb/src/swig/tcl/odb.tcl (proc define_clock_layer_range); ORFS Makefile, flow/platforms/nangate45/fastroute.tcl, and config.mk of platforms nangate45 and sky130hs",
         "The clock routing layer range is empty (min not below max)",
         "Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER",
     ),
@@ -151,23 +147,26 @@ ENTRIES: tuple[Entry, ...] = (
         "ORFS refused to start global or macro placement because the computed placement density is above 1.0.",
         (
             _d("The computed density (minimum density plus a share of the free space set by PLACE_DENSITY_LB_ADDON, plus 0.01) is above 1.0"),
-            _i("With the add-on in range this mostly needs a minimum density near 1.0, which a very high CORE_UTILIZATION can produce"),
+            _i("A high add-on is enough: it fails if (1 - minimum density) x (1 - add-on) is under 0.01, so 0.99 fails almost any design"),
         ),
         (
-            _d("The message asks you to check that PLACE_DENSITY_LB_ADDON is between 0 and 0.99"),
             _i("Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON, or unset the add-on so PLACE_DENSITY is used"),
+            _d("The message asks you to check that PLACE_DENSITY_LB_ADDON is between 0 and 0.99"),
             _FIXED_AREA,
         ),
         "ORFS flow/scripts/util.tcl (proc place_density_with_lb_addon) and flow/scripts/variables.yaml",
         "ORFS refused placement: computed density is above 1.0",
-        "The message asks to check PLACE_DENSITY_LB_ADDON is 0-0.99",
+        "Lower PLACE_DENSITY_LB_ADDON, or unset it",
     ),
     Entry(
         "GPL-0301", E, "capacity",
         "Global placement stopped because the utilization it computed is above 100%.",
-        (_i("The core is too small for the cell area, for example because CORE_UTILIZATION is very high"),),
+        (
+            _i("The core is too small for the cell area, for example because CORE_UTILIZATION is very high"),
+            _i("Cell padding (CELL_PAD_IN_SITES_GLOBAL_PLACEMENT) counts toward the cell area too"),
+        ),
         (_i("Lower CORE_UTILIZATION or use a larger core"), _FIXED_AREA),
-        "Message text only; OpenROAD source not read",
+        "OpenROAD src/gpl/src/placerBase.cpp (GPL 301 and cell padding)",
         "Global placement stopped: utilization is above 100%",
         "Lower CORE_UTILIZATION or enlarge CORE_AREA",
     ),
@@ -181,10 +180,10 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         (
             _d("Lower the adjustment in a copy of the FASTROUTE_TCL script passed as FASTROUTE_TCL, or ROUTING_LAYER_ADJUSTMENT if no script is set"),
-            _d("Through GLOBAL_ROUTE_ARGS (it replaces the defaults), raise -congestion_iterations, or add -allow_congestion to continue congested"),
+            _d("Through GLOBAL_ROUTE_ARGS (it replaces the defaults), raise -congestion_iterations. -allow_congestion fails at a later reroute in ORFS"),
             _d("Look at the congestion regions in the DRC Viewer or congestion.rpt, and debug with make global_route_issue"),
         ),
-        "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 115/116) and grt README; ORFS variables.yaml, floorplan.tcl, global_route.tcl, and fastroute.tcl of platforms nangate45, asap7 and sky130hd",
+        "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 115/116), GlobalRouter.tcl and grt README; ORFS variables.yaml, floorplan.tcl, global_route.tcl, and fastroute.tcl of platforms nangate45, asap7 and sky130hd",
         "Global routing finished with congestion (overflow)",
         "Lower the layer adjustment in a copy of FASTROUTE_TCL",
     ),
@@ -198,11 +197,11 @@ ENTRIES: tuple[Entry, ...] = (
     ),
     Entry(
         "EST-0027", W, "notice",
-        "Timing was computed before parasitics were estimated, so wire load models were used.",
-        (_d("A timing report or repair ran before estimate_parasitics"),),
+        "A repair command ran before parasitics were estimated, so wire load models were used.",
+        (_d("repair_design, repair_timing or repair_clock_nets ran before estimate_parasitics"),),
         (),
-        "OpenROAD src/est/src/EstimateParasitics.tcl (EST 27)",
-        "Parasitics not estimated, so wire load models were used",
+        "OpenROAD src/est/src/EstimateParasitics.tcl (EST 27) and src/rsz/src/Resizer.tcl",
+        "Repair ran without parasitics, so wire load models were used",
     ),
     Entry(
         "EST-0350", W, "notice",
@@ -226,21 +225,21 @@ ENTRIES: tuple[Entry, ...] = (
     ),
     Entry(
         "GRT-0246", W, "notice",
-        "Antenna repair did not run because no diode cell (LEF class CORE ANTENNACELL) was found.",
-        (_d("The platform's cell library has no cell of class CORE ANTENNACELL"),),
+        "Antenna repair did not run because no usable diode cell (CORE ANTENNACELL with diffusion area) was found.",
+        (_d("No loaded cell of class CORE ANTENNACELL has a pin with antenna diffusion area above zero"),),
         (),
-        "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 246)",
-        "Antenna repair skipped: no diode cell found",
+        "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 246) and RepairAntennas.cpp",
+        "Antenna repair skipped: no usable diode cell found",
     ),
     Entry(
         "IFP-0028", W, "notice",
         "The core area's lower-left corner was moved up to the next site-grid point. This is a snap, not a failure.",
         (
             _d("The requested lower-left corner is not on the site grid"),
-            _i("An explicit CORE_AREA whose lower-left corner is off the grid"),
+            _i("An explicit CORE_AREA or CORE_MARGIN that puts the lower-left corner off the grid"),
         ),
         (),
-        "OpenROAD src/ifp/src/InitFloorplan.cc (IFP 28); ORFS variables.yaml (CORE_AREA)",
+        "OpenROAD src/ifp/src/InitFloorplan.cc (IFP 28); ORFS variables.yaml (CORE_AREA, CORE_MARGIN)",
         "Core corner snapped to the site grid, not a failure",
     ),
     Entry(
