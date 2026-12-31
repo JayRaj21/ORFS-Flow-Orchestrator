@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.4
 
 - After a lowered `CORE_UTILIZATION` is `FIXED`, `fix --execute` tries one value halfway back to the failing one,
   and `BEST:` names the highest that is `FIXED`. `--execute` can now run the flow twice for this fix, and those runs
