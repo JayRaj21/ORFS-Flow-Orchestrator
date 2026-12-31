@@ -70,6 +70,11 @@ The lowered utilization is on the safe side, so after it is `FIXED`, a higher va
 - If a later run cannot be started, the earlier ones still count.
 - `BEST:` names the highest value tried that is `FIXED`, not the one with the best slack. If two runs are `FIXED`, it shows core area, setup WS and hold WS of both, where logged. Check them, because the margin can be thin.
 - Without a `FIXED` run there is no `BEST:`.
+- A `NEAR MISS:` line after `BEST:` names each higher value that missed only timing by little, highest first, with its
+  worst miss at `6_report`. It needs a judged run that completed with no error and no routing DRC or antenna failure,
+  and no stage with setup or hold slack worse than -1% of the clock period. The period is the shortest one in the run's
+  SDC; if that is not known, there is no line. It changes neither `BEST:`, the verdicts nor the exit code. Because
+  every stage must be within 1%, a design with large early-stage negative slack gets no note.
 - The exit code is that of the first verdict. Ctrl-C during a later run still exits 130.
 
 ## Suggested clock period

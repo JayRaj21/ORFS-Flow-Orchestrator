@@ -110,6 +110,7 @@ class Sdc:
     commands: frozenset[str]  # without the port and object lists
     clocks: int  # create_clock commands
     clock: tuple[str, float] | None  # name and period, if there is exactly one
+    clocks_known: bool  # False if the file was cut at the read limit, or a clock is created inside braces
 
 
 @dataclass(frozen=True)

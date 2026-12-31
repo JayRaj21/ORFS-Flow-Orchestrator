@@ -529,6 +529,8 @@ def _fix(a) -> int:
         return 130
     if change.higher and (best := verify.best_utilization(tried)):
         print(best)
+        for line in period.near_misses(tried):
+            print(line)
     if records:
         _save(top, run, original_fp, records, len(tries), all_recorded)
     return _VERDICT_EXIT[tried[0][1].kind]
