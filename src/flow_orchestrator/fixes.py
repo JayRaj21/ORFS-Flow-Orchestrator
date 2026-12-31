@@ -34,6 +34,7 @@ class Change:
     same_obs: tuple[str, ...] = ()  # observation kinds that must match the original
     then: Change | None = None  # tried only if this one hits the same error again
     higher: Change | None = None  # tried only if this one is FIXED
+    between: Change | None = None  # tried only if this one is judged and is not FIXED
 
 
 def lower_core_utilization(run: Run, finding: Finding) -> Change | None:
@@ -60,7 +61,13 @@ def lower_core_utilization(run: Run, finding: Finding) -> Change | None:
         return change
     why = (f"Halfway between {new}, the safe value, and {old:g}, which failed, rounded down to a multiple of 5 "
            f"gives {higher}, a smaller core if it builds.")
-    return replace(change, higher=replace(change, new=str(higher), why=why))
+    second = replace(change, new=str(higher), why=why)
+    between = math.floor((new + higher) / 2 / 5) * 5
+    if between > new:
+        why = (f"Halfway between {new}, the safe value, and {higher}, rounded down to a multiple of 5 "
+               f"gives {between}, for use if {higher} fails.")
+        second = replace(second, between=replace(change, new=str(between), why=why))
+    return replace(change, higher=second)
 
 
 def full_core(run: Run, finding: Finding) -> Change | None:

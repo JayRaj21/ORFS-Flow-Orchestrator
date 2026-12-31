@@ -285,7 +285,7 @@ def _with_run(**changes):
 
 
 @pytest.mark.parametrize("content", [
-    None, "{", "[]", "[" * 60000, " " * 70000, '{"format": 2}', _with_run(dir="../x"), _with_run(dir="try1_B"),
+    None, "{", "[]", "[" * 60000, " " * 70000, '{"format": 2}', _with_run(dir="../x"), _with_run(dir="try1_B"), _with_run(dir="try4_A"),
     _with_run(variable="../x", dir="try1_../x"), _with_run(status="0"), _with_run(rerun="x"),
 ])
 def test_unusable_fix_dir(tmp_path, capsys, content):
@@ -325,8 +325,8 @@ def test_write_failure_only_warns(tmp_path, fake_docker, monkeypatch, capsys):
     assert set(captured.err.splitlines()) == {"warning: could not write fix_result.json: disk full"}
 
 
-def _util_fix(tmp_path, monkeypatch, capsys, first=0.1, second=0.1):
-    _util_tries(tmp_path, monkeypatch, first, second)
+def _util_fix(tmp_path, monkeypatch, capsys, first=0.1, second=0.1, third=0.1):
+    _util_tries(tmp_path, monkeypatch, first, second, third)
     flow, work = tmp_path / "flow", tmp_path / "work"
     shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
     code, out = _fix(capsys, _argv(work, "--execute", flow=flow))
@@ -336,14 +336,62 @@ def _util_fix(tmp_path, monkeypatch, capsys, first=0.1, second=0.1):
 @pytest.mark.parametrize("first,second,advice", [
     (0.1, 0.1, f"keep {U}=70. Nothing further to try."),
     (0.5, 0.1, f"keep {U}=70. Nothing further to try."),
-    (0.1, -1.0, f"keep {U}=45. Nothing further to try."),
-], ids=["both fixed", "better slack at 45", "second fails"])
+], ids=["both fixed", "better slack at 45"])
 def test_utilization_report(tmp_path, fake_docker, monkeypatch, capsys, first, second, advice):
     flow, work, _, out = _util_fix(tmp_path, monkeypatch, capsys, first, second)
     page = _page(tmp_path, flow, work)
     assert _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 3
-    assert _results(page.chunks)[-1].startswith(f"BEST: {U} -> {70 if second > 0 else 45}: ")
+    assert _results(page.chunks)[-1].startswith(f"BEST: {U} -> 70: ")
     assert advice in page.text
+
+
+@pytest.mark.parametrize("third,best,advice", [
+    (0.1, 55, f"keep {U}=55. Nothing further to try."),
+    (-1.0, 45, f"keep {U}=45. Nothing further to try."),
+], ids=["third fixed", "third fails"])
+def test_third_utilization_report(tmp_path, fake_docker, monkeypatch, capsys, third, best, advice):
+    flow, work, code, out = _util_fix(tmp_path, monkeypatch, capsys, second=-1.0, third=third)
+    data = json.loads((work / "fix_result.json").read_text())
+    assert [(r["value"], r["dir"]) for r in data["runs"]] == [
+        ("45", f"try1_{U}"), ("70", f"try2_{U}"), ("55", f"try3_{U}")]
+    assert (data["format"], data["planned"], data["finished"]) == (1, 3, True)
+    page = _page(tmp_path, flow, work)
+    assert code == 0 and _results(page.chunks) == _results(out.splitlines()) and len(_results(page.chunks)) == 4
+    assert _results(page.chunks)[-1].startswith(f"BEST: {U} -> {best}: ")
+    assert advice in page.text and "did not finish" not in page.text
+
+
+@pytest.mark.parametrize("how", ["timeout", "cannot start", "interrupted", "not recorded"])
+def test_third_utilization_not_judged(tmp_path, fake_docker, monkeypatch, capsys, how):
+    real = docker.run_container
+
+    def stop_third(work_dir, *args):
+        if work_dir.name.startswith("try3"):
+            raise KeyboardInterrupt if how == "interrupted" else OSError("no")
+        return real(work_dir, *args)
+
+    _util_tries(tmp_path, monkeypatch, second=-1.0)
+    flow, work = tmp_path / "flow", tmp_path / "work"
+    shutil.copytree(HIGH / "logs", flow / "logs", copy_function=shutil.copyfile)
+    extra = []
+    if how == "timeout":
+        monkeypatch.setenv("FAKE_HANG", f"try3_{U}")
+        extra = ["--timeout", "1"]
+    else:
+        monkeypatch.setattr(docker, "run_container", stop_third)
+    code, _ = _fix(capsys, _argv(work, "--execute", *extra, flow=flow))
+    if how == "not recorded":
+        record = json.loads((work / "fix_result.json").read_text())
+        record["planned"] = 2
+        (work / "fix_result.json").write_text(json.dumps(record))
+    page = _page(tmp_path, flow, work)
+    assert code == (130 if how == "interrupted" else 0)
+    assert f"keep {U}=45. {U}=55 was not judged; it would give a smaller core if it builds." in page.text
+    if how == "interrupted":
+        assert "The fix run did not finish: 2 of 3 planned tries recorded, so there is no BEST." in page.chunks
+        assert not [x for x in page.chunks if x.startswith("BEST")]
+    else:
+        assert ONLY_45 in page.chunks and "did not finish" not in page.text
 
 
 def test_interrupted_second_utilization(tmp_path, fake_docker, monkeypatch, capsys):
@@ -358,7 +406,7 @@ def test_interrupted_second_utilization(tmp_path, fake_docker, monkeypatch, caps
     flow, work, code, out = _util_fix(tmp_path, monkeypatch, capsys)
     assert code == 130 and "VERDICT: FIXED" in out and "BEST" not in out
     page = _page(tmp_path, flow, work)
-    assert "The fix run did not finish: 1 of 2 planned tries recorded, so there is no BEST." in page.chunks
+    assert "The fix run did not finish: 1 of 3 planned tries recorded, so there is no BEST." in page.chunks
     assert f"{U}=70 was not judged" in page.text
 
 

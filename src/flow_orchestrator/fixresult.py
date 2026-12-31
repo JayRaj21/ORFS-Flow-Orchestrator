@@ -78,7 +78,7 @@ def _valid_run(entry) -> bool:
     variable, status = entry.get("variable"), entry.get("status")
     return (isinstance(variable, str) and _VARIABLE_RE.fullmatch(variable) is not None
             and isinstance(entry.get("value"), str)
-            and entry.get("dir") in (".", "control", f"try1_{variable}", f"try2_{variable}")
+            and entry.get("dir") in (".", "control", f"try1_{variable}", f"try2_{variable}", f"try3_{variable}")
             and "status" in entry and (status is None or type(status) is int)
             and isinstance(entry.get("timed_out"), bool)
             and isinstance(entry.get("inputs_changed", False), bool)
@@ -129,7 +129,7 @@ def load(fix_dir: Path, run: Run) -> Results:
         step = step.then
     higher = proposal[1].higher if proposal else None
     if higher:
-        chain.append(higher)
+        chain += filter(None, (higher, higher.between))
     controls = {(e["variable"], e["value"]): e for e in data["runs"] if e["dir"] == "control"}
     made = {(e["variable"], e["value"]) for e in data["runs"] if e["dir"] != "control"}
     tried, judged, lowered = [], [], []

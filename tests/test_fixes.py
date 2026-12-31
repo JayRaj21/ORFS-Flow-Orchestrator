@@ -74,6 +74,25 @@ def test_higher_utilization(tmp_path, old, filled, new, higher):
     assert change.higher.check_kind == change.check_kind and f"gives {higher}," in change.higher.why
 
 
+@pytest.mark.parametrize("old,filled,new,higher,between", [
+    ("95.00", 102, "45", "70", "55"),
+    ("90.00", 92, "45", "65", "55"),
+    ("95.00", 124, "35", "65", "50"),
+    ("55.00", 60, "45", "50", None),
+])
+def test_between_utilization(tmp_path, old, filled, new, higher, between):
+    _, change = _propose(_synthetic(tmp_path, UTIL.format(old) + AREA.format(filled)))
+    assert (change.new, change.higher.new) == (new, higher) and change.between is None
+    third = change.higher.between
+    if between is None:
+        assert third is None
+        return
+    assert (third.variable, third.old, third.new) == (change.variable, change.old, between)
+    assert third.observed == change.observed and third.same_design == change.same_design
+    assert third.check_kind == change.check_kind and f"gives {between}," in third.why
+    assert third.between is None and third.higher is None
+
+
 def test_last_utilization_line_counts(tmp_path):
     _, change = _propose(_synthetic(tmp_path, UTIL.format("50.00") + UTIL.format("95.00") + AREA.format(124)))
     assert (change.old, change.new) == ("95", "35")

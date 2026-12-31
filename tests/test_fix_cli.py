@@ -43,9 +43,9 @@ def _prepared(tmp_path, slack=None, util=45, name="prepared"):
     return run
 
 
-def _util_tries(tmp_path, monkeypatch, first=0.1, second=0.1):
-    """A source directory for each try, at 45 and at 70."""
-    for n, util, slack in ((1, 45, first), (2, 70, second)):
+def _util_tries(tmp_path, monkeypatch, first=0.1, second=0.1, third=0.1):
+    """A source directory for each try, at 45, 70 and 55."""
+    for n, util, slack in ((1, 45, first), (2, 70, second), (3, 55, third)):
         _prepared(tmp_path, slack, util, f"sources/try{n}_{U}")
     monkeypatch.setenv("FAKE_SRC", str(tmp_path / "sources"))
 
@@ -63,7 +63,10 @@ def test_dry_run(tmp_path, fake_docker, capsys):
     then = out.split("THEN, only if that is FIXED: CORE_UTILIZATION 95 -> 70\n")[1]
     assert then.startswith("  (inferred) ") and f"COMMAND: mkdir -p {work.resolve()}/try2_{U} && " in then
     assert "CORE_UTILIZATION=70" in then
-    assert "Up to 2 runs, one after another, at most 1800 seconds each\n" in then
+    last = then.split("THEN, only if 70 is judged and is not FIXED: CORE_UTILIZATION 95 -> 55\n")[1]
+    assert last.startswith("  (inferred) ") and f"COMMAND: mkdir -p {work.resolve()}/try3_{U} && " in last
+    assert "CORE_UTILIZATION=55" in last
+    assert "Up to 3 runs, one after another, at most 1800 seconds each\n" in last
     assert out.endswith("DRY RUN: nothing was run; add --execute to run it\n")
     assert not work.exists()
     assert not (fake_docker / "calls").exists()
@@ -100,9 +103,9 @@ def test_both_utilizations_fixed(tmp_path, fake_docker, monkeypatch, capsys):
                            f"setup WS 0.500 -> 0.100, hold WS ")
 
 
-@pytest.mark.parametrize("how", ["fails", "inconclusive", "timeout", "cannot start"])
-def test_second_utilization_not_fixed(tmp_path, fake_docker, monkeypatch, capsys, how):
-    _util_tries(tmp_path, monkeypatch, second=-1.0 if how == "fails" else 0.1)
+@pytest.mark.parametrize("how", ["inconclusive", "timeout", "cannot start"])
+def test_second_utilization_not_judged(tmp_path, fake_docker, monkeypatch, capsys, how):
+    _util_tries(tmp_path, monkeypatch)
     extra = []
     if how == "inconclusive":
         shutil.rmtree(tmp_path / "sources" / f"try2_{U}" / "logs")
@@ -121,6 +124,63 @@ def test_second_utilization_not_fixed(tmp_path, fake_docker, monkeypatch, capsys
         monkeypatch.setattr(docker, "run_container", refuse_second)
     assert main(_argv(tmp_path / "work", "--execute", *extra)) == 0
     assert ONLY_45 in capsys.readouterr().out.splitlines()
+    assert not (tmp_path / "work" / f"try3_{U}").exists()
+
+
+def _same_error_at_70(tmp_path):
+    logs = run_dirs(tmp_path / "sources" / f"try2_{U}", P, D, "base")[0]
+    with open(logs / "3_1_place_gp_skip_io.log", "a") as f:
+        f.write("[ERROR FLW-0024] Place density exceeds 1.0\n")
+
+
+@pytest.mark.parametrize("how,verdict", [("still fails", "VERDICT: ORIGINAL ERROR GONE"),
+                                         ("same error", "VERDICT: NOT FIXED")])
+def test_third_utilization_fixed(tmp_path, fake_docker, monkeypatch, capsys, how, verdict):
+    _util_tries(tmp_path, monkeypatch, second=-1.0 if how == "still fails" else 0.1)
+    if how == "same error":
+        _same_error_at_70(tmp_path)
+    assert main(_argv(tmp_path / "work", "--execute")) == 0
+    out = capsys.readouterr().out
+    assert len(_runs(fake_docker)) == 3 and verdict in out
+    assert (tmp_path / "work" / f"try3_{U}" / "make.out").is_file()
+    assert next(x for x in out.splitlines() if x.startswith("BEST: ")).startswith(
+        f"BEST: {U} -> 55: the highest tried that is FIXED (")
+
+
+@pytest.mark.parametrize("how", ["fails", "inconclusive", "timeout", "cannot start"])
+def test_third_utilization_not_fixed(tmp_path, fake_docker, monkeypatch, capsys, how):
+    _util_tries(tmp_path, monkeypatch, second=-1.0, third=-1.0 if how == "fails" else 0.1)
+    extra = []
+    if how == "inconclusive":
+        shutil.rmtree(tmp_path / "sources" / f"try3_{U}" / "logs")
+        (tmp_path / "sources" / f"try3_{U}" / "empty").write_text("")
+    if how == "timeout":
+        monkeypatch.setenv("FAKE_HANG", f"try3_{U}")
+        extra = ["--timeout", "1"]
+    if how == "cannot start":
+        real = docker.run_container
+
+        def refuse_third(work_dir, *args):
+            if work_dir.name.startswith("try3"):
+                raise OSError("no")
+            return real(work_dir, *args)
+
+        monkeypatch.setattr(docker, "run_container", refuse_third)
+    assert main(_argv(tmp_path / "work", "--execute", *extra)) == 0
+    assert ONLY_45 in capsys.readouterr().out.splitlines()
+
+
+def test_design_config_checks_every_utilization(tmp_path, fake_docker, monkeypatch, capsys):
+    design = _user_design(tmp_path)
+    real, checked = designfiles.check, []
+
+    def spy(user, platform, design_name, make_vars, variable):
+        checked.append(make_vars[variable])
+        return real(user, platform, design_name, make_vars, variable)
+
+    monkeypatch.setattr(designfiles, "check", spy)
+    assert main(_argv(tmp_path / "work", "--design-config", str(design / "config.mk"))) == 0
+    assert checked == ["45", "70", "55"]
 
 
 def test_first_utilization_not_fixed(tmp_path, fake_docker, monkeypatch, capsys):

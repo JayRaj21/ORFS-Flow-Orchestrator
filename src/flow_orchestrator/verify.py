@@ -341,6 +341,10 @@ def best_line(tried: list[tuple[TimingChange, Verdict, Run]]) -> str:
     return "BEST: none of the changes clearly helped"
 
 
+def judged_not_fixed(verdict: Verdict) -> bool:
+    return verdict.kind not in ("fixed", "inconclusive")
+
+
 def best_utilization(tried: list[tuple[Change, Verdict, Run]]) -> str | None:
     """The highest utilization that is FIXED; unlike best_try, slack does not rank it."""
     fixed = sorted((item for item in tried if item[1].kind == "fixed"), key=lambda item: float(item[0].new))

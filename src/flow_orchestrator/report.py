@@ -201,6 +201,9 @@ def _changes(run: Run, dx: Diagnosis, tried: dict[str, Tried], command: str, ref
         rest = "Nothing further to try."
         if proposal and (higher := proposal[1].higher):
             t = tried.get(f"{fixes.shown_name(higher.variable)} -> {higher.new}")
+            if t and verify.judged_not_fixed(t.verdict) and higher.between:
+                higher = higher.between
+                t = tried.get(f"{fixes.shown_name(higher.variable)} -> {higher.new}")
             if t is None or t.verdict.kind == "inconclusive":
                 rest = (f"{fixes.setting(higher.variable, higher.new)} was not judged; it would give a smaller core "
                         f"if it builds.")
