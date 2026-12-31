@@ -1429,3 +1429,21 @@ The same run as above, `fix --execute` with the third try added (not yet release
 45 and 0.450 at 55.
 
 **Limits.** One design. No value between 55 and 65 was tried, and no fourth try is made.
+
+## 2026-12-31 — Utilization tries on nangate45 ibex
+
+`fix --execute` (0.3.5) on an ibex run that failed with `FLW-0024` at `CORE_UTILIZATION=95`.
+
+| Utilization | Result | Final setup WS, ns | Seconds |
+| --- | --- | --- | --- |
+| 45 (first try) | `FIXED` | met | 259 |
+| 70 (second try) | No errors, setup missed from `4_1_cts` | -0.004 | 308 |
+| 55 (third try) | No errors, setup missed from `5_1_grt` | -0.007 | 281 |
+
+`BEST:` named 45. Across the three designs, the further tries raised the value on serv (70) and picorv32 (55) and not on
+ibex, where they added about 10 minutes.
+
+Both misses are a few picoseconds, and an earlier run at 75 met setup by 0.006 ns. So on ibex setup slack does not fall
+steadily as utilization rises, and a search of this kind can pass over a higher value that meets timing.
+
+**Limits.** The 75 run was made earlier and not by `fix`, and it was not confirmed to use the same settings.
