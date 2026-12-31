@@ -179,7 +179,8 @@ def load(fix_dir: Path, run: Run) -> Results:
             best = verify.NO_BEST
         elif inputs_failed:
             best = verify.NO_BEST_INPUTS
-        elif higher and data["planned"] > 1 and all(t.problem is None for t in tried):
+        # "." is a run made when no higher value was to follow; with --max-tries 1, planned does not tell
+        elif higher and any(e["dir"] != "." for e in data["runs"]) and all(t.problem is None for t in tried):
             best = verify.best_utilization(lowered)
         elif judged and all(t.problem is None for t in tried):
             best, reached = verify.best_line(judged), tuple(period.after_tries(run, judged, data["planned"]))

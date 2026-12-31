@@ -140,6 +140,11 @@ def _record(top: Path, run: Run, original_fp: str | None, runs: list[dict], chan
     return True
 
 
+def _print_left_out(limit: int, left_out: list[fixes.Change] | list[fixes.TimingChange]) -> None:
+    if left_out:
+        print(f"NOTE: --max-tries {limit} leaves out {', '.join(fixes.setting(c.variable, c.new) for c in left_out)}")
+
+
 def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], make_vars: dict[str, str],
                 user: docker.UserDesign | None) -> int:
     top = _work_dir(a, user)
@@ -147,8 +152,11 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         return 2
     if a.tag != "base" or user:
         make_vars["FLOW_VARIANT"] = a.tag
-    tries, reports, blocked = [], [], []
+    tries, reports, blocked, left_out = [], [], [], []
     for change in changes:
+        if len(tries) == a.max_tries:
+            left_out.append(change)
+            continue
         changed = {**make_vars, change.variable: change.new}
         if user:
             report = _check_design(a, user, changed, change.variable)
@@ -193,6 +201,7 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
             print(f"  observed {o.source.name}:{o.line}: {o.text}")
         print(f"  (inferred) {change.why}")
         _print_command(work_dir, cmd)
+    _print_left_out(a.max_tries, left_out)
     print(fixes.SETTINGS_NOTE)
     if user:
         _print_design(user, reports)
@@ -289,8 +298,9 @@ def _fix_script(a, run: Run, target: Finding, change: fixes.Change, make_vars: d
     steps = [change]
     while steps[-1].then:
         steps.append(steps[-1].then)
+    kept = steps[:a.max_tries]
     tries, reports = [], []
-    for n, step in enumerate(steps, 1):
+    for n, step in enumerate(kept, 1):
         changed = {**make_vars, step.variable: step.rerun_script}
         if user:
             report = _check_design(a, user, changed, step.variable)
@@ -313,6 +323,7 @@ def _fix_script(a, run: Run, target: Finding, change: fixes.Change, make_vars: d
         print(f"TRY {n} of {len(tries)}: {fixes.shown_name(step.variable)} {step.old} -> {step.new}{only}")
         print(f"  (inferred) {step.why}")
         _print_command(work_dir, cmd)
+    _print_left_out(a.max_tries, steps[len(kept):])
     print("The copy of the script is made only with --execute, so a printed command does not work alone.")
     print("The script's content has not been checked yet.")
     print(f"NOTE: {_SLOW_ROUTE}; --timeout is {a.timeout}")
@@ -457,8 +468,9 @@ def _fix(a) -> int:
         make_vars["FLOW_VARIANT"] = a.tag
     higher = change.higher
     steps = [step for step in (change, higher, higher and higher.between) if step]
+    kept = steps[:a.max_tries]
     tries, reports = [], []
-    for n, step in enumerate(steps, 1):
+    for n, step in enumerate(kept, 1):
         changed = {**make_vars, step.variable: step.new}
         if user:
             report = _check_design(a, user, changed, step.variable)
@@ -486,6 +498,7 @@ def _fix(a) -> int:
             print(f"THEN, only if {condition}: {step.variable} {step.old} -> {step.new}")
             print(f"  (inferred) {step.why}")
         _print_command(work_dir, cmd)
+    _print_left_out(a.max_tries, steps[len(kept):])
     if len(tries) > 1:
         print(f"Up to {len(tries)} runs, one after another, at most {a.timeout} seconds each")
     if not a.execute:
@@ -743,6 +756,9 @@ def main(argv=None) -> int:
     f.add_argument("--timeout", type=_positive_int,
                    help=f"seconds per run (default: {_TIMEOUT}; {_SCRIPT_TIMEOUT} for the GRT-0116 routing adjustment)")
     f.add_argument("--execute", action="store_true", help="run the flow; without it nothing is run or written")
+    f.add_argument("--max-tries", type=_positive_int, metavar="N",
+                   help="make at most N re-runs with a change (default: no limit); the ABC_AREA control run has no "
+                        "change and is not counted")
     f.add_argument("--design-config", type=Path, help="your own config.mk; its files are mounted read-only")
     f.add_argument("--design-home", type=Path, help="directory that $(DESIGN_HOME) stands for")
     f.add_argument("--make-dir", type=Path, help="directory the original make ran in, if not ORFS flow/")

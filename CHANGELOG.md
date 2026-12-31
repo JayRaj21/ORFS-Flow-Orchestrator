@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `fix --max-tries N` limits how many re-runs with a change `--execute` makes. The `ABC_AREA` control run is not
+  counted. Without the flag there is no limit, as before.
+
 ## 0.3.5
 
 - If the higher `CORE_UTILIZATION` that `fix --execute` tries is not `FIXED`, it now tries one value between it and

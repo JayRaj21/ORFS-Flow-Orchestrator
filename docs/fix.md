@@ -3,6 +3,7 @@
 ```
 flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
               [--tag base] [--image openroad/orfs:latest] [--timeout SECONDS] [--execute]
+              [--max-tries N]
               [--design-config config.mk] [--design-home DIR] [--make-dir DIR] [--mount-dir DIR ...]
               [VAR=value ...]
 ```
@@ -14,6 +15,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 - With `--execute` it runs the flow in Docker in `--work-dir`, compares each re-run with the original and prints a verdict.
 - `--work-dir` must be new or empty.
 - `--image` names the Docker image. It must already be present and is never pulled.
+- `--max-tries` [limits the re-runs](#limiting-the-tries). Without it there is no limit.
 - `--timeout` is in seconds and applies to each run. The default is 1800, or 7200 for the [routing adjustment](#routing-adjustment).
 
 ## Which changes it tries
@@ -45,6 +47,16 @@ Where the runs go:
 - When no fix applies, it describes the original run and is printed before `NO KNOWN FIX APPLIES`.
 - The last line, `BEST:`, names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse.
 
+## Limiting the tries
+
+`--max-tries N` (a whole number, at least 1) makes `--execute` do at most `N` re-runs with a change.
+
+- It cuts off the end of the list: the higher utilizations, the second routing adjustment or the second timing change.
+- The `ABC_AREA` [control run](#the-abc_area-control-run) has no change and is not counted. With `--max-tries 1`, `ABC_AREA=1` can still take two flow runs. If the limit leaves `ABC_AREA=1` out, no control run is made.
+- A change skipped because `config.mk` overrides it is not counted.
+- A dry run prints only the commands that can run, and a `NOTE:` line names what the limit leaves out. Those changes are not checked against your makefiles.
+- The exit code, `BEST:` and any suggested clock period cover the runs made. `report --fix-dir` shows what was not tried.
+
 ## A higher utilization
 
 The lowered utilization is on the safe side, so after it is `FIXED`, a higher value is tried for a smaller core, and if that fails, one in between.
@@ -67,7 +79,7 @@ When nothing tried closes setup timing, `SUGGESTED CLOCK PERIOD` follows the `CL
 - It is printed when no fix applies, or when every planned try ran, was conclusive and none met setup timing. `report --fix-dir` shows the same lines.
 - The figure is the period reached, or the larger one if the worst path's I/O delay grows with the period, rounded up to three decimals. No margin is added, and a new run at that period can still miss slightly.
 - After tries it describes the best run and names the setting to keep.
-- A setting that applies to the original run and was not tried, because only two are tried or `config.mk` overrides it, is named on a `not tried` line. It might meet the period asked for.
+- A setting that applies to the original run and was not tried, because only two are tried, `--max-tries` left it out or `config.mk` overrides it, is named on a `not tried` line. It might meet the period asked for.
 - It names the SDC that synthesis copied, as logged (it may be a path inside the container). If that is not clear, or its clock differs from the one used later, it says "in the design's SDC".
 - After a miss of half the period or more, expect to need longer.
 - It is not printed if the I/O delay is too coarse to scale, or if `6_report` is older than an earlier step.
