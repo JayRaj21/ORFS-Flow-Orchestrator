@@ -1,4 +1,5 @@
 import hashlib
+import html
 import json
 import os
 import shutil
@@ -1002,3 +1003,108 @@ def test_script_refused(tmp_path, fake_docker, monkeypatch, capsys, content, mes
 def test_script_variable_cannot_be_passed(tmp_path, capsys):
     assert main(_argv(tmp_path / "work", f"{F}=/x.tcl", flow=CONGESTED)) == 2
     assert "do not pass it" in capsys.readouterr().err
+
+
+def _page(tmp_path, flow, work, design=D):
+    page = tmp_path / "page.html"
+    assert main(["report", "--flow-dir", str(flow), "--platform", P, "--design", design, "--fix-dir", str(work),
+                 "-o", str(page)]) == 0
+    return html.unescape(page.read_text())
+
+
+def _record_of(work):
+    data = json.loads((work / "fix_result.json").read_text())
+    return data["planned"], data["finished"], [r["dir"] for r in data["runs"]]
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "x"])
+def test_bad_max_tries(tmp_path, capsys, value):
+    with pytest.raises(SystemExit) as e:
+        main(_argv(tmp_path / "work", "--max-tries", value))
+    assert e.value.code == 2
+    assert f"must be a positive whole number: {value!r}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("limit,left_out", [(1, f"{U}=70, {U}=55"), (2, f"{U}=55"), (3, None), (9, None)])
+def test_max_tries_utilization_dry_run(tmp_path, fake_docker, capsys, limit, left_out):
+    assert main(_argv(tmp_path / "work", "--max-tries", str(limit))) == 0
+    out = capsys.readouterr().out
+    assert out.count("COMMAND: ") == min(limit, 3)
+    notes = [x for x in out.splitlines() if x.startswith("NOTE: --max-tries")]
+    assert notes == ([f"NOTE: --max-tries {limit} leaves out {left_out}"] if left_out else [])
+    assert not (fake_docker / "calls").exists()
+
+
+def test_max_tries_checks_only_what_runs(tmp_path, fake_docker, monkeypatch):
+    design = _user_design(tmp_path)
+    real, checked = designfiles.check, []
+
+    def spy(user, platform, design_name, make_vars, variable):
+        checked.append(make_vars[variable])
+        return real(user, platform, design_name, make_vars, variable)
+
+    monkeypatch.setattr(designfiles, "check", spy)
+    assert main(_argv(tmp_path / "work", "--max-tries", "1", "--design-config", str(design / "config.mk"))) == 0
+    assert checked == ["45"]
+
+
+@pytest.mark.parametrize("limit,second,best,untried", [
+    (1, 0.1, ONLY_45, 70),
+    (2, -1.0, ONLY_45, 55),
+    (2, 0.1, f"BEST: {U} -> 70: the highest tried that is FIXED", None),
+], ids=["one", "second fails", "second fixed"])
+def test_max_tries_utilization(tmp_path, fake_docker, monkeypatch, capsys, limit, second, best, untried):
+    _util_tries(tmp_path, monkeypatch, second=second)
+    work = tmp_path / "work"
+    assert main(_argv(work, "--execute", "--max-tries", str(limit))) == 0
+    out = capsys.readouterr().out
+    assert len(_runs(fake_docker)) == limit
+    assert next(x for x in out.splitlines() if x.startswith("BEST: ")).startswith(best)
+    assert _record_of(work) == (limit, True, [f"try{n}_{U}" for n in range(1, limit + 1)])
+    text = _page(tmp_path, HIGH, work)
+    assert best in text and "did not finish: " not in text
+    assert (f"{U}={untried} was not judged" in text) == bool(untried)
+    assert ("Nothing further to try" in text) == (untried is None)
+
+
+def test_max_tries_timing(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _two_tries(tmp_path, monkeypatch, -0.015, 0.01)
+    work = tmp_path / "work"
+    assert main(_timing_argv(work, original, "--execute", "--max-tries", "1")) == 1
+    out = capsys.readouterr().out
+    assert f"TRY 1 of 1: {B} -> 0" in out and f"NOTE: --max-tries 1 leaves out {C}=0\n" in out
+    assert "TRY 2" not in out and len(_runs(fake_docker)) == 1
+    assert out.splitlines()[-1].startswith(f"BEST: {B} -> 0: IMPROVED")
+    assert _record_of(work) == (1, True, [f"try1_{B}"])
+    text = _page(tmp_path, original, work, "aes")
+    assert f"Try {C} -> 0." in text and f"BEST: {B} -> 0: IMPROVED" in text
+    assert "Nothing further to try" not in text
+
+
+@pytest.mark.parametrize("limit,dirs", [(1, [f"try1_{C}"]), (2, [f"try1_{C}", "control", f"try2_{A}"])])
+def test_max_tries_does_not_count_the_control(tmp_path, fake_docker, monkeypatch, capsys, limit, dirs):
+    original = _abc_tries(tmp_path, monkeypatch)
+    main(_argv(tmp_path / "work", "--execute", "--max-tries", str(limit), flow=original))
+    out = capsys.readouterr().out
+    assert _work_dirs(out) == dirs and ("CONTROL" in out) == (limit == 2)
+
+
+def test_max_tries_one_keeps_the_control_of_the_only_try(tmp_path, fake_docker, monkeypatch, capsys):
+    original = _gcd(tmp_path / "original", speed=True)
+    _gcd(tmp_path / "sources" / "control", speed=True)
+    _gcd(tmp_path / "sources" / f"try1_{A}", netlist="module gcd; wire a; endmodule\n", ws=0.01)
+    monkeypatch.setenv("FAKE_SRC", str(tmp_path / "sources"))
+    assert main(_argv(tmp_path / "work", "--execute", "--max-tries", "1", flow=original)) == 0
+    assert _work_dirs(capsys.readouterr().out) == ["control", f"try1_{A}"]
+
+
+def test_max_tries_script(tmp_path, fake_docker, monkeypatch, capsys):
+    _script_tries(tmp_path, monkeypatch, second=0.1)
+    work = tmp_path / "work"
+    assert main(_argv(work, "--execute", "--max-tries", "1", flow=CONGESTED)) == 1
+    out = capsys.readouterr().out
+    assert f"TRY 1 of 1: routing adjustment in {F} 0.95 -> 0.2\n" in out and "TRY 2" not in out
+    assert f"NOTE: --max-tries 1 leaves out adjustment 0.1 in a copy of the routing script, passed as {F}\n" in out
+    assert _record_of(work) == (1, True, [f"try1_{F}"]) and not (work / f"try2_{F}").exists()
+    text = _page(tmp_path, CONGESTED, work)
+    assert f"Try routing adjustment in {F} 0.95 -> 0.1." in text and "Nothing further to try" not in text
