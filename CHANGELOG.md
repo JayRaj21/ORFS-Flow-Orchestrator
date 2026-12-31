@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.7
 
 - After `BEST:` for a utilization fix, `fix --execute` and `report --fix-dir` add a `NEAR MISS:` line for each higher
   value tried that missed only timing, by at most 1% of the clock period. No verdict or exit code changes.
