@@ -1353,3 +1353,13 @@ threshold is a judgment, with no evidence between misses of 22% and 67%.
 
 **Limits.** Three direct tests on two designs. Only the worst path's I/O delay is scaled. Nothing is suggested unless every
 planned try was run and was conclusive. A setting that applies and was not tried is named.
+
+## 2026-12-30 — Catalog hints checked against the sources
+
+The hints in the message catalog were checked against the OpenROAD source and the ORFS scripts in the image. Corrected:
+`GRT-0116`, `SCRIPT-ERROR`, `EST-0027`, `FLW-0024`, `GRT-0246`, `ODB-0137`, `DRT-0155`, `GPL-0301` and `IFP-0028`.
+
+- With `make print-...` in the image, routing layers set in a design `config.mk` were overridden on nangate45 and sky130hs.
+  A value on the make line took effect.
+- In KLayout in the image, a cell that the top cell does not use did not survive `copy_tree`.
+- `fix` proposes neither `-allow_congestion` nor a routing layer setting, so no proposal is affected.
