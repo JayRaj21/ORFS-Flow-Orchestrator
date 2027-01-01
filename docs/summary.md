@@ -94,6 +94,9 @@ cannot be written. No page is written if no runs are found.
 - The page says if some directories could not be listed, without naming them.
 - Run, design and folder names are otherwise shown as they are. Read the page before you share it.
 
+The page differs from the terminal table in layout: the `design` has its own column, so a heading names only the folder, and
+the column titles stay in view while scrolling.
+
 ## Exit codes
 | Exit | Meaning |
 | --- | --- |
