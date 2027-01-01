@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.10
 
 - `summary --failures` lists only the runs that are not `OK` or `OK SO FAR`. The counts and the exit code still
   cover all runs.
