@@ -307,9 +307,12 @@ def hint_lines(e: Entry) -> list[str]:
     ]
 
 
+def short_advice(e: Entry) -> str:
+    return _plain(Item(e.try_short, e.fixes[0].inferred)) if e.fixes else NO_FIX
+
+
 def short_lines(e: Entry) -> list[str]:
-    advice = _plain(Item(e.try_short, e.fixes[0].inferred)) if e.fixes else NO_FIX
-    return [f"meaning: {e.meaning}", f"what to try: {advice}"]
+    return [f"meaning: {e.meaning}", f"what to try: {short_advice(e)}"]
 
 
 def _ordered() -> list[Entry]:

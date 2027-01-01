@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from . import compare, period, report
-from .diagnosis import cause, first_failure, format_hold, short_status
+from .diagnosis import cause, cause_action, first_failure, format_hold, short_status
 from .ingest import FoundRun, ingest, run_dirs
 from .model import Run
 
@@ -17,13 +17,17 @@ _GROUPS = {"OK": "OK", "OK SO FAR": "OK SO FAR", "FAILURE FOUND": "failed", "INC
 WIDTH = 110  # when stdout is not a terminal
 _MIN_STATUS = 20
 _SETUP_CAUSE = "setup timing"
-# the largest miss, as a share of the clock period, that each bucket holds
+# the largest miss, as a share of the clock period, that each bucket holds, and what to do about it
 _BUCKETS = (
-    (0.01, "missed by 1% of the clock period or less"),
-    (0.1, "by 1% to 10%"),
-    (float("inf"), "by more than 10%"),
+    (0.01, "missed by 1% of the clock period or less",
+     "run flow-orch diagnose on one; try any setting it names with flow-orch fix"),
+    (0.1, "by 1% to 10%",
+     "run flow-orch diagnose on one; see its worst path and any setting it names for fix"),
+    (float("inf"), "by more than 10%",
+     "if flow-orch diagnose names no setting, (inferred) change the design or period"),
 )
-_UNKNOWN_SIZE = "size unknown"
+_UNKNOWN_SIZE = ("size unknown", "run flow-orch diagnose on one to see where setup slack is negative")
+_NOT_READ_ACTION = "see the reason given for each one"
 _PASSING = ("OK", "OK SO FAR")
 _COUNTED = (*dict.fromkeys(_GROUPS.values()), "not read")
 _COLUMNS = (
@@ -50,6 +54,7 @@ class Row:
     layout_unchecked: bool
     cause: str | None  # None if the run passes
     miss: float | None = None  # setup miss as a share of the clock period, if it is a miss and both are known
+    action: str | None = None  # what to do about the cause; this module's or the catalog's text, never a log's
 
 
 def escaped(text: str) -> str:
@@ -74,10 +79,11 @@ def read(found: FoundRun, label: str) -> tuple[Row, str | None]:
         group = _GROUPS[summary.status]
         row = Row(label, name, short_status(run, dx), group, summary.exit_code, compare.own_numbers(run),
                   period.time_unit(run), bool(run.stale), group == "OK" and run.layout is None, cause(dx),
-                  _setup_miss(run))
+                  _setup_miss(run), cause_action(dx))
     except Exception as e:  # one bad run must not hide the others
         kind = type(e).__name__
-        return Row(label, name, f"not read: {kind}", "not read", 3, None, None, False, False, "not read"), str(e)
+        return Row(label, name, f"not read: {kind}", "not read", 3, None, None, False, False, "not read",
+                   action=_NOT_READ_ACTION), str(e)
     return row, None
 
 
@@ -188,19 +194,28 @@ def causes(rows: list[Row]) -> list[tuple[int, str]]:
     return sorted(((n, text) for text, n in counts.items()), key=lambda entry: (-entry[0], entry[1]))
 
 
+def action(rows: list[Row], text: str) -> str | None:
+    """What to do about a cause; None for setup timing, whose sizes each have their own."""
+    return next(r.action for r in rows if r.cause == text)
+
+
 def _bucket(miss: float | None) -> str:
     if miss is None:
-        return _UNKNOWN_SIZE
+        return _UNKNOWN_SIZE[0]
     # float noise must not move a miss of exactly a limit into the next bucket
-    return next(text for limit, text in _BUCKETS if miss <= limit * (1 + 1e-9))
+    return next(text for limit, text, _ in _BUCKETS if miss <= limit * (1 + 1e-9))
 
 
-def sizes(rows: list[Row], text: str) -> list[tuple[int, str]]:
-    """How many of the runs counted under a setup timing cause miss by how much; empty for other causes."""
+def sizes(rows: list[Row], text: str) -> list[tuple[int, str, str]]:
+    """How many of the runs counted under a setup timing cause miss by how much, and what to do about each size.
+
+    Empty for other causes.
+    """
     if text != _SETUP_CAUSE:
         return []
     counts = Counter(_bucket(r.miss) for r in rows if r.cause == text)
-    return [(counts[name], name) for name in (*(name for _, name in _BUCKETS), _UNKNOWN_SIZE) if counts[name]]
+    named = (*((name, do) for _, name, do in _BUCKETS), _UNKNOWN_SIZE)
+    return [(counts[name], name, do) for name, do in named if counts[name]]
 
 
 def _cause_lines(rows: list[Row], width: int) -> list[str]:
@@ -211,8 +226,11 @@ def _cause_lines(rows: list[Row], width: int) -> list[str]:
     out = ["Causes:"]
     for n, text in counts:
         out += _wrapped(f"  {n:>{digits}}  ", escaped(text), width)
-        for part, size in sizes(rows, text):
+        if do := action(rows, text):
+            out += _wrapped(f"  {'':>{digits}}    next: ", do, width)
+        for part, size, do in sizes(rows, text):
             out += _wrapped(f"  {'':>{digits}}    {part:>{digits}}  ", size, width)
+            out += _wrapped(f"  {'':>{digits}}    {'':>{digits}}    next: ", do, width)
     return out
 
 

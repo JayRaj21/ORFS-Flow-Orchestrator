@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `summary` suggests a next action under each line of `Causes`, in the terminal and on the `--html` page.
+
 ## 0.3.13
 
 - Under `setup timing` in `Causes`, `summary` splits the runs by how much of the clock period they miss by.

@@ -25,19 +25,33 @@ times in the platform's unit
 Causes:
   7  setup timing
        1  missed by 1% of the clock period or less
+            next: run flow-orch diagnose on one; try any setting it names with flow-orch fix
        2  by 1% to 10%
+            next: run flow-orch diagnose on one; see its worst path and any setting it names for fix
        4  by more than 10%
+            next: if flow-orch diagnose names no setting, (inferred) change the design or period
   2  A Tcl script stopped with an uncaught error (TCL-ERROR)
+       next: (inferred) Open the script at the line named in the message
   1  A global-route guide uses a layer outside the allowed range (DRT-0155)
+       next: (inferred) Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER
   1  Detailed placement gave up: cells need over 100% of the core (DPL-0038)
+       next: (inferred) Lower CORE_UTILIZATION or enlarge CORE_AREA
   1  Global placement stopped: utilization is above 100% (GPL-0301)
+       next: (inferred) Lower CORE_UTILIZATION or enlarge CORE_AREA
   1  Global routing finished with congestion (overflow) (GRT-0116)
+       next: Lower the layer adjustment in a copy of FASTROUTE_TCL
   1  ORFS refused placement: computed density is above 1.0 (FLW-0024)
+       next: (inferred) Lower PLACE_DENSITY_LB_ADDON, or unset it
   1  Synthesis (Yosys) stopped with an error (YOSYS-ERROR)
+       next: (inferred) Open the file and line named in the message
   1  The clock routing layer range is empty (min not below max) (ODB-0137)
+       next: (inferred) Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER
   1  did not succeed
+       next: run flow-orch diagnose on one to see where it stopped
   1  hold timing
+       next: run flow-orch diagnose on one to see where hold slack is negative
   1  routing DRC or antenna violations
+       next: run flow-orch diagnose on one to see the violation counts
   run                          clock  util    setup    hold    area  status
 asap7/gcd
   asap7_gcd_base                 310   65%  -81.247  27.623      57  fails at 2_1_floorplan (setup)
@@ -82,6 +96,10 @@ Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design 
   setup timing, hold timing, or routing DRC or antenna violations. A run with no failure found is counted as
   `did not finish`, `did not succeed` or `not verified`, and one that cannot be read as `not read`. There is no
   `Causes` block if no run is counted.
+- The `next:` line under a cause is a suggested next action. For a message in the
+  [catalog](messages.md) it is the catalog's short advice, marked `(inferred)` where the catalog marks it. Under
+  `setup timing` each size has its own. The others point to `diagnose`: `flow-orch fix` does not have a change for
+  every run, so run `diagnose` first to see whether it names one.
 - The lines under `setup timing` split its runs by the miss as a share of the clock period; a miss of exactly 1% is in
   the first and of exactly 10% in the second. Empty ones are left out. The miss is the negative setup worst slack at the
   last stage that measured it, not counting stages with files left from an earlier run: `6_report` if the run reached

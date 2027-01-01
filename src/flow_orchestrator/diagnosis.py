@@ -364,6 +364,24 @@ def cause(dx: Diagnosis) -> str | None:
     return "not verified" if dx.unverified else None
 
 
+def cause_action(dx: Diagnosis) -> str | None:
+    """What to do next about cause(dx). None if it passes, or for setup timing, where it depends on the miss."""
+    see = "run flow-orch diagnose on one"
+    if dx.first_failure is not None:
+        error = next((f for f in dx.evidence if f.severity == Severity.ERROR), None)
+        if error is not None:
+            e = catalog.lookup(error.code, error.severity)
+            return catalog.short_advice(e) if e else f"{see} to read the message"
+        if dx.onset is not None:
+            return None
+        if dx.hold is not None:
+            return f"{see} to see where hold slack is negative"
+        return f"{see} to see the violation counts"
+    if dx.cut:
+        return f"{see} to see where it stopped"
+    return f"{see} to see what is missing" if dx.unverified else None
+
+
 def first_failure(run: Run) -> Diagnosis:
     for st in run.stages:  # flow order
         errors = [f for f in run.findings if f.stage == st.id and f.severity == Severity.ERROR]
