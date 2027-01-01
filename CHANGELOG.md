@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.15
 
 - Under each size of `setup timing` in `Causes`, `summary` counts the runs by the setting `diagnose` suggests trying, in
   place of the size's `next:` line. The settings are inferred and may not meet timing.
