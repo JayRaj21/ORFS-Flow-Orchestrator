@@ -1447,3 +1447,24 @@ Both misses are a few picoseconds, and an earlier run at 75 met setup by 0.006 n
 steadily as utilization rises, and a search of this kind can pass over a higher value that meets timing.
 
 **Limits.** The 75 run was made earlier and not by `fix`, and it was not confirmed to use the same settings.
+
+## 2027-01-01 — Do the suggested timing settings work?
+
+`fix --execute` on six runs that failed setup timing, trying the setting that `summary` and `diagnose` name.
+
+| Design | Setting | Missed by, share of period | Final setup WS before → after | Verdict |
+| --- | --- | --- | --- | --- |
+| sky130hd serv | `ABC_AREA=1` | 0.7% | -0.025 → 0.137 ns | `FIXED` |
+| sky130hd ibex | `REMOVE_ABC_BUFFERS=0` | 0.5% | -0.053 → 0.099 ns | `FIXED` |
+| nangate45 aes | `SKIP_INCREMENTAL_REPAIR=0` | 2.5% | -0.021 → -0.004 ns | `IMPROVED, STILL FAILS` |
+| sky130hd aes | `REMOVE_ABC_BUFFERS=0` | 4.7% | -0.169 → -0.239 ns | `NO CLEAR IMPROVEMENT` |
+| sky130hd picorv32 | `ABC_AREA=1` | 22% | -0.659 → -0.117 ns | `IMPROVED, STILL FAILS` |
+| asap7 gcd | `ABC_AREA=1` | 26% | -81.247 → -36.387 ps | `IMPROVED, STILL FAILS` |
+
+Two of six were fixed, both missing by under 1% of the period. Three got better and still fail, and one did not clearly
+improve (its worst slack got worse, its total negative slack better, -1.292 to -1.031 ns). The asap7 gcd change added
+15% to the area. The periods `fix` then suggested were not run.
+
+**Limits.** Six runs, picked to cover the three settings and several designs, so this is no success rate for the 43 runs
+with a setting. Settings of the original runs are not in their logs. The three `ABC_AREA` runs had a control run that
+reproduced the original; the other three had none.
