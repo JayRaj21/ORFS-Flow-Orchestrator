@@ -479,7 +479,8 @@ def summary_html(rows: list[runtable.Row], unread: list[tuple[runtable.Row, str]
     def shown(text: str) -> str:
         return _without_user(redact(text))
 
-    rows = [replace(r, label=shown(r.label), name=_without_user(r.name), status=redact(r.status)) for r in rows]
+    rows = [replace(r, label=shown(r.label), name=_without_user(r.name), status=redact(r.status),
+                    cause=None if r.cause is None else redact(r.cause)) for r in rows]
     unread_lines = [f"{shown(r.label)} {_without_user(r.name)}: {shown(why)}" for r, why in unread]
     # without the DIRs: a relative one can be spelled like a platform/design, which is not a path
     with _redacting(()):
@@ -493,6 +494,7 @@ def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failur
         if heading is not None:
             body.append(f'<tr><th colspan="{len(titles) + 1}">{_text(heading)}</th></tr>')
         body += [_row((*cells, status)) for cells, status in runs]
+    causes = "".join(f"<li>{_text(f'{n}  {text}')}</li>" for n, text in runtable.causes(rows))
     left = ' class="designed"' if "design" in titles else ""
     # no scrolling box around this table: the column titles could not stay in view inside one
     table = (f'<table{left}><thead>{_row((*titles, "status"), "th")}</thead>'
@@ -505,6 +507,7 @@ def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failur
            f'<p class="status">{_text(counts)}</p>',
            *map(_line, notes),
            *([] if complete else [_line("Some directories could not be listed; runs may be missing")]),
+           *([_line("Causes:"), f"<ul>{causes}</ul>"] if causes else []),
            *([table] if groups else []),
            *map(_line, unread),
            *(f'<p class="note">{_text(note)}</p>' for note in (*notes_below, f"Made {made}")),

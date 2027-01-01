@@ -30,9 +30,13 @@ def summary(capsys, *dirs):
     return code, out.splitlines(), err
 
 
+def header(out):
+    return next(i for i, line in enumerate(out) if line.split()[:1] == ["run"])
+
+
 def body(out):
     end = next(i for i, line in enumerate(out) if line.startswith(("Runs ", "OK runs", "KEY:")))
-    return out[2:end]
+    return out[header(out):end]
 
 
 def entries(out):
@@ -79,7 +83,7 @@ def test_discovery(tmp_path, capsys):
     code, out, err = summary(capsys, tmp_path)
     assert (code, err) == (1, "")
     assert labels(out) == ["fixclk3/control", "fixclk3/try1", "logs/swept", "two", "two"]
-    assert out[2].split()[:2] == ["run", "clock"] and out[3] == "fixclk3/  nangate45/ibex"
+    assert body(out)[0].split()[:2] == ["run", "clock"] and body(out)[1] == "fixclk3/  nangate45/ibex"
     assert [line for line in body(out) if not line.startswith(" ")] == [
         "fixclk3/  nangate45/ibex", "logs/  nangate45/ibex", "./  nangate45/aes", "./  nangate45/ibex"]
     assert out[-1].split("--flow-dir ")[1].startswith("DIR/FOLDER/RUN ")
@@ -139,7 +143,7 @@ def test_left_over_report(tmp_path, capsys):
         else:
             os.utime(path, (2000, 2000))
     code, out, _ = summary(capsys, tmp_path)
-    cells = dict(zip(out[2].split(), table(out)[0].split()))
+    cells = dict(zip(body(out)[0].split(), table(out)[0].split()))
     assert cells["run"] == "cut" and cells["setup"] == cells["hold"] == cells["area"] == "-"
     assert table(out)[0].endswith("; has older files")
     assert any(line.startswith("Runs with files left from an earlier run: 1") for line in out)
@@ -150,7 +154,7 @@ def test_long_status_wraps_under_its_column(tmp_path, capsys):
     rows = [runtable.read(run, "a")[0] for run in find_runs(tmp_path)[0]]
     whole = runtable.lines(rows, 200)
     narrow = runtable.lines(rows, 60)
-    column = narrow[2].index("status")
+    column = body(narrow)[0].index("status")
     wrapped = body(narrow)[1:]
     assert len(wrapped) > 1 and all(len(line) <= 60 for line in wrapped)
     assert all(line[:column].isspace() and line[column] != " " for line in wrapped[1:])
@@ -284,7 +288,7 @@ def test_failures_lists_only_the_rest(tmp_path, capsys):
     del out[1]
     assert labels(out) == ["cut", "failed"]
     assert out[1].startswith("nangate45/gcd, ") and not any("ibex" in line for line in out)
-    assert "area" not in out[2].split()
+    assert "area" not in body(out)[0].split()
     assert "OK runs whose merged layout was not checked: 1 (counting all runs)" in out
     assert out[-1].split("--flow-dir ")[1].startswith("DIR/RUN ")
 
@@ -495,3 +499,83 @@ def test_html_says_the_scan_was_incomplete(tmp_path, capsys, monkeypatch):
     assert summary(capsys, tmp_path / "runs", "--html", out, "--force")[0] == 3
     page = out.read_text()
     assert note in page and "closed" not in page
+
+
+def causes(out):
+    start = out.index("Causes:") + 1
+    return out[start:header(out)]
+
+
+def test_causes_count_each_run_once(capsys):
+    out = summary(capsys, FIXTURES)[1]
+    assert out[0] == "20 runs: 1 OK, 18 failed, 1 incomplete"
+    counts = [(int(n), text) for n, text in (line.split(None, 1) for line in causes(out) if line.split()[0].isdigit())]
+    assert sum(n for n, _ in counts) == 19
+    assert counts == sorted(counts, key=lambda entry: (-entry[0], entry[1]))
+    assert counts[0] == (7, "setup timing")
+    for text in ("hold timing", "routing DRC or antenna violations", "did not succeed",
+                 "Global routing finished with congestion (overflow) (GRT-0116)"):
+        assert (1, text) in counts
+    assert summary(capsys, "--failures", FIXTURES)[1][:len(out[:header(out)]) + 1].count("Causes:") == 1
+    assert causes(summary(capsys, "--failures", FIXTURES)[1]) == causes(out)
+
+
+def test_causes_of_unread_and_unverified_runs(tmp_path, capsys, monkeypatch):
+    make_run(tmp_path / "bad")
+    logs = make_run(tmp_path / "unverified") / "logs" / "nangate45" / "ibex" / "base"
+    for path in logs.glob("3_*"):
+        path.unlink()
+    make_run(tmp_path / "cut", "nangate45_gcd_killed_place")
+    real = runtable.ingest
+
+    def ingest(platform, design, tag, logs, reports):
+        if "bad" in logs.parts:
+            raise PermissionError("denied")
+        return real(platform, design, tag, logs, reports)
+
+    monkeypatch.setattr(runtable, "ingest", ingest)
+    out = summary(capsys, tmp_path)[1]
+    assert causes(out) == ["  1  did not succeed", "  1  not read", "  1  not verified"]
+
+
+def test_no_causes_when_nothing_fails(tmp_path, capsys):
+    make_run(tmp_path / "a")
+    out = tmp_path / "s.html"
+    text = summary(capsys, tmp_path, "--html", out)[1]
+    assert "Causes:" not in text and "Causes:" not in out.read_text()
+
+
+def test_causes_fit_the_width(tmp_path):
+    make_run(tmp_path / "a", "nangate45_gcd_congestion")
+    rows = [runtable.read(run, "a")[0] for run in find_runs(tmp_path)[0]]
+    narrow = runtable.lines(rows, 40)
+    wrapped = causes(narrow)
+    assert len(wrapped) > 1 and all(len(line) <= 40 for line in wrapped)
+
+
+def test_cause_code_is_escaped(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home" / "zelda"))
+    make_run(tmp_path / "runs")
+    real = runtable.cause
+    monkeypatch.setattr(runtable, "cause", lambda dx: real(dx) or f"error <b>\x1b {tmp_path}/home/zelda/x.log")
+    out = tmp_path / "s.html"
+    text = summary(capsys, tmp_path / "runs", "--html", out)[1]
+    assert all(line.isprintable() for line in text)
+    page = out.read_text()
+    assert "<li>1  error &lt;b&gt;" in page and "zelda" not in page and "\x1b" not in page
+
+
+def test_html_has_the_causes(tmp_path, capsys):
+    out = tmp_path / "s.html"
+    text = summary(capsys, FIXTURES, "--html", out)[1]
+    page = out.read_text()
+    assert page.index("Causes:") < page.index("<table")
+    assert "<li>7  setup timing</li>" in page
+    assert page.count("<li>") == sum(line.split()[0].isdigit() for line in causes(text))
+
+
+def test_html_cause_words_survive_a_home_named_like_one(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home" / "timing"))
+    out = tmp_path / "s.html"
+    summary(capsys, FIXTURES, "--html", out)
+    assert "<li>7  setup timing</li>" in out.read_text()

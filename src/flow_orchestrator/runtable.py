@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import os
 import textwrap
+from collections import Counter
 from dataclasses import dataclass
 
 from . import compare, period, report
-from .diagnosis import first_failure, format_hold, short_status
+from .diagnosis import cause, first_failure, format_hold, short_status
 from .ingest import FoundRun, ingest, run_dirs
 
 _GROUPS = {"OK": "OK", "OK SO FAR": "OK SO FAR", "FAILURE FOUND": "failed", "INCOMPLETE, FAILURE FOUND": "failed",
@@ -38,6 +39,7 @@ class Row:
     unit: str | None
     stale: bool
     layout_unchecked: bool
+    cause: str | None  # None if the run passes
 
 
 def escaped(text: str) -> str:
@@ -54,10 +56,10 @@ def read(found: FoundRun, label: str) -> tuple[Row, str | None]:
         summary = report.summarize(run, dx)
         group = _GROUPS[summary.status]
         row = Row(label, name, short_status(run, dx), group, summary.exit_code, compare.own_numbers(run),
-                  period.time_unit(run), bool(run.stale), group == "OK" and run.layout is None)
+                  period.time_unit(run), bool(run.stale), group == "OK" and run.layout is None, cause(dx))
     except Exception as e:  # one bad run must not hide the others
         kind = type(e).__name__
-        return Row(label, name, f"not read: {kind}", "not read", 3, None, None, False, False), str(e)
+        return Row(label, name, f"not read: {kind}", "not read", 3, None, None, False, False, "not read"), str(e)
     return row, None
 
 
@@ -162,6 +164,21 @@ def intro(rows: list[Row], failures: bool = False) -> list[str]:
     return [*out, f"{_design(min(names))}, {times}" if len(names) == 1 else times]
 
 
+def causes(rows: list[Row]) -> list[tuple[int, str]]:
+    """How many runs do not pass for each cause, the largest count first."""
+    counts = Counter(r.cause for r in rows if r.cause is not None)
+    return sorted(((n, text) for text, n in counts.items()), key=lambda entry: (-entry[0], entry[1]))
+
+
+def _cause_lines(rows: list[Row], width: int) -> list[str]:
+    counts = causes(rows)
+    if not counts:
+        return []
+    digits = len(str(counts[0][0]))
+    return ["Causes:", *(line for n, text in counts
+                         for line in _wrapped(f"  {n:>{digits}}  ", escaped(text), width))]
+
+
 def footnotes(rows: list[Row], failures: bool = False) -> list[str]:
     """The lines below the table."""
     shown = listed(rows, failures)
@@ -179,7 +196,7 @@ def footnotes(rows: list[Row], failures: bool = False) -> list[str]:
 def lines(rows: list[Row], width: int = WIDTH, failures: bool = False) -> list[str]:
     shown = listed(rows, failures)
     table = _table(shown, width) if shown else []
-    return [*intro(rows, failures), *table, *footnotes(rows, failures)]
+    return [*intro(rows, failures), *_cause_lines(rows, width), *table, *footnotes(rows, failures)]
 
 
 def exit_code(rows: list[Row], complete: bool) -> int:
