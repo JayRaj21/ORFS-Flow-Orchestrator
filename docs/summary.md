@@ -22,6 +22,19 @@ One line for every run found at or below the directories. It only reads them.
 $ flow-orch summary tests/fixtures
 20 runs: 1 OK, 18 failed, 1 incomplete
 times in the platform's unit
+Causes:
+  7  setup timing
+  2  A Tcl script stopped with an uncaught error (TCL-ERROR)
+  1  A global-route guide uses a layer outside the allowed range (DRT-0155)
+  1  Detailed placement gave up: cells need over 100% of the core (DPL-0038)
+  1  Global placement stopped: utilization is above 100% (GPL-0301)
+  1  Global routing finished with congestion (overflow) (GRT-0116)
+  1  ORFS refused placement: computed density is above 1.0 (FLW-0024)
+  1  Synthesis (Yosys) stopped with an error (YOSYS-ERROR)
+  1  The clock routing layer range is empty (min not below max) (ODB-0137)
+  1  did not succeed
+  1  hold timing
+  1  routing DRC or antenna violations
   run                          clock  util    setup    hold    area  status
 asap7/gcd
   asap7_gcd_base                 310   65%  -81.247  27.623      57  fails at 2_1_floorplan (setup)
@@ -61,6 +74,11 @@ Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design 
 ## Output
 
 - The first line counts the runs by what `diagnose` says of them.
+- `Causes` counts the runs that are not `OK` or `OK SO FAR`, largest first. Each is counted once, under its first
+  failure: the first logged error of the stage `diagnose` names, with the catalog's short wording if it has one, else
+  setup timing, hold timing, or routing DRC or antenna violations. A run with no failure found is counted as
+  `did not finish`, `did not succeed` or `not verified`, and one that cannot be read as `not read`. There is no
+  `Causes` block if no run is counted.
 - `status` is the verdict of [`diagnose`](diagnose.md), in the short form `compare` uses.
 - `clock` is the period from the SDC, else the one logged. `util` is the requested core utilization, from the IFP-0107
   line.
@@ -73,7 +91,7 @@ Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design 
 ## Only the failures
 `--failures` lists only the runs that are not `OK` or `OK SO FAR`: failed, incomplete, not verified and not read.
 
-- The first line still counts all runs, and the next says how many are not listed.
+- The first line still counts all runs, and the next says how many are not listed. `Causes` is the same.
 - Headings, columns and the unit of time follow the listed runs.
 - The counts of runs with older files and with an unchecked layout are over all runs, and say so if any run is hidden.
 - If no run is left, `No runs left to list` stands in place of the table.

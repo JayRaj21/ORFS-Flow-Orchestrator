@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `summary` shows how many runs do not pass for each cause above the table, in the terminal and on the `--html` page.
+
 ## 0.3.11
 
 - The `summary --html` page has a `design` column, so its headings name only the folder. Its column titles stay in view

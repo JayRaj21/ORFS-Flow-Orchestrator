@@ -349,6 +349,21 @@ def short_status(run: Run, dx: Diagnosis) -> str:
     return "not verified" if dx.unverified else ok_status(run)
 
 
+def cause(dx: Diagnosis) -> str | None:
+    """What a run that does not pass is counted under: its first failure, or None if it passes."""
+    if dx.first_failure is not None:
+        error = next((f for f in dx.evidence if f.severity == Severity.ERROR), None)
+        if error is not None:
+            e = catalog.lookup(error.code, error.severity)
+            return f"{e.short.removesuffix(' (tool-made id)')} ({error.code})" if e else f"error {error.code}"
+        if dx.onset is not None:
+            return "setup timing"
+        return "hold timing" if dx.hold is not None else "routing DRC or antenna violations"
+    if dx.cut:
+        return "did not succeed" if dx.cut.kind == "no_table" else "did not finish"
+    return "not verified" if dx.unverified else None
+
+
 def first_failure(run: Run) -> Diagnosis:
     for st in run.stages:  # flow order
         errors = [f for f in run.findings if f.stage == st.id and f.severity == Severity.ERROR]
