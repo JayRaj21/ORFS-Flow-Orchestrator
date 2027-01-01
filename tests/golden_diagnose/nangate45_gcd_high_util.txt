@@ -2,7 +2,7 @@ nangate45/gcd/base: 8 stages, errors and numbered warnings: 3
 FIRST FAILURE: 3_1_place_gp_skip_io — 1 error message(s) logged
   [ERROR FLW-0024] Place density exceeds 1.0 (current PLACE_DENSITY_LB_ADDON =  0.20). Please check if the value of  PLACE_DENSITY_LB_ADDON is between 0 and 0.99.  (3_1_place_gp_skip_io.log:11)
       meaning: ORFS refused to start global or macro placement because the computed placement density is above 1.0.
-      what to try: (inferred) Lower PLACE_DENSITY_LB_ADDON, or unset it
+      what to try: (inferred) Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON
 LIKELY SET EARLIER (inferred): 2_1_floorplan
   logged design utilization was 100% at 2_1_floorplan and 102% at 2_4_floorplan_pdn, before 3_1_place_gp_skip_io
   see 2_1_floorplan.log:15, 2_1_floorplan.log:20, 2_1_floorplan.log:22, 2_1_floorplan.log:73, 2_4_floorplan_pdn.log:11

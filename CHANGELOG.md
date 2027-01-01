@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `summary` suggests a next action under each line of `Causes`, in the terminal and on the `--html` page.
+- Some short hints are corrected, in `diagnose` too: `FLW-0024` names `CORE_UTILIZATION`, and `GRT-0116`,
+  `TCL-ERROR`, `YOSYS-ERROR` and `SCRIPT-ERROR` no longer assume a script, file or line.
+
 ## 0.3.13
 
 - Under `setup timing` in `Causes`, `summary` splits the runs by how much of the clock period they miss by.

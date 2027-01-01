@@ -487,9 +487,14 @@ def summary_html(rows: list[runtable.Row], unread: list[tuple[runtable.Row, str]
         return _summary_page(rows, unread_lines, made, failures, complete)
 
 
+def _next(action: str) -> str:
+    return f'<div class="note">{_text(f"next: {action}")}</div>'
+
+
 def _cause_item(rows: list[runtable.Row], n: int, text: str) -> str:
-    sizes = "".join(f"<li>{_text(f'{part}  {size}')}</li>" for part, size in runtable.sizes(rows, text))
-    return f"<li>{_text(f'{n}  {text}')}{f'<ul>{sizes}</ul>' if sizes else ''}</li>"
+    sizes = "".join(f"<li>{_text(f'{part}  {size}')}{_next(do)}</li>" for part, size, do in runtable.sizes(rows, text))
+    do = runtable.action(rows, text)
+    return f"<li>{_text(f'{n}  {text}')}{_next(do) if do else ''}{f'<ul>{sizes}</ul>' if sizes else ''}</li>"
 
 
 def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failures: bool, complete: bool) -> str:

@@ -231,7 +231,7 @@ def test_compact_labels_match_full():
         "No documented fix; *(inferred)* Lower CORE_UTILIZATION or enlarge CORE_AREA |")
     assert rows["GRT-0116"] == (
         "| `GRT-0116` error | capacity | Global routing finished with congestion (overflow) | "
-        "Lower the layer adjustment in a copy of FASTROUTE_TCL |")
+        "Lower the routing layer adjustment |")
     assert rows["RSZ-0062"] == (
         "| `RSZ-0062` warning | timing | Setup violations remain after repair_timing | No documented fix |")
 

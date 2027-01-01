@@ -502,9 +502,20 @@ def test_html_says_the_scan_was_incomplete(tmp_path, capsys, monkeypatch):
     assert note in page and "closed" not in page
 
 
-def causes(out):
+def causes(out, actions=False):
     start = out.index("Causes:") + 1
-    return out[start:header(out)]
+    lines = out[start:header(out)]
+    if actions:
+        return lines
+    kept, hang = [], None
+    for line in lines:
+        indent = len(line) - len(line.lstrip())
+        if line.lstrip().startswith("next: "):
+            hang = indent + len("next: ")
+        elif indent != hang:
+            kept.append(line)
+            hang = None
+    return kept
 
 
 def test_causes_count_each_run_once(capsys):
@@ -551,7 +562,7 @@ def test_causes_fit_the_width(tmp_path):
     make_run(tmp_path / "a", "nangate45_gcd_congestion")
     rows = [runtable.read(run, "a")[0] for run in find_runs(tmp_path)[0]]
     narrow = runtable.lines(rows, 40)
-    wrapped = causes(narrow)
+    wrapped = causes(narrow, actions=True)
     assert len(wrapped) > 1 and all(len(line) <= 40 for line in wrapped)
 
 
@@ -572,8 +583,10 @@ def test_html_has_the_causes(tmp_path, capsys):
     text = summary(capsys, FIXTURES, "--html", out)[1]
     page = out.read_text()
     assert page.index("Causes:") < page.index("<table")
-    assert ("<li>7  setup timing<ul><li>1  missed by 1% of the clock period or less</li>"
-            "<li>2  by 1% to 10%</li><li>4  by more than 10%</li></ul></li>") in page
+    assert "<li>7  setup timing<ul><li>1  missed by 1% of the clock period or less<div" in page
+    assert ('<li>1  Global routing finished with congestion (overflow) (GRT-0116)<div class="note">'
+            "next: Lower the routing layer adjustment</div></li>") in page
+    assert page.count('<div class="note">next: ') == sum("next: " in line for line in causes(text, actions=True))
     assert page.count("<li>") == sum(line.split()[0].isdigit() for line in causes(text))
 
 
@@ -582,6 +595,28 @@ def test_html_cause_words_survive_a_home_named_like_one(tmp_path, capsys, monkey
     out = tmp_path / "s.html"
     summary(capsys, FIXTURES, "--html", out)
     assert "<li>7  setup timing<ul>" in out.read_text()
+
+
+def test_each_cause_says_what_to_do_next(capsys):
+    lines = causes(summary(capsys, FIXTURES)[1], actions=True)
+    after = {line.split(None, 1)[1]: lines[i + 1].strip() for i, line in enumerate(lines[:-1])
+             if not line.lstrip().startswith("next: ")}
+    assert after["Global routing finished with congestion (overflow) (GRT-0116)"] == (
+        "next: Lower the routing layer adjustment")
+    assert after["A Tcl script stopped with an uncaught error (TCL-ERROR)"] == (
+        "next: (inferred) Open any file and line the message names")
+    assert after["hold timing"] == "next: run flow-orch diagnose on one to see where hold slack is negative"
+    assert after["setup timing"].endswith("missed by 1% of the clock period or less")
+    assert after["by more than 10%"].startswith("next: finish runs that stopped early")
+    assert all(len(line) <= runtable.WIDTH for line in lines)
+
+
+def test_unknown_code_action_carries_no_log_text(tmp_path, capsys):
+    logs = make_run(tmp_path / "a", "nangate45_gcd_congestion") / "logs" / "nangate45" / "gcd" / "base"
+    for path in logs.glob("5_1_grt*log"):
+        path.write_text(path.read_text().replace("GRT-0116", "ZZZ-0001"))
+    assert causes(summary(capsys, tmp_path)[1], actions=True) == [
+        "  1  error ZZZ-0001", "       next: run flow-orch diagnose on one to read the message"]
 
 
 def set_setup(logs, ws, stages="*"):
