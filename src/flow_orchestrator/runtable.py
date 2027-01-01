@@ -14,6 +14,7 @@ _GROUPS = {"OK": "OK", "OK SO FAR": "OK SO FAR", "FAILURE FOUND": "failed", "INC
            "INCOMPLETE": "incomplete", "NOT VERIFIED": "not verified"}
 WIDTH = 110  # when stdout is not a terminal
 _MIN_STATUS = 20
+_PASSING = ("OK", "OK SO FAR")
 _COUNTED = (*dict.fromkeys(_GROUPS.values()), "not read")
 _COLUMNS = (
     ("clock", "clock", "{:g}".format),
@@ -91,7 +92,10 @@ def _wrapped(start: str, status: str, width: int) -> list[str]:
     return [start + first, *(" " * len(start) + part for part in rest)]
 
 
-def _table(folders: dict[str, list[tuple[str, Row]]], mixed: bool, width: int) -> list[str]:
+def grouped(rows: list[Row]) -> tuple[list[str], list[tuple[str | None, list[tuple[list[str], str]]]]]:
+    """The column titles but status, and under each heading the cells and status of each run."""
+    folders = _folders(rows)
+    mixed = len({r.name for r in rows}) > 1
     # one group per folder and design, so that no design column takes width from the status
     groups: dict[tuple[str, str], list[tuple[str, Row]]] = {}
     for folder, group in folders.items():
@@ -105,35 +109,70 @@ def _table(folders: dict[str, list[tuple[str, Row]]], mixed: bool, width: int) -
             titles.append(title)
             for line, cell in zip(cells, column):
                 line.append(cell)
-    table = _padded(titles, cells, 1)
 
     headed = list(folders) != [""] or mixed
-    indent = "  " if headed else ""
-    out, at = [f"{indent}{table[0]}  status"], 1
+    out, at = [], 0
     for (folder, name), group in groups.items():
+        heading = None
         if headed:
-            heading = [escaped(os.path.join(folder or ".", ""))] if list(folders) != [""] else []
-            out.append("  ".join(heading + ([_design(name)] if mixed else [])))
-        for line, (_, row) in zip(table[at:], group):
-            status = escaped(row.status) + ("; has older files" if row.stale else "")
-            out += _wrapped(f"{indent}{line}  ", status, width)
+            parts = [escaped(os.path.join(folder or ".", ""))] if list(folders) != [""] else []
+            heading = "  ".join(parts + ([_design(name)] if mixed else []))
+        out.append((heading, [(line, escaped(row.status) + ("; has older files" if row.stale else ""))
+                              for line, (_, row) in zip(cells[at:], group)]))
         at += len(group)
+    return titles, out
+
+
+def _table(rows: list[Row], width: int) -> list[str]:
+    titles, groups = grouped(rows)
+    table = _padded(titles, [cells for _, runs in groups for cells, _ in runs], 1)
+    indent = "" if groups[0][0] is None else "  "
+    out, at = [f"{indent}{table[0]}  status"], 1
+    for heading, runs in groups:
+        if heading is not None:
+            out.append(heading)
+        for line, (_, status) in zip(table[at:], runs):
+            out += _wrapped(f"{indent}{line}  ", status, width)
+        at += len(runs)
     return out
 
 
-def lines(rows: list[Row], width: int = WIDTH) -> list[str]:
+def listed(rows: list[Row], failures: bool) -> list[Row]:
+    return [r for r in rows if r.group not in _PASSING] if failures else rows
+
+
+def intro(rows: list[Row], failures: bool = False) -> list[str]:
+    """The lines above the table."""
     counts = [f"{n} {group}" for group in _COUNTED if (n := sum(r.group == group for r in rows))]
-    names = {r.name for r in rows}
-    times = period.times_of(r.unit for r in rows)
-    folders = _folders(rows)
-    out = [f"{len(rows)} run{'' if len(rows) == 1 else 's'}: {', '.join(counts)}",
-           f"{_design(min(names))}, {times}" if len(names) == 1 else times,
-           *_table(folders, len(names) > 1, width)]
+    shown = listed(rows, failures)
+    out = [f"{len(rows)} run{'' if len(rows) == 1 else 's'}: {', '.join(counts)}"]
+    if hidden := len(rows) - len(shown):
+        out.append(f"OK and OK SO FAR runs not listed: {hidden}")
+    if not shown:
+        return [*out, "No runs left to list"]
+    names = {r.name for r in shown}
+    times = period.times_of(r.unit for r in shown)
+    return [*out, f"{_design(min(names))}, {times}" if len(names) == 1 else times]
+
+
+def footnotes(rows: list[Row], failures: bool = False) -> list[str]:
+    """The lines below the table."""
+    shown = listed(rows, failures)
+    every = " (counting all runs)" if len(shown) < len(rows) else ""
+    out = []
     if stale := sum(r.stale for r in rows):
-        out.append(f"Runs with files left from an earlier run: {stale}; no numbers are taken from those files")
+        out.append(f"Runs with files left from an earlier run: {stale}; no numbers are taken from those files{every}")
     if unchecked := sum(r.layout_unchecked for r in rows):
-        out.append(f"OK runs whose merged layout was not checked: {unchecked}")
-    return [*out, _KEY, _DETAILS.format("DIR/RUN" if list(folders) == [""] else "DIR/FOLDER/RUN")]
+        out.append(f"OK runs whose merged layout was not checked: {unchecked}{every}")
+    if shown:
+        out += [_KEY, _DETAILS.format("DIR/RUN" if list(_folders(shown)) == [""] else "DIR/FOLDER/RUN")]
+    return out
+
+
+def lines(rows: list[Row], width: int = WIDTH, failures: bool = False) -> list[str]:
+    shown = listed(rows, failures)
+    table = _table(shown, width) if shown else []
+    return [*intro(rows, failures), *table, *footnotes(rows, failures)]
 
 
 def exit_code(rows: list[Row], complete: bool) -> int:

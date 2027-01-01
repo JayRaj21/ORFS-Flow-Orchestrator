@@ -1,7 +1,7 @@
 # summary
 
 ```
-flow-orch summary DIR [DIR ...]
+flow-orch summary [--failures] DIR [DIR ...] [--html FILE.html [--force]]
 ```
 
 One line for every run found at or below the directories. It only reads them.
@@ -69,6 +69,30 @@ Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design 
 - The unit of time is named only if every run's clock period, setup slack and fmax tell the same one.
 - `has older files` marks a run with files left from an earlier run. No numbers are taken from them.
 - A run that cannot be read is listed as `not read`, and the reason is printed to stderr.
+
+## Only the failures
+`--failures` lists only the runs that are not `OK` or `OK SO FAR`: failed, incomplete, not verified and not read.
+
+- The first line still counts all runs, and the next says how many are not listed.
+- Headings, columns and the unit of time follow the listed runs.
+- The counts of runs with older files and with an unchecked layout are over all runs, and say so if any run is hidden.
+- If no run is left, `No runs left to list` stands in place of the table.
+- The warnings and the exit code are the same as without it.
+- With `--html`, the page lists the same runs and gives the same count of runs not listed.
+
+## HTML page
+
+`--html FILE.html` also writes the table as one self-contained page to share, and prints `REPORT: FILE.html` after the
+table. The file is written under the rules of [`compare --html`](compare.md): the name ends in `.html`, and `--force`
+replaces an earlier `flow-orch` page and nothing else. The exit code does not change, except that it is 2 if the page
+cannot be written. No page is written if no runs are found.
+
+- A path into a `DIR` is shown starting `DIR`, or with several `DIR_1`, `DIR_2`, in the order given. With several, runs
+  of a `DIR` given as a bare folder name stay under that name.
+- Paths in a home directory are cut to their last name, and a folder named like your user is shown as `…`.
+- The reason a run is `not read` is on the page, below the table.
+- The page says if some directories could not be listed, without naming them.
+- Run, design and folder names are otherwise shown as they are. Read the page before you share it.
 
 ## Exit codes
 | Exit | Meaning |

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import os
+import re
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
 
-from . import catalog, causes, compare, drc, fixes, period, timing, trend, verify
+from . import catalog, causes, compare, drc, fixes, period, runtable, timing, trend, verify
 from .diagnosis import (Diagnosis, abc_failure_lines, cut_lines, first_failure, headline, hold_lines, ok_lines,
                         ok_status, routing_lines, shown_stage)
 from .fixresult import Results, Tried
@@ -458,4 +460,46 @@ def _compare_page(c: compare.Comparison, heading: str, made: str) -> str:
         out.append(_details(stages[0], stages[1:]))
     out += [f'<p class="note">{_text(note.strip())}</p>' for note in (*compare.key_lines(c), f"Made {made}")]
     out.append("</body></html>")
+    return "\n".join(out) + "\n"
+
+
+def _without_user(path: str) -> str:
+    """A path below a DIR that is above the home directory still names the user."""
+    user = re.escape(os.path.basename(os.path.expanduser("~")))
+    return re.sub(rf"""(?<![^/\s'"]){user}(?![^/\s'":;,)\]])""", "\u2026", path) if user else path
+
+
+def summary_html(rows: list[runtable.Row], unread: list[tuple[runtable.Row, str]], made: str,
+                 places: Sequence[tuple[str, Path]], failures: bool = False, complete: bool = True) -> str:
+    redact = redactor(places)
+
+    # only after the redactor, which knows a home directory by the user name in it
+    def shown(text: str) -> str:
+        return _without_user(redact(text))
+
+    rows = [replace(r, label=shown(r.label), name=_without_user(r.name), status=redact(r.status)) for r in rows]
+    unread_lines = [f"{shown(r.label)} {_without_user(r.name)}: {shown(why)}" for r, why in unread]
+    # without the DIRs: a relative one can be spelled like a platform/design, which is not a path
+    with _redacting(()):
+        return _summary_page(rows, unread_lines, made, failures, complete)
+
+
+def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failures: bool, complete: bool) -> str:
+    titles, groups = runtable.grouped(runtable.listed(rows, failures))
+    body = []
+    for heading, runs in groups:
+        if heading is not None:
+            body.append(f'<tr><th colspan="{len(titles) + 1}">{_text(heading)}</th></tr>')
+        body += [_row((*cells, status)) for cells, status in runs]
+    table = f'<div class="scroll"><table>{_row((*titles, "status"), "th")}{"".join(body)}</table></div>'
+    counts, *notes = runtable.intro(rows, failures)
+    out = [*_head("flow-orch summary"),
+           "<h1>flow-orch summary</h1>",
+           f'<p class="status">{_text(counts)}</p>',
+           *map(_line, notes),
+           *([] if complete else [_line("Some directories could not be listed; runs may be missing")]),
+           *([table] if groups else []),
+           *map(_line, unread),
+           *(f'<p class="note">{_text(note)}</p>' for note in (*runtable.footnotes(rows, failures), f"Made {made}")),
+           "</body></html>"]
     return "\n".join(out) + "\n"
