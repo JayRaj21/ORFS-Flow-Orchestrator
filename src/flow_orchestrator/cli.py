@@ -693,7 +693,8 @@ def _summary(a) -> int:
         print("interrupted", file=sys.stderr)
         return 130
     if rows:
-        for line in runtable.lines(rows):
+        width = shutil.get_terminal_size().columns if sys.stdout.isatty() else runtable.WIDTH
+        for line in runtable.lines(rows, width):
             print(line)
     else:
         print("error: no runs found", file=sys.stderr)

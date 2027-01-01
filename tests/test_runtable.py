@@ -1,5 +1,6 @@
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,14 +28,30 @@ def summary(capsys, *dirs):
     return code, out.splitlines(), err
 
 
+def body(out):
+    end = next(i for i, line in enumerate(out) if line.startswith(("Runs ", "OK runs", "KEY:")))
+    return out[2:end]
+
+
+def entries(out):
+    """(label, line) of each run in the table."""
+    headed = body(out)[0].startswith("  ")
+    indent, folder, found = 2 if headed else 0, "", []
+    for line in body(out):
+        first = line.split()[0]
+        if headed and not line.startswith(" "):
+            folder = first if first.endswith("/") and first != "./" else ""
+        elif len(line) - len(line.lstrip()) == indent and first != "run":
+            found.append((folder + first, line))
+    return found
+
+
 def table(out):
-    header = next(i for i, line in enumerate(out) if line.startswith("run "))
-    end = next(i for i, line in enumerate(out) if i > header and line.startswith(("Runs ", "OK runs", "KEY:")))
-    return out[header + 1:end]
+    return [line for _, line in entries(out)]
 
 
 def labels(out):
-    return [line.split()[0] for line in table(out)]
+    return [label for label, _ in entries(out)]
 
 
 def test_agrees_with_diagnose(capsys):
@@ -60,7 +77,11 @@ def test_discovery(tmp_path, capsys):
     code, out, err = summary(capsys, tmp_path)
     assert (code, err) == (1, "")
     assert labels(out) == ["fixclk3/control", "fixclk3/try1", "logs/swept", "two", "two"]
-    assert "design" in out[2] and "nangate45/aes/base" in out[6]
+    assert out[2].split()[:2] == ["run", "clock"] and out[3] == "fixclk3/  nangate45/ibex"
+    assert [line for line in body(out) if not line.startswith(" ")] == [
+        "fixclk3/  nangate45/ibex", "logs/  nangate45/ibex", "./  nangate45/aes", "./  nangate45/ibex"]
+    assert out[-1].split("--flow-dir ")[1].startswith("DIR/FOLDER/RUN ")
+    assert not any("/base" in line for line in out)
 
 
 def test_dir_is_the_run_and_dirs_overlap(tmp_path, capsys):
@@ -68,7 +89,7 @@ def test_dir_is_the_run_and_dirs_overlap(tmp_path, capsys):
     assert labels(summary(capsys, tmp_path / "clk3")[1]) == ["."]
     out = summary(capsys, tmp_path, tmp_path / "clk3")[1]
     assert labels(out) == [str(tmp_path / "clk3")]
-    assert out[1].startswith("nangate45/ibex/base, times in ")
+    assert out[1].startswith("nangate45/ibex, times in ")
 
 
 def test_symlinks(tmp_path, capsys):
@@ -77,7 +98,7 @@ def test_symlinks(tmp_path, capsys):
     (root / "loop").symlink_to(root)
     (root / "a" / "logs" / "nangate45" / "ibex" / "alias").symlink_to("base")
     code, out, err = summary(capsys, root)
-    assert code == 0 and labels(out) == ["a"] and "nangate45/ibex/base" in out[1]
+    assert code == 0 and labels(out) == ["a"] and out[1].startswith("nangate45/ibex, ")
     assert "symlinked directories" in err and err.rstrip().endswith(": 1")
     real = make_run(tmp_path / "elsewhere", tag="real") / "logs" / "nangate45" / "ibex" / "real"
     linked = tmp_path / "linked" / "logs" / "nangate45" / "ibex"
@@ -120,6 +141,31 @@ def test_left_over_report(tmp_path, capsys):
     assert cells["run"] == "cut" and cells["setup"] == cells["hold"] == cells["area"] == "-"
     assert table(out)[0].endswith("; has older files")
     assert any(line.startswith("Runs with files left from an earlier run: 1") for line in out)
+
+
+def test_long_status_wraps_under_its_column(tmp_path, capsys):
+    make_run(tmp_path / "a", "nangate45_gcd_high_util")
+    rows = [runtable.read(run, "a")[0] for run in find_runs(tmp_path)[0]]
+    whole = runtable.lines(rows, 200)
+    narrow = runtable.lines(rows, 60)
+    column = narrow[2].index("status")
+    wrapped = body(narrow)[1:]
+    assert len(wrapped) > 1 and all(len(line) <= 60 for line in wrapped)
+    assert all(line[:column].isspace() and line[column] != " " for line in wrapped[1:])
+    assert " ".join(line[column:] for line in wrapped) == body(whole)[1][column:]
+
+
+@pytest.mark.parametrize("tty", [False, True])
+def test_width_is_the_terminal_only_on_a_terminal(tmp_path, capsys, monkeypatch, tty):
+    make_run(tmp_path / "a", "nangate45_gcd_high_util")
+    monkeypatch.setenv("COLUMNS", "60")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: tty)
+    assert len(body(summary(capsys, tmp_path)[1])) == (3 if tty else 2)
+
+
+def test_tag_other_than_base_is_shown(tmp_path, capsys):
+    make_run(tmp_path / "a", tag="other")
+    assert summary(capsys, tmp_path)[1][1].startswith("nangate45/ibex/other, ")
 
 
 @pytest.mark.parametrize("name", [b"a\nb", b"a\x1bb", b"a\xffb"])

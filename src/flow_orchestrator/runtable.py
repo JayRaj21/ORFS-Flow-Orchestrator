@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import textwrap
 from dataclasses import dataclass
 
 from . import compare, period, report
@@ -10,6 +12,8 @@ from .ingest import FoundRun, ingest, run_dirs
 
 _GROUPS = {"OK": "OK", "OK SO FAR": "OK SO FAR", "FAILURE FOUND": "failed", "INCOMPLETE, FAILURE FOUND": "failed",
            "INCOMPLETE": "incomplete", "NOT VERIFIED": "not verified"}
+WIDTH = 110  # when stdout is not a terminal
+_MIN_STATUS = 20
 _COUNTED = (*dict.fromkeys(_GROUPS.values()), "not read")
 _COLUMNS = (
     ("clock", "clock", "{:g}".format),
@@ -19,7 +23,7 @@ _COLUMNS = (
     ("area", "area", "{:.0f}".format),
 )
 _KEY = "KEY: util = requested core utilization; setup, hold = final worst slack, negative is a miss"
-_DETAILS = "Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design D --tag T"
+_DETAILS = "Details of one run: flow-orch diagnose --flow-dir {} --platform P --design D --tag T"
 
 
 @dataclass(frozen=True)
@@ -61,33 +65,75 @@ def _cell(row: Row, field: str, shown) -> str:
     return "-" if value is None else shown(value)
 
 
-def _table(rows: list[Row], mixed: bool) -> list[str]:
-    left = [["run", *(escaped(r.label) for r in rows)]]
-    if mixed:
-        left.append(["design", *(escaped(r.name) for r in rows)])
-    right = []
+def _design(name: str) -> str:
+    return escaped(name.removesuffix("/base"))
+
+
+def _folders(rows: list[Row]) -> dict[str, list[tuple[str, Row]]]:
+    """The runs of each parent folder, each with the last part of its label."""
+    folders = {}
+    for row in rows:
+        folder, run = os.path.split(row.label)
+        folders.setdefault(folder, []).append((escaped(run), row))
+    return folders
+
+
+def _padded(titles: list[str], cells: list[list[str]], left: int) -> list[str]:
+    """The title line and one line for each row of cells; the first `left` columns are aligned left."""
+    widths = [max(map(len, column)) for column in zip(titles, *cells)]
+    return ["  ".join(cell.ljust(w) if i < left else cell.rjust(w) for i, (cell, w) in enumerate(zip(line, widths)))
+            for line in (titles, *cells)]
+
+
+def _wrapped(start: str, status: str, width: int) -> list[str]:
+    first, *rest = textwrap.wrap(status, max(width - len(start), _MIN_STATUS),
+                                 break_long_words=False, break_on_hyphens=False)
+    return [start + first, *(" " * len(start) + part for part in rest)]
+
+
+def _table(folders: dict[str, list[tuple[str, Row]]], mixed: bool, width: int) -> list[str]:
+    # one group per folder and design, so that no design column takes width from the status
+    groups: dict[tuple[str, str], list[tuple[str, Row]]] = {}
+    for folder, group in folders.items():
+        for run, row in sorted(group, key=lambda entry: entry[1].name):  # stable: runs keep their order
+            groups.setdefault((folder, row.name), []).append((run, row))
+    entries = [entry for group in groups.values() for entry in group]
+    titles, cells = ["run"], [[run] for run, _ in entries]
     for title, field, shown in _COLUMNS:
-        cells = [_cell(r, field, shown) for r in rows]
-        if any(cell != "-" for cell in cells):
-            right.append([title, *cells])
-    status = ["status", *(escaped(r.status) + ("; has older files" if r.stale else "") for r in rows)]
-    padded = [[cell.ljust(max(map(len, column))) for cell in column] for column in left]
-    padded += [[cell.rjust(max(map(len, column))) for cell in column] for column in right]
-    return ["  ".join(cells) for cells in zip(*padded, status)]
+        column = [_cell(r, field, shown) for _, r in entries]
+        if any(cell != "-" for cell in column):
+            titles.append(title)
+            for line, cell in zip(cells, column):
+                line.append(cell)
+    table = _padded(titles, cells, 1)
+
+    headed = list(folders) != [""] or mixed
+    indent = "  " if headed else ""
+    out, at = [f"{indent}{table[0]}  status"], 1
+    for (folder, name), group in groups.items():
+        if headed:
+            heading = [escaped(os.path.join(folder or ".", ""))] if list(folders) != [""] else []
+            out.append("  ".join(heading + ([_design(name)] if mixed else [])))
+        for line, (_, row) in zip(table[at:], group):
+            status = escaped(row.status) + ("; has older files" if row.stale else "")
+            out += _wrapped(f"{indent}{line}  ", status, width)
+        at += len(group)
+    return out
 
 
-def lines(rows: list[Row]) -> list[str]:
+def lines(rows: list[Row], width: int = WIDTH) -> list[str]:
     counts = [f"{n} {group}" for group in _COUNTED if (n := sum(r.group == group for r in rows))]
     names = {r.name for r in rows}
     times = period.times_of(r.unit for r in rows)
+    folders = _folders(rows)
     out = [f"{len(rows)} run{'' if len(rows) == 1 else 's'}: {', '.join(counts)}",
-           f"{escaped(min(names))}, {times}" if len(names) == 1 else times,
-           *_table(rows, len(names) > 1)]
+           f"{_design(min(names))}, {times}" if len(names) == 1 else times,
+           *_table(folders, len(names) > 1, width)]
     if stale := sum(r.stale for r in rows):
         out.append(f"Runs with files left from an earlier run: {stale}; no numbers are taken from those files")
     if unchecked := sum(r.layout_unchecked for r in rows):
         out.append(f"OK runs whose merged layout was not checked: {unchecked}")
-    return [*out, _KEY, _DETAILS]
+    return [*out, _KEY, _DETAILS.format("DIR/RUN" if list(folders) == [""] else "DIR/FOLDER/RUN")]
 
 
 def exit_code(rows: list[Row], complete: bool) -> int:
