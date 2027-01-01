@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.9
 
 - `summary` fits its table into the terminal, or into 110 columns when the output is not one. Runs are grouped under a
   heading for their parent folder, so `run` holds only the last folder name, and the heading also names the
