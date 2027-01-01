@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.14
 
 - `summary` suggests a next action under each line of `Causes`, in the terminal and on the `--html` page.
 - Some short hints are corrected, in `diagnose` too: `FLW-0024` names `CORE_UTILIZATION`, and `GRT-0116`,
