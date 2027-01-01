@@ -20,11 +20,11 @@ _SETUP_CAUSE = "setup timing"
 # the largest miss, as a share of the clock period, that each bucket holds, and what to do about it
 _BUCKETS = (
     (0.01, "missed by 1% of the clock period or less",
-     "run flow-orch diagnose on one; try any setting it names with flow-orch fix"),
+     "finish runs that stopped early; else, run flow-orch diagnose on one; try any setting it names with flow-orch fix"),
     (0.1, "by 1% to 10%",
-     "run flow-orch diagnose on one; see its worst path and any setting it names for fix"),
+     "finish runs that stopped early; else, run flow-orch diagnose on one; see its worst path and any setting it names for fix"),
     (float("inf"), "by more than 10%",
-     "if flow-orch diagnose names no setting, (inferred) change the design or period"),
+     "finish runs that stopped early; else, if flow-orch diagnose names no setting, (inferred) change the design or period"),
 )
 _UNKNOWN_SIZE = ("size unknown", "run flow-orch diagnose on one to see where setup slack is negative")
 _NOT_READ_ACTION = "see the reason given for each one"

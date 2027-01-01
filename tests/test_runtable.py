@@ -504,7 +504,18 @@ def test_html_says_the_scan_was_incomplete(tmp_path, capsys, monkeypatch):
 
 def causes(out, actions=False):
     start = out.index("Causes:") + 1
-    return [line for line in out[start:header(out)] if actions or not line.lstrip().startswith("next: ")]
+    lines = out[start:header(out)]
+    if actions:
+        return lines
+    kept, hang = [], None
+    for line in lines:
+        indent = len(line) - len(line.lstrip())
+        if line.lstrip().startswith("next: "):
+            hang = indent + len("next: ")
+        elif indent != hang:
+            kept.append(line)
+            hang = None
+    return kept
 
 
 def test_causes_count_each_run_once(capsys):
@@ -574,7 +585,7 @@ def test_html_has_the_causes(tmp_path, capsys):
     assert page.index("Causes:") < page.index("<table")
     assert "<li>7  setup timing<ul><li>1  missed by 1% of the clock period or less<div" in page
     assert ('<li>1  Global routing finished with congestion (overflow) (GRT-0116)<div class="note">'
-            "next: Lower the layer adjustment in a copy of FASTROUTE_TCL</div></li>") in page
+            "next: Lower the routing layer adjustment</div></li>") in page
     assert page.count('<div class="note">next: ') == sum("next: " in line for line in causes(text, actions=True))
     assert page.count("<li>") == sum(line.split()[0].isdigit() for line in causes(text))
 
@@ -591,12 +602,12 @@ def test_each_cause_says_what_to_do_next(capsys):
     after = {line.split(None, 1)[1]: lines[i + 1].strip() for i, line in enumerate(lines[:-1])
              if not line.lstrip().startswith("next: ")}
     assert after["Global routing finished with congestion (overflow) (GRT-0116)"] == (
-        "next: Lower the layer adjustment in a copy of FASTROUTE_TCL")
+        "next: Lower the routing layer adjustment")
     assert after["A Tcl script stopped with an uncaught error (TCL-ERROR)"] == (
-        "next: (inferred) Open the script at the line named in the message")
+        "next: (inferred) Open any file and line the message names")
     assert after["hold timing"] == "next: run flow-orch diagnose on one to see where hold slack is negative"
     assert after["setup timing"].endswith("missed by 1% of the clock period or less")
-    assert after["by more than 10%"].startswith("next: if flow-orch diagnose names no setting")
+    assert after["by more than 10%"].startswith("next: finish runs that stopped early")
     assert all(len(line) <= runtable.WIDTH for line in lines)
 
 

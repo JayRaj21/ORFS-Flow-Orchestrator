@@ -3,6 +3,8 @@
 ## Unreleased
 
 - `summary` suggests a next action under each line of `Causes`, in the terminal and on the `--html` page.
+- Some short hints are corrected, in `diagnose` too: `FLW-0024` names `CORE_UTILIZATION`, and `GRT-0116`,
+  `TCL-ERROR`, `YOSYS-ERROR` and `SCRIPT-ERROR` no longer assume a script, file or line.
 
 ## 0.3.13
 

@@ -25,13 +25,16 @@ times in the platform's unit
 Causes:
   7  setup timing
        1  missed by 1% of the clock period or less
-            next: run flow-orch diagnose on one; try any setting it names with flow-orch fix
+            next: finish runs that stopped early; else, run flow-orch diagnose on one; try any setting it
+                  names with flow-orch fix
        2  by 1% to 10%
-            next: run flow-orch diagnose on one; see its worst path and any setting it names for fix
+            next: finish runs that stopped early; else, run flow-orch diagnose on one; see its worst path and
+                  any setting it names for fix
        4  by more than 10%
-            next: if flow-orch diagnose names no setting, (inferred) change the design or period
+            next: finish runs that stopped early; else, if flow-orch diagnose names no setting, (inferred)
+                  change the design or period
   2  A Tcl script stopped with an uncaught error (TCL-ERROR)
-       next: (inferred) Open the script at the line named in the message
+       next: (inferred) Open any file and line the message names
   1  A global-route guide uses a layer outside the allowed range (DRT-0155)
        next: (inferred) Keep MIN_CLK_ROUTING_LAYER no lower than MIN_ROUTING_LAYER
   1  Detailed placement gave up: cells need over 100% of the core (DPL-0038)
@@ -39,11 +42,11 @@ Causes:
   1  Global placement stopped: utilization is above 100% (GPL-0301)
        next: (inferred) Lower CORE_UTILIZATION or enlarge CORE_AREA
   1  Global routing finished with congestion (overflow) (GRT-0116)
-       next: Lower the layer adjustment in a copy of FASTROUTE_TCL
+       next: Lower the routing layer adjustment
   1  ORFS refused placement: computed density is above 1.0 (FLW-0024)
-       next: (inferred) Lower PLACE_DENSITY_LB_ADDON, or unset it
+       next: (inferred) Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON
   1  Synthesis (Yosys) stopped with an error (YOSYS-ERROR)
-       next: (inferred) Open the file and line named in the message
+       next: (inferred) Open any file and line the message names
   1  The clock routing layer range is empty (min not below max) (ODB-0137)
        next: (inferred) Keep MIN_CLK_ROUTING_LAYER below MAX_ROUTING_LAYER
   1  did not succeed

@@ -67,7 +67,7 @@ ENTRIES: tuple[Entry, ...] = (
         (_i("Open the script at the line named in the message, and check the setting that points to that file"),),
         "This tool's ingest: Tcl Error lines that name a script and line but carry no bracketed id. Not an OpenROAD id",
         "A Tcl script stopped with an uncaught error (tool-made id)",
-        "Open the script at the line named in the message",
+        "Open any file and line the message names",
     ),
     Entry(
         "YOSYS-ERROR", E, "input",
@@ -79,7 +79,7 @@ ENTRIES: tuple[Entry, ...] = (
         (_i("Open the file and line named in the message, and check which setting points Yosys at that file"),),
         "This tool's ingest: Yosys ERROR lines without a message id. Not an OpenROAD id",
         "Synthesis (Yosys) stopped with an error (tool-made id)",
-        "Open the file and line named in the message",
+        "Open any file and line the message names",
     ),
     Entry(
         "SCRIPT-ERROR", E, "input",
@@ -88,7 +88,7 @@ ENTRIES: tuple[Entry, ...] = (
         (_i("Check the files the message is about, and the settings that list them"),),
         "This tool's ingest: [ERROR] lines without a message id; ORFS flow/util/def2stream.py. Not an OpenROAD id",
         "A flow script printed an error without an id (tool-made id)",
-        "Check the files the message is about",
+        "Check any file and line the message names",
     ),
     Entry(
         "DRT-0155", E, "config",
@@ -156,7 +156,7 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         "ORFS flow/scripts/util.tcl (proc place_density_with_lb_addon) and flow/scripts/variables.yaml",
         "ORFS refused placement: computed density is above 1.0",
-        "Lower PLACE_DENSITY_LB_ADDON, or unset it",
+        "Lower CORE_UTILIZATION or PLACE_DENSITY_LB_ADDON",
     ),
     Entry(
         "GPL-0301", E, "capacity",
@@ -185,7 +185,7 @@ ENTRIES: tuple[Entry, ...] = (
         ),
         "OpenROAD src/grt/src/GlobalRouter.cpp (GRT 115/116), GlobalRouter.tcl and grt README; ORFS variables.yaml, floorplan.tcl, global_route.tcl, and fastroute.tcl of platforms nangate45, asap7 and sky130hd",
         "Global routing finished with congestion (overflow)",
-        "Lower the layer adjustment in a copy of FASTROUTE_TCL",
+        "Lower the routing layer adjustment",
     ),
     Entry(
         "RSZ-0062", W, "timing",
