@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Under `setup timing` in `Causes`, `summary` splits the runs by how much of the clock period they miss by.
+
 ## 0.3.12
 
 - `summary` shows how many runs do not pass for each cause above the table, in the terminal and on the `--html` page.

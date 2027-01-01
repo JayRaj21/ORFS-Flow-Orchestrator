@@ -487,6 +487,11 @@ def summary_html(rows: list[runtable.Row], unread: list[tuple[runtable.Row, str]
         return _summary_page(rows, unread_lines, made, failures, complete)
 
 
+def _cause_item(rows: list[runtable.Row], n: int, text: str) -> str:
+    sizes = "".join(f"<li>{_text(f'{part}  {size}')}</li>" for part, size in runtable.sizes(rows, text))
+    return f"<li>{_text(f'{n}  {text}')}{f'<ul>{sizes}</ul>' if sizes else ''}</li>"
+
+
 def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failures: bool, complete: bool) -> str:
     titles, groups = runtable.grouped(runtable.listed(rows, failures), design_column=True)
     body = []
@@ -494,7 +499,7 @@ def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failur
         if heading is not None:
             body.append(f'<tr><th colspan="{len(titles) + 1}">{_text(heading)}</th></tr>')
         body += [_row((*cells, status)) for cells, status in runs]
-    causes = "".join(f"<li>{_text(f'{n}  {text}')}</li>" for n, text in runtable.causes(rows))
+    causes = "".join(_cause_item(rows, n, text) for n, text in runtable.causes(rows))
     left = ' class="designed"' if "design" in titles else ""
     # no scrolling box around this table: the column titles could not stay in view inside one
     table = (f'<table{left}><thead>{_row((*titles, "status"), "th")}</thead>'

@@ -24,6 +24,9 @@ $ flow-orch summary tests/fixtures
 times in the platform's unit
 Causes:
   7  setup timing
+       1  missed by 1% of the clock period or less
+       2  by 1% to 10%
+       4  by more than 10%
   2  A Tcl script stopped with an uncaught error (TCL-ERROR)
   1  A global-route guide uses a layer outside the allowed range (DRT-0155)
   1  Detailed placement gave up: cells need over 100% of the core (DPL-0038)
@@ -79,6 +82,11 @@ Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design 
   setup timing, hold timing, or routing DRC or antenna violations. A run with no failure found is counted as
   `did not finish`, `did not succeed` or `not verified`, and one that cannot be read as `not read`. There is no
   `Causes` block if no run is counted.
+- The lines under `setup timing` split its runs by the miss as a share of the clock period; a miss of exactly 1% is in
+  the first and of exactly 10% in the second. Empty ones are left out. The miss is the negative setup worst slack at the
+  last stage that measured it, not counting stages with files left from an earlier run: `6_report` if the run reached
+  it, else an earlier stage for a run that stopped or did not finish. The period is the shortest clock of the latest
+  SDC. `size unknown` counts the runs where the period is not known or that slack is not negative.
 - `status` is the verdict of [`diagnose`](diagnose.md), in the short form `compare` uses.
 - `clock` is the period from the SDC, else the one logged. `util` is the requested core utilization, from the IFP-0107
   line.

@@ -10,11 +10,20 @@ from dataclasses import dataclass
 from . import compare, period, report
 from .diagnosis import cause, first_failure, format_hold, short_status
 from .ingest import FoundRun, ingest, run_dirs
+from .model import Run
 
 _GROUPS = {"OK": "OK", "OK SO FAR": "OK SO FAR", "FAILURE FOUND": "failed", "INCOMPLETE, FAILURE FOUND": "failed",
            "INCOMPLETE": "incomplete", "NOT VERIFIED": "not verified"}
 WIDTH = 110  # when stdout is not a terminal
 _MIN_STATUS = 20
+_SETUP_CAUSE = "setup timing"
+# the largest miss, as a share of the clock period, that each bucket holds
+_BUCKETS = (
+    (0.01, "missed by 1% of the clock period or less"),
+    (0.1, "by 1% to 10%"),
+    (float("inf"), "by more than 10%"),
+)
+_UNKNOWN_SIZE = "size unknown"
 _PASSING = ("OK", "OK SO FAR")
 _COUNTED = (*dict.fromkeys(_GROUPS.values()), "not read")
 _COLUMNS = (
@@ -40,10 +49,18 @@ class Row:
     stale: bool
     layout_unchecked: bool
     cause: str | None  # None if the run passes
+    miss: float | None = None  # setup miss as a share of the clock period, if it is a miss and both are known
 
 
 def escaped(text: str) -> str:
     return "".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in text)
+
+
+def _setup_miss(run: Run) -> float | None:
+    ws, clock_period = compare.own_setup(run)
+    if ws is None or ws >= 0 or clock_period is None:
+        return None
+    return -ws / clock_period
 
 
 def read(found: FoundRun, label: str) -> tuple[Row, str | None]:
@@ -56,7 +73,8 @@ def read(found: FoundRun, label: str) -> tuple[Row, str | None]:
         summary = report.summarize(run, dx)
         group = _GROUPS[summary.status]
         row = Row(label, name, short_status(run, dx), group, summary.exit_code, compare.own_numbers(run),
-                  period.time_unit(run), bool(run.stale), group == "OK" and run.layout is None, cause(dx))
+                  period.time_unit(run), bool(run.stale), group == "OK" and run.layout is None, cause(dx),
+                  _setup_miss(run))
     except Exception as e:  # one bad run must not hide the others
         kind = type(e).__name__
         return Row(label, name, f"not read: {kind}", "not read", 3, None, None, False, False, "not read"), str(e)
@@ -170,13 +188,32 @@ def causes(rows: list[Row]) -> list[tuple[int, str]]:
     return sorted(((n, text) for text, n in counts.items()), key=lambda entry: (-entry[0], entry[1]))
 
 
+def _bucket(miss: float | None) -> str:
+    if miss is None:
+        return _UNKNOWN_SIZE
+    # float noise must not move a miss of exactly a limit into the next bucket
+    return next(text for limit, text in _BUCKETS if miss <= limit * (1 + 1e-9))
+
+
+def sizes(rows: list[Row], text: str) -> list[tuple[int, str]]:
+    """How many of the runs counted under a setup timing cause miss by how much; empty for other causes."""
+    if text != _SETUP_CAUSE:
+        return []
+    counts = Counter(_bucket(r.miss) for r in rows if r.cause == text)
+    return [(counts[name], name) for name in (*(name for _, name in _BUCKETS), _UNKNOWN_SIZE) if counts[name]]
+
+
 def _cause_lines(rows: list[Row], width: int) -> list[str]:
     counts = causes(rows)
     if not counts:
         return []
     digits = len(str(counts[0][0]))
-    return ["Causes:", *(line for n, text in counts
-                         for line in _wrapped(f"  {n:>{digits}}  ", escaped(text), width))]
+    out = ["Causes:"]
+    for n, text in counts:
+        out += _wrapped(f"  {n:>{digits}}  ", escaped(text), width)
+        for part, size in sizes(rows, text):
+            out += _wrapped(f"  {'':>{digits}}    {part:>{digits}}  ", size, width)
+    return out
 
 
 def footnotes(rows: list[Row], failures: bool = False) -> list[str]:
