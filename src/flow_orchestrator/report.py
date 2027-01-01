@@ -38,6 +38,8 @@ th, td { border-bottom: 1px solid #ccc; padding: .15em .6em; text-align: right; 
 th:first-child, td:first-child, th:last-child, td:last-child { text-align: left; }
 details, .line { margin: .3em 0; }
 details div { margin-left: 1.5em; }
+thead th { position: sticky; top: 0; background: Canvas; box-shadow: 0 1px #888; }
+table.designed th:nth-child(2), table.designed td:nth-child(2) { text-align: left; white-space: nowrap; }
 """
 _REDACT: ContextVar[Callable[[str], str]] = ContextVar("redact")
 
@@ -485,14 +487,19 @@ def summary_html(rows: list[runtable.Row], unread: list[tuple[runtable.Row, str]
 
 
 def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failures: bool, complete: bool) -> str:
-    titles, groups = runtable.grouped(runtable.listed(rows, failures))
+    titles, groups = runtable.grouped(runtable.listed(rows, failures), design_column=True)
     body = []
     for heading, runs in groups:
         if heading is not None:
             body.append(f'<tr><th colspan="{len(titles) + 1}">{_text(heading)}</th></tr>')
         body += [_row((*cells, status)) for cells, status in runs]
-    table = f'<div class="scroll"><table>{_row((*titles, "status"), "th")}{"".join(body)}</table></div>'
+    left = ' class="designed"' if "design" in titles else ""
+    # no scrolling box around this table: the column titles could not stay in view inside one
+    table = (f'<table{left}><thead>{_row((*titles, "status"), "th")}</thead>'
+             f'<tbody>{"".join(body)}</tbody></table>')
     counts, *notes = runtable.intro(rows, failures)
+    # a page of failures lists no OK run, so a note about those would be out of place
+    notes_below = [n for n in runtable.footnotes(rows, failures) if not (failures and n.startswith("OK runs "))]
     out = [*_head("flow-orch summary"),
            "<h1>flow-orch summary</h1>",
            f'<p class="status">{_text(counts)}</p>',
@@ -500,6 +507,6 @@ def _summary_page(rows: list[runtable.Row], unread: list[str], made: str, failur
            *([] if complete else [_line("Some directories could not be listed; runs may be missing")]),
            *([table] if groups else []),
            *map(_line, unread),
-           *(f'<p class="note">{_text(note)}</p>' for note in (*runtable.footnotes(rows, failures), f"Made {made}")),
+           *(f'<p class="note">{_text(note)}</p>' for note in (*notes_below, f"Made {made}")),
            "</body></html>"]
     return "\n".join(out) + "\n"

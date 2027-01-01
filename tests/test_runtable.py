@@ -314,7 +314,9 @@ def test_html_has_the_same_table(tmp_path, capsys):
     for line in (text[0], text[1], *text[-2:]):
         assert escape(line) in page
     for heading in (line for line in body(text)[1:] if not line.startswith(" ")):
-        assert f">{escape(heading)}</th>" in page
+        folder, design = heading.split("  ")
+        assert page.count(f">{escape(folder)}</th>") == 1 and f"<td>{design}</td>" in page
+    assert "<thead><tr><th>run</th><th>design</th>" in page and "position: sticky" in page
     assert "<td>a</td>" in page and "<td>OK</td>" in page and "clk<1>" not in page
     assert not list(tmp_path.glob("*.tmp"))
 
@@ -393,7 +395,7 @@ def test_failures_html_lists_the_same_runs(tmp_path, capsys):
     page = out.read_text()
     assert "<td>cut</td>" in page and "<td>fine</td>" not in page and "hidden/" not in page and "ibex" not in page
     for line in (*text[:3], *text[-3:]):
-        assert escape(line) in page
+        assert (escape(line) in page) != line.startswith("OK runs ")
     assert page.count("<tr><td>") == len(labels([text[0], *text[2:]])) == 1
 
 
@@ -404,7 +406,7 @@ def test_failures_html_with_nothing_to_list(tmp_path, capsys):
     page = out.read_text()
     assert code == 0 and "<table>" not in page and "<td>" not in page
     for line in text[:-1]:
-        assert escape(line) in page
+        assert (escape(line) in page) != line.startswith("OK runs ")
 
 
 def test_failures_html_hides_paths_and_user(tmp_path, capsys, monkeypatch):
@@ -433,7 +435,8 @@ def test_html_keeps_names_spelled_like_a_relative_dir(tmp_path, capsys, monkeypa
     monkeypatch.chdir(tmp_path)
     summary(capsys, "nangate45/gcd", "--html", "s.html")
     page = Path("s.html").read_text()
-    assert "nangate45/gcd</th>" in page and "nangate45/ibex</th>" in page and "DIR" not in page.split("KEY:")[0]
+    assert "<td>nangate45/gcd</td>" in page and "<td>nangate45/ibex</td>" in page and "DIR" not in page.split("KEY:")[0]
+    assert "<th>design</th>" in page and '<table class="designed">' in page
 
 
 @pytest.mark.parametrize("part", ["tag", "design", "platform"])

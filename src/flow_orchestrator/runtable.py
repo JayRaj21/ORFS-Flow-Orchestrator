@@ -92,17 +92,24 @@ def _wrapped(start: str, status: str, width: int) -> list[str]:
     return [start + first, *(" " * len(start) + part for part in rest)]
 
 
-def grouped(rows: list[Row]) -> tuple[list[str], list[tuple[str | None, list[tuple[list[str], str]]]]]:
-    """The column titles but status, and under each heading the cells and status of each run."""
+def grouped(rows: list[Row], design_column: bool = False) -> tuple[list[str], list[tuple[str | None, list[tuple[list[str], str]]]]]:
+    """The column titles but status, and under each heading the cells and status of each run.
+
+    With a design column there is one heading for each folder; without, one for each folder and design.
+    """
     folders = _folders(rows)
     mixed = len({r.name for r in rows}) > 1
     # one group per folder and design, so that no design column takes width from the status
     groups: dict[tuple[str, str], list[tuple[str, Row]]] = {}
     for folder, group in folders.items():
         for run, row in sorted(group, key=lambda entry: entry[1].name):  # stable: runs keep their order
-            groups.setdefault((folder, row.name), []).append((run, row))
+            groups.setdefault((folder, "" if design_column else row.name), []).append((run, row))
     entries = [entry for group in groups.values() for entry in group]
     titles, cells = ["run"], [[run] for run, _ in entries]
+    if design_column and mixed:
+        titles.append("design")
+        for line, (_, row) in zip(cells, entries):
+            line.append(_design(row.name))
     for title, field, shown in _COLUMNS:
         column = [_cell(r, field, shown) for _, r in entries]
         if any(cell != "-" for cell in column):
@@ -110,13 +117,13 @@ def grouped(rows: list[Row]) -> tuple[list[str], list[tuple[str | None, list[tup
             for line, cell in zip(cells, column):
                 line.append(cell)
 
-    headed = list(folders) != [""] or mixed
+    headed = list(folders) != [""] or (mixed and not design_column)
     out, at = [], 0
     for (folder, name), group in groups.items():
         heading = None
         if headed:
             parts = [escaped(os.path.join(folder or ".", ""))] if list(folders) != [""] else []
-            heading = "  ".join(parts + ([_design(name)] if mixed else []))
+            heading = "  ".join(parts + ([_design(name)] if mixed and not design_column else []))
         out.append((heading, [(line, escaped(row.status) + ("; has older files" if row.stale else ""))
                               for line, (_, row) in zip(cells[at:], group)]))
         at += len(group)

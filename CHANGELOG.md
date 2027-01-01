@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The `summary --html` page has a `design` column, so its headings name only the folder. Its column titles stay in view
+  while scrolling, and a `--failures` page no longer notes `OK` runs whose layout was not checked.
+
 ## 0.3.10
 
 - `summary --failures` lists only the runs that are not `OK` or `OK SO FAR`. The counts and the exit code still
