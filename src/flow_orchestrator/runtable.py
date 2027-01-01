@@ -17,16 +17,15 @@ _GROUPS = {"OK": "OK", "OK SO FAR": "OK SO FAR", "FAILURE FOUND": "failed", "INC
 WIDTH = 110  # when stdout is not a terminal
 _MIN_STATUS = 20
 _SETUP_CAUSE = "setup timing"
-# the largest miss, as a share of the clock period, that each bucket holds, and what to do about it
+# the largest miss, as a share of the clock period, that each bucket holds
 _BUCKETS = (
-    (0.01, "missed by 1% of the clock period or less",
-     "finish runs that stopped early; else, run flow-orch diagnose on one; try any setting it names with flow-orch fix"),
-    (0.1, "by 1% to 10%",
-     "finish runs that stopped early; else, run flow-orch diagnose on one; see its worst path and any setting it names for fix"),
-    (float("inf"), "by more than 10%",
-     "finish runs that stopped early; else, if flow-orch diagnose names no setting, (inferred) change the design or period"),
+    (0.01, "missed by 1% of the clock period or less"),
+    (0.1, "by 1% to 10%"),
+    (float("inf"), "by more than 10%"),
 )
-_UNKNOWN_SIZE = ("size unknown", "run flow-orch diagnose on one to see where setup slack is negative")
+_UNKNOWN_SIZE = "size unknown"
+_SETTINGS_ACTION = "(inferred) settings to try; they may not meet timing"
+_LARGE_MISS_ACTION = "(inferred) where no setting is known, change the design or period"
 _NOT_READ_ACTION = "see the reason given for each one"
 _PASSING = ("OK", "OK SO FAR")
 _COUNTED = (*dict.fromkeys(_GROUPS.values()), "not read")
@@ -55,6 +54,8 @@ class Row:
     cause: str | None  # None if the run passes
     miss: float | None = None  # setup miss as a share of the clock period, if it is a miss and both are known
     action: str | None = None  # what to do about the cause; this module's or the catalog's text, never a log's
+    timing_step: str | None = None  # report.timing_step, for a run counted under setup timing
+    period_reached: bool = False  # no setting is known, and period.reached gives a figure
 
 
 def escaped(text: str) -> str:
@@ -77,9 +78,12 @@ def read(found: FoundRun, label: str) -> tuple[Row, str | None]:
         dx = first_failure(run)
         summary = report.summarize(run, dx)
         group = _GROUPS[summary.status]
+        why_not_passing = cause(dx)
+        step = report.timing_step(run, dx) if why_not_passing == _SETUP_CAUSE else None
         row = Row(label, name, short_status(run, dx), group, summary.exit_code, compare.own_numbers(run),
-                  period.time_unit(run), bool(run.stale), group == "OK" and run.layout is None, cause(dx),
-                  _setup_miss(run), cause_action(dx))
+                  period.time_unit(run), bool(run.stale), group == "OK" and run.layout is None,
+                  why_not_passing, _setup_miss(run), cause_action(dx),
+                  step, step == report.NO_SETTING and period.reached(run) is not None)
     except Exception as e:  # one bad run must not hide the others
         kind = type(e).__name__
         return Row(label, name, f"not read: {kind}", "not read", 3, None, None, False, False, "not read",
@@ -188,34 +192,46 @@ def intro(rows: list[Row], failures: bool = False) -> list[str]:
     return [*out, f"{_design(min(names))}, {times}" if len(names) == 1 else times]
 
 
+def _largest_first(values) -> list[tuple[int, str]]:
+    return sorted(((n, value) for value, n in Counter(values).items()), key=lambda entry: (-entry[0], entry[1]))
+
+
 def causes(rows: list[Row]) -> list[tuple[int, str]]:
     """How many runs do not pass for each cause, the largest count first."""
-    counts = Counter(r.cause for r in rows if r.cause is not None)
-    return sorted(((n, text) for text, n in counts.items()), key=lambda entry: (-entry[0], entry[1]))
+    return _largest_first(r.cause for r in rows if r.cause is not None)
 
 
 def action(rows: list[Row], text: str) -> str | None:
-    """What to do about a cause; None for setup timing, whose sizes each have their own."""
+    """What to do about a cause."""
+    if text == _SETUP_CAUSE:
+        named = any(r.cause == text and r.timing_step.startswith("try ") for r in rows)
+        return _SETTINGS_ACTION if named else None
     return next(r.action for r in rows if r.cause == text)
 
 
 def _bucket(miss: float | None) -> str:
     if miss is None:
-        return _UNKNOWN_SIZE[0]
+        return _UNKNOWN_SIZE
     # float noise must not move a miss of exactly a limit into the next bucket
-    return next(text for limit, text, _ in _BUCKETS if miss <= limit * (1 + 1e-9))
+    return next(text for limit, text in _BUCKETS if miss <= limit * (1 + 1e-9))
 
 
-def sizes(rows: list[Row], text: str) -> list[tuple[int, str, str]]:
-    """How many of the runs counted under a setup timing cause miss by how much, and what to do about each size.
+def sizes(rows: list[Row], text: str) -> list[tuple[int, str, list[tuple[int, str]], str | None]]:
+    """How many of the runs counted under a setup timing cause miss by how much, what fix would try for how many
+    of each size, and what else to do about it.
 
     Empty for other causes.
     """
     if text != _SETUP_CAUSE:
         return []
-    counts = Counter(_bucket(r.miss) for r in rows if r.cause == text)
-    named = (*((name, do) for _, name, do in _BUCKETS), _UNKNOWN_SIZE)
-    return [(counts[name], name, do) for name, do in named if counts[name]]
+    groups = {}
+    for r in rows:
+        if r.cause == text:
+            groups.setdefault(_bucket(r.miss), []).append(r)
+    large = _BUCKETS[-1][1]
+    return [(len(groups[name]), name, _largest_first(r.timing_step for r in groups[name]),
+             _LARGE_MISS_ACTION if name == large and any(r.period_reached for r in groups[name]) else None)
+            for name in (*(name for _, name in _BUCKETS), _UNKNOWN_SIZE) if name in groups]
 
 
 def _cause_lines(rows: list[Row], width: int) -> list[str]:
@@ -228,9 +244,12 @@ def _cause_lines(rows: list[Row], width: int) -> list[str]:
         out += _wrapped(f"  {n:>{digits}}  ", escaped(text), width)
         if do := action(rows, text):
             out += _wrapped(f"  {'':>{digits}}    next: ", do, width)
-        for part, size, do in sizes(rows, text):
+        for part, size, steps, do in sizes(rows, text):
             out += _wrapped(f"  {'':>{digits}}    {part:>{digits}}  ", size, width)
-            out += _wrapped(f"  {'':>{digits}}    {'':>{digits}}    next: ", do, width)
+            for m, step in steps:
+                out += _wrapped(f"  {'':>{digits}}    {'':>{digits}}  {m:>{digits}}  ", escaped(step), width)
+            if do:
+                out += _wrapped(f"  {'':>{digits}}    {'':>{digits}}  next: ", do, width)
     return out
 
 

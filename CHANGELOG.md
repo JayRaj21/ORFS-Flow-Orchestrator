@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Under each size of `setup timing` in `Causes`, `summary` counts the runs by the setting `diagnose` suggests trying, in
+  place of the size's `next:` line. The settings are inferred and may not meet timing.
+
 ## 0.3.14
 
 - `summary` suggests a next action under each line of `Causes`, in the terminal and on the `--html` page.

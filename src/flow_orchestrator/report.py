@@ -107,6 +107,23 @@ def _no_final_setup(run: Run) -> str | None:
     return f"this run did not reach {FINAL_STAGE}, so no change is proposed"
 
 
+NO_SETTING = "no known setting"
+
+
+def timing_step(run: Run, dx: Diagnosis) -> str:
+    """The settings fix would try for a setup failure, or why it proposes none."""
+    if changes := fixes.propose_timing(run, dx):
+        return f"try {' or '.join(fixes.setting(c.variable, c.new) for c in changes)}"
+    # a cut run can have a final report left from an earlier run
+    if dx.cut:
+        return "did not finish"
+    if run.metric(FINAL_STAGE, "timing__setup__ws") is not None:
+        return NO_SETTING
+    if any(s.id == FINAL_STAGE for s in run.stages):
+        return f"no setup slack measured at {FINAL_STAGE}"
+    return f"stopped before {FINAL_STAGE}"
+
+
 def _todo_lines(run: Run, dx: Diagnosis, command: str | None) -> list[str]:
     if dx.cut:
         return []
@@ -491,8 +508,13 @@ def _next(action: str) -> str:
     return f'<div class="note">{_text(f"next: {action}")}</div>'
 
 
+def _step_items(steps: list[tuple[int, str]]) -> str:
+    return "".join(f"<li>{_text(f'{n}  {step}')}</li>" for n, step in steps)
+
+
 def _cause_item(rows: list[runtable.Row], n: int, text: str) -> str:
-    sizes = "".join(f"<li>{_text(f'{part}  {size}')}{_next(do)}</li>" for part, size, do in runtable.sizes(rows, text))
+    sizes = "".join(f"<li>{_text(f'{part}  {size}')}<ul>{_step_items(steps)}</ul>{_next(do) if do else ''}</li>"
+                    for part, size, steps, do in runtable.sizes(rows, text))
     do = runtable.action(rows, text)
     return f"<li>{_text(f'{n}  {text}')}{_next(do) if do else ''}{f'<ul>{sizes}</ul>' if sizes else ''}</li>"
 

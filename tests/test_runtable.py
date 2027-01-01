@@ -583,7 +583,9 @@ def test_html_has_the_causes(tmp_path, capsys):
     text = summary(capsys, FIXTURES, "--html", out)[1]
     page = out.read_text()
     assert page.index("Causes:") < page.index("<table")
-    assert "<li>7  setup timing<ul><li>1  missed by 1% of the clock period or less<div" in page
+    assert ('<li>7  setup timing<div class="note">next: (inferred) settings to try; they may not meet '
+            'timing</div><ul><li>1  missed by 1% of the clock period or less'
+            "<ul><li>1  try REMOVE_ABC_BUFFERS=0</li></ul></li>") in page
     assert ('<li>1  Global routing finished with congestion (overflow) (GRT-0116)<div class="note">'
             "next: Lower the routing layer adjustment</div></li>") in page
     assert page.count('<div class="note">next: ') == sum("next: " in line for line in causes(text, actions=True))
@@ -594,7 +596,7 @@ def test_html_cause_words_survive_a_home_named_like_one(tmp_path, capsys, monkey
     monkeypatch.setenv("HOME", str(tmp_path / "home" / "timing"))
     out = tmp_path / "s.html"
     summary(capsys, FIXTURES, "--html", out)
-    assert "<li>7  setup timing<ul>" in out.read_text()
+    assert "<li>7  setup timing<div" in out.read_text()
 
 
 def test_each_cause_says_what_to_do_next(capsys):
@@ -606,8 +608,8 @@ def test_each_cause_says_what_to_do_next(capsys):
     assert after["A Tcl script stopped with an uncaught error (TCL-ERROR)"] == (
         "next: (inferred) Open any file and line the message names")
     assert after["hold timing"] == "next: run flow-orch diagnose on one to see where hold slack is negative"
-    assert after["setup timing"].endswith("missed by 1% of the clock period or less")
-    assert after["by more than 10%"].startswith("next: finish runs that stopped early")
+    assert after["setup timing"] == (
+        "next: (inferred) settings to try; they may not meet timing")
     assert all(len(line) <= runtable.WIDTH for line in lines)
 
 
@@ -647,14 +649,16 @@ def missing_run(flow_dir, ws, sdc=True):
 ])
 def test_setup_miss_sizes(tmp_path, capsys, ws, size):
     missing_run(tmp_path / "a", ws)
-    assert causes(summary(capsys, tmp_path)[1]) == ["  1  setup timing", f"       1  {size}"]
+    assert causes(summary(capsys, tmp_path)[1]) == [
+        "  1  setup timing", f"       1  {size}", "          1  try ABC_AREA=1"]
 
 
 def test_setup_miss_size_unknown_without_an_sdc(tmp_path, capsys):
     missing_run(tmp_path / "a", -0.5)
     missing_run(tmp_path / "b", -0.5, sdc=False)
     assert causes(summary(capsys, tmp_path)[1]) == [
-        "  2  setup timing", "       1  by more than 10%", "       1  size unknown"]
+        "  2  setup timing", "       1  by more than 10%", "          1  try ABC_AREA=1",
+        "       1  size unknown", "          1  try ABC_AREA=1"]
 
 
 def test_setup_miss_of_an_unfinished_run_is_at_its_last_measured_stage(tmp_path, capsys):
@@ -664,7 +668,8 @@ def test_setup_miss_of_an_unfinished_run_is_at_its_last_measured_stage(tmp_path,
     for path in (*logs.glob("5_*"), *logs.glob("6_*")):
         path.unlink()
     assert causes(summary(capsys, tmp_path)[1]) == [
-        "  1  setup timing", "       1  missed by 1% of the clock period or less"]
+        "  1  setup timing", "       1  missed by 1% of the clock period or less",
+        "          1  stopped before 6_report"]
 
 
 def test_setup_miss_ignores_an_sdc_left_from_a_step_not_reached(tmp_path, capsys):
@@ -673,7 +678,8 @@ def test_setup_miss_ignores_an_sdc_left_from_a_step_not_reached(tmp_path, capsys
     for path in (*logs.glob("5_*"), *logs.glob("6_*")):
         path.unlink()
     assert causes(summary(capsys, tmp_path)[1]) == [
-        "  1  setup timing", "       1  missed by 1% of the clock period or less"]
+        "  1  setup timing", "       1  missed by 1% of the clock period or less",
+        "          1  stopped before 6_report"]
 
 
 def test_setup_miss_ignores_stages_after_a_cut(tmp_path, capsys):
@@ -685,4 +691,52 @@ def test_setup_miss_ignores_stages_after_a_cut(tmp_path, capsys):
     for path in (*logs.iterdir(), *(tmp_path / "a" / "results").rglob("*.sdc")):
         os.utime(path, (1000, 1000))
     assert causes(summary(capsys, tmp_path)[1]) == [
-        "  1  setup timing", "       1  missed by 1% of the clock period or less"]
+        "  1  setup timing", "       1  missed by 1% of the clock period or less",
+        "          1  did not finish"]
+
+
+@pytest.mark.parametrize("step", ["6_1_merge", "6_report"])
+def test_setup_run_cut_at_the_end_did_not_finish(tmp_path, capsys, step):
+    make_run(tmp_path / "a", "nangate45_ibex_tight_clock")
+    log = next((tmp_path / "a" / "logs").rglob(f"{step}.log"))
+    log.rename(log.with_name(f"{step}.tmp.log"))
+    assert causes(summary(capsys, tmp_path)[1])[-1] == "          1  did not finish"
+
+
+def test_setup_large_miss_without_a_period_reached_says_no_change_of_period(tmp_path, capsys):
+    make_run(tmp_path / "a", "sky130hd_gcd_base")
+    shutil.rmtree(tmp_path / "a" / "reports")
+    assert causes(summary(capsys, tmp_path)[1], actions=True) == [
+        "  1  setup timing", "       1  by more than 10%", "          1  no known setting"]
+
+
+def test_setup_settings_are_counted_largest_first(tmp_path, capsys):
+    for name, fixture in (("a", "nangate45_ibex_tight_clock"), ("b", "sky130hd_gcd_base"),
+                          ("c", "sky130hd_gcd_tight_clock")):
+        make_run(tmp_path / name, fixture)
+    out = tmp_path / "s.html"
+    lines = causes(summary(capsys, tmp_path, "--html", out)[1], actions=True)
+    assert lines == [
+        "  3  setup timing",
+        "       next: (inferred) settings to try; they may not meet timing",
+        "       3  by more than 10%",
+        "          2  no known setting",
+        "          1  try ABC_AREA=1",
+        "          next: (inferred) where no setting is known, change the design or period"]
+    assert "<ul><li>2  no known setting</li><li>1  try ABC_AREA=1</li></ul>" in out.read_text()
+
+
+def test_setup_without_any_setting_has_no_settings_note(tmp_path, capsys):
+    make_run(tmp_path / "a", "sky130hd_gcd_base")
+    assert not any("settings to try" in line for line in causes(summary(capsys, tmp_path)[1], actions=True))
+
+
+def test_setup_settings_are_the_ones_diagnose_names(capsys):
+    found, _, _ = find_runs(FIXTURES)
+    rows = [(run, runtable.read(run, run.flow_dir.name)[0]) for run in found]
+    named = [(run, row) for run, row in rows if row.timing_step and row.timing_step.startswith("try ")]
+    assert named
+    for run, row in named:
+        main(["diagnose", "--flow-dir", str(run.flow_dir), "--platform", run.platform,
+              "--design", run.design, "--tag", run.tag])
+        assert f"WHAT TO DO: (inferred) {row.timing_step}" in capsys.readouterr().out
