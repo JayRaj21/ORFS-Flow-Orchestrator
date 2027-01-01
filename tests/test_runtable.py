@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import sys
@@ -509,7 +510,8 @@ def causes(out):
 def test_causes_count_each_run_once(capsys):
     out = summary(capsys, FIXTURES)[1]
     assert out[0] == "20 runs: 1 OK, 18 failed, 1 incomplete"
-    counts = [(int(n), text) for n, text in (line.split(None, 1) for line in causes(out) if line.split()[0].isdigit())]
+    counts = [(int(n), text) for n, text in
+              (line.split(None, 1) for line in causes(out) if line[:3].strip().isdigit())]
     assert sum(n for n, _ in counts) == 19
     assert counts == sorted(counts, key=lambda entry: (-entry[0], entry[1]))
     assert counts[0] == (7, "setup timing")
@@ -570,7 +572,8 @@ def test_html_has_the_causes(tmp_path, capsys):
     text = summary(capsys, FIXTURES, "--html", out)[1]
     page = out.read_text()
     assert page.index("Causes:") < page.index("<table")
-    assert "<li>7  setup timing</li>" in page
+    assert ("<li>7  setup timing<ul><li>1  missed by 1% of the clock period or less</li>"
+            "<li>2  by 1% to 10%</li><li>4  by more than 10%</li></ul></li>") in page
     assert page.count("<li>") == sum(line.split()[0].isdigit() for line in causes(text))
 
 
@@ -578,4 +581,73 @@ def test_html_cause_words_survive_a_home_named_like_one(tmp_path, capsys, monkey
     monkeypatch.setenv("HOME", str(tmp_path / "home" / "timing"))
     out = tmp_path / "s.html"
     summary(capsys, FIXTURES, "--html", out)
-    assert "<li>7  setup timing</li>" in out.read_text()
+    assert "<li>7  setup timing<ul>" in out.read_text()
+
+
+def set_setup(logs, ws, stages="*"):
+    for path in logs.glob(f"{stages}.json"):
+        data = json.loads(path.read_text())
+        path.write_text(json.dumps({k: ws if k.endswith("timing__setup__ws") else v for k, v in data.items()}))
+
+
+def add_sdc(flow_dir, name, clock):
+    (flow_dir / "results" / "nangate45" / "ibex" / "base" / name).write_text(
+        f"create_clock -name core_clock -period {clock} [get_ports {{clk_i}}]\n")
+
+
+def missing_run(flow_dir, ws, sdc=True):
+    """A run with a 1.2 ns clock whose setup worst slack is ws at every stage that measures it."""
+    logs = make_run(flow_dir, "nangate45_ibex_tight_clock") / "logs" / "nangate45" / "ibex" / "base"
+    set_setup(logs, ws)
+    if not sdc:
+        shutil.rmtree(flow_dir / "results")
+    return logs
+
+
+@pytest.mark.parametrize("ws,size", [
+    (-0.012, "missed by 1% of the clock period or less"),
+    (-0.012001, "by 1% to 10%"),
+    (-0.12, "by 1% to 10%"),
+    (-0.120001, "by more than 10%"),
+])
+def test_setup_miss_sizes(tmp_path, capsys, ws, size):
+    missing_run(tmp_path / "a", ws)
+    assert causes(summary(capsys, tmp_path)[1]) == ["  1  setup timing", f"       1  {size}"]
+
+
+def test_setup_miss_size_unknown_without_an_sdc(tmp_path, capsys):
+    missing_run(tmp_path / "a", -0.5)
+    missing_run(tmp_path / "b", -0.5, sdc=False)
+    assert causes(summary(capsys, tmp_path)[1]) == [
+        "  2  setup timing", "       1  by more than 10%", "       1  size unknown"]
+
+
+def test_setup_miss_of_an_unfinished_run_is_at_its_last_measured_stage(tmp_path, capsys):
+    logs = missing_run(tmp_path / "a", -0.5)
+    set_setup(logs, -0.006, "4_*")
+    add_sdc(tmp_path / "a", "4_cts.sdc", 1.2)
+    for path in (*logs.glob("5_*"), *logs.glob("6_*")):
+        path.unlink()
+    assert causes(summary(capsys, tmp_path)[1]) == [
+        "  1  setup timing", "       1  missed by 1% of the clock period or less"]
+
+
+def test_setup_miss_ignores_an_sdc_left_from_a_step_not_reached(tmp_path, capsys):
+    logs = missing_run(tmp_path / "a", -0.06)
+    add_sdc(tmp_path / "a", "4_cts.sdc", 12)
+    for path in (*logs.glob("5_*"), *logs.glob("6_*")):
+        path.unlink()
+    assert causes(summary(capsys, tmp_path)[1]) == [
+        "  1  setup timing", "       1  missed by 1% of the clock period or less"]
+
+
+def test_setup_miss_ignores_stages_after_a_cut(tmp_path, capsys):
+    logs = missing_run(tmp_path / "a", -0.5)
+    set_setup(logs, -0.006, "[1-3]_*")
+    (logs / "4_1_cts.log").rename(logs / "4_1_cts.tmp.log")
+    (logs / "4_1_cts.json").unlink()
+    add_sdc(tmp_path / "a", "3_place.sdc", 1.2)
+    for path in (*logs.iterdir(), *(tmp_path / "a" / "results").rglob("*.sdc")):
+        os.utime(path, (1000, 1000))
+    assert causes(summary(capsys, tmp_path)[1]) == [
+        "  1  setup timing", "       1  missed by 1% of the clock period or less"]

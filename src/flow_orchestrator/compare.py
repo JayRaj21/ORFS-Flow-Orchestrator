@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from . import verify
 from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, Diagnosis, first_failure, format_hold, ok_status, routing_counts,
                         short_status, unwritten_layout, why_unverified)
-from .ingest import LATE_SDCS, SDC_STAGES, SYNTH_FILES, without_stages
+from .ingest import LATE_SDCS, SDC_STAGES, SYNTH_FILES, shortest_period, without_stages
 from .model import FINAL_STAGE, Run, Severity, Stage, run_order
 
 _AREA = "design__instance__area"
@@ -281,6 +281,15 @@ def own_numbers(run: Run) -> Numbers:
         clock = logged[0] if len(logged) == 1 else None
     setup, hold, area = (_final_value(side, suffix) for suffix in ("timing__setup__ws", "timing__hold__ws", _AREA))
     return Numbers(clock, _requested_utilization(side), setup, hold, area)
+
+
+def own_setup(run: Run) -> tuple[float | None, float | None]:
+    """The last setup worst slack and the shortest late clock period of one run, without steps it did not reach."""
+    side = _side(run)
+    slack = next((v for s in reversed(side.run.stages)
+                  if side.reached(s.id) and (v := side.run.metric(s.id, "timing__setup__ws")) is not None), None)
+    sdc = next((side.run.sdcs[name] for name in LATE_SDCS if side.has_sdc(name)), None)
+    return slack, sdc and shortest_period(sdc)
 
 
 def compare(old: Run, new: Run) -> Comparison:

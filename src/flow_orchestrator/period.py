@@ -220,9 +220,14 @@ def _only_timing_judged(run: Run) -> bool:
             and not (why_unverified(run) or unwritten_layout(run) or unmeasured_routing(run)))
 
 
-def _near_miss(change: Change, run: Run) -> str | None:
+def late_period(run: Run) -> float | None:
+    """The shortest clock period of the latest SDC, or None if it is not known."""
     sdc = next((run.sdcs[name] for name in LATE_SDCS if name in run.sdcs), None)
-    period = sdc and shortest_period(sdc)
+    return sdc and shortest_period(sdc)
+
+
+def _near_miss(change: Change, run: Run) -> str | None:
+    period = late_period(run)
     if period is None or not _only_timing_judged(run):
         return None
     final = {kind: -ws for kind, suffix in (("setup", _SETUP), ("hold", _HOLD))
