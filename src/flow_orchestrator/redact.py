@@ -31,8 +31,10 @@ def _forms(directory: str) -> set[str]:
     forms = {directory, os.path.abspath(directory), os.path.realpath(directory)}
     forms = {f for f in forms if os.sep in f and os.path.dirname(f) != f and set(_parts(f)) - {".."}
              and f != "/work" and f != docker.ORFS and not f.startswith(f"{docker.ORFS}/")}
+    # as an OSError writes a path; the second is for a quote that is escaped only because of what follows
+    written = {w for f in forms for w in (repr(f)[1:-1], repr(f + "'\"")[1:-4])}
     # as shlex.join writes a path with a quote in it
-    return forms | {shlex.quote(f)[1:-1] for f in forms if "'" in f}
+    return forms | written | {shlex.quote(f)[1:-1] for f in forms if "'" in f}
 
 
 def _is_path(head: str, form: str | None) -> bool:

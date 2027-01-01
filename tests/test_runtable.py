@@ -1,6 +1,7 @@
 import os
 import shutil
 import sys
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from flow_orchestrator import runtable
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import find_runs
+from flow_orchestrator.report import MARKER
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -269,3 +271,224 @@ def test_dir_below_a_closed_parent(tmp_path, capsys, chmod, monkeypatch):
     raising(monkeypatch, "is_dir", tmp_path / "closed")
     code, out, err = summary(capsys, tmp_path / "closed" / "a")
     assert (code, out) == (2, []) and "no such directory" in err
+
+
+def test_failures_lists_only_the_rest(tmp_path, capsys):
+    make_run(tmp_path / "ok" / "clk2")
+    make_run(tmp_path / "cut", "nangate45_gcd_killed_place")
+    make_run(tmp_path / "failed", "nangate45_gcd_util_75")
+    whole = summary(capsys, tmp_path)
+    code, out, err = summary(capsys, "--failures", tmp_path)
+    assert (code, err) == (whole[0], whole[2])
+    assert out[:2] == [whole[1][0], "OK and OK SO FAR runs not listed: 1"]
+    del out[1]
+    assert labels(out) == ["cut", "failed"]
+    assert out[1].startswith("nangate45/gcd, ") and not any("ibex" in line for line in out)
+    assert "area" not in out[2].split()
+    assert "OK runs whose merged layout was not checked: 1 (counting all runs)" in out
+    assert out[-1].split("--flow-dir ")[1].startswith("DIR/RUN ")
+
+
+def test_failures_with_nothing_hidden(tmp_path, capsys):
+    make_run(tmp_path / "a", "nangate45_gcd_util_75")
+    assert summary(capsys, "--failures", tmp_path) == summary(capsys, tmp_path)
+
+
+def test_failures_with_nothing_to_list(tmp_path, capsys):
+    make_run(tmp_path / "a")
+    code, out, err = summary(capsys, "--failures", tmp_path)
+    assert (code, err) == (0, "")
+    assert out == ["1 run: 1 OK", "OK and OK SO FAR runs not listed: 1", "No runs left to list",
+                   "OK runs whose merged layout was not checked: 1 (counting all runs)"]
+
+
+def test_html_has_the_same_table(tmp_path, capsys):
+    make_run(tmp_path / "runs" / "clk<1>" / "a")
+    make_run(tmp_path / "runs" / "clk<1>" / "b", "nangate45_gcd_high_util")
+    out = tmp_path / "s.html"
+    code, text, _ = summary(capsys, tmp_path / "runs")
+    html_code, printed, _ = summary(capsys, tmp_path / "runs", "--html", out)
+    assert html_code == code == 1 and printed == [*text, f"REPORT: {out}"]
+    page = out.read_text()
+    assert page.startswith(MARKER) and "<script" not in page and "http://" not in page and "https://" not in page
+    for line in (text[0], text[1], *text[-2:]):
+        assert escape(line) in page
+    for heading in (line for line in body(text)[1:] if not line.startswith(" ")):
+        assert f">{escape(heading)}</th>" in page
+    assert "<td>a</td>" in page and "<td>OK</td>" in page and "clk<1>" not in page
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("several", [False, True])
+def test_html_hides_paths_and_user(tmp_path, capsys, monkeypatch, several):
+    home = tmp_path / "home" / "zelda"
+    first, second = home / "secret" / "runs", home / "secret" / "more"
+    make_run(first / "bad")
+    make_run(second / "good", "nangate45_ibex_tight_clock")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(home)
+    real = runtable.ingest
+
+    def ingest(platform, design, tag, logs, reports):
+        if "bad" in logs.parts:
+            raise PermissionError(f"denied: {logs} and {home}/other/x.log")
+        return real(platform, design, tag, logs, reports)
+
+    monkeypatch.setattr(runtable, "ingest", ingest)
+    out = tmp_path / "s.html"
+    dirs = ["secret/runs", second] if several else [tmp_path / "home"]
+    summary(capsys, *dirs, "--html", out)
+    page = out.read_text()
+    assert "zelda" not in page and str(tmp_path) not in page and "not read: PermissionError" in page
+    assert "denied: " in page and "\u2026/x.log" in page
+    if several:
+        assert "secret" not in page and "DIR_1/" in page and "DIR_2/" in page
+    else:
+        assert ">\u2026/secret/runs/</th>" in page
+
+
+def test_html_keeps_a_bare_dir_name(tmp_path, capsys, monkeypatch):
+    make_run(tmp_path / "first" / "a")
+    make_run(tmp_path / "second" / "b", "nangate45_ibex_tight_clock")
+    monkeypatch.chdir(tmp_path)
+    summary(capsys, "first", "second", "--html", "s.html")
+    page = Path("s.html").read_text()
+    assert ">first/</th>" in page and ">second/</th>" in page
+
+
+@pytest.mark.parametrize("name, before, force", [("s.txt", None, False), ("s.html", f"{MARKER}\n", False),
+                                                 ("s.html", "mine\n", True)])
+def test_html_refused(tmp_path, capsys, name, before, force):
+    make_run(tmp_path / "runs")
+    out = tmp_path / name
+    if before:
+        out.write_text(before)
+    code, printed, err = summary(capsys, tmp_path / "runs", "--html", out, *["--force"] * force)
+    assert code == 2 and err.startswith("error: ") and not printed
+    assert (out.read_text() if out.exists() else None) == before
+
+
+def test_html_symlink_force_and_no_runs(tmp_path, capsys):
+    make_run(tmp_path / "runs")
+    target, link = tmp_path / "target.html", tmp_path / "s.html"
+    target.write_text(f"{MARKER}\n")
+    link.symlink_to(target)
+    assert summary(capsys, tmp_path / "runs", "--html", link, "--force")[0] == 2
+    assert target.read_text() == f"{MARKER}\n"
+    assert summary(capsys, tmp_path / "runs", "--html", target, "--force")[0] == 0
+    assert "<table>" in target.read_text()
+    assert summary(capsys, tmp_path / "runs", "--force")[::2] == (2, "error: --force needs --html\n")
+    (tmp_path / "empty").mkdir()
+    assert summary(capsys, tmp_path / "empty", "--html", tmp_path / "none.html")[0] == 2
+    assert not (tmp_path / "none.html").exists()
+
+
+def test_failures_html_lists_the_same_runs(tmp_path, capsys):
+    make_run(tmp_path / "hidden" / "fine")
+    make_run(tmp_path / "shown" / "cut", "nangate45_gcd_killed_place")
+    out = tmp_path / "s.html"
+    code, text, _ = summary(capsys, "--failures", tmp_path)
+    html_code, printed, _ = summary(capsys, "--failures", tmp_path, "--html", out)
+    assert html_code == code and printed == [*text, f"REPORT: {out}"]
+    page = out.read_text()
+    assert "<td>cut</td>" in page and "<td>fine</td>" not in page and "hidden/" not in page and "ibex" not in page
+    for line in (*text[:3], *text[-3:]):
+        assert escape(line) in page
+    assert page.count("<tr><td>") == len(labels([text[0], *text[2:]])) == 1
+
+
+def test_failures_html_with_nothing_to_list(tmp_path, capsys):
+    make_run(tmp_path / "runs" / "a")
+    out = tmp_path / "s.html"
+    code, text, _ = summary(capsys, "--failures", tmp_path / "runs", "--html", out)
+    page = out.read_text()
+    assert code == 0 and "<table>" not in page and "<td>" not in page
+    for line in text[:-1]:
+        assert escape(line) in page
+
+
+def test_failures_html_hides_paths_and_user(tmp_path, capsys, monkeypatch):
+    home = tmp_path / "home" / "zelda"
+    make_run(home / "secret" / "runs" / "bad")
+    make_run(home / "secret" / "more" / "good")
+    monkeypatch.setenv("HOME", str(home))
+    real = runtable.ingest
+
+    def ingest(platform, design, tag, logs, reports):
+        if "bad" in logs.parts:
+            raise PermissionError(f"denied: {logs}")
+        return real(platform, design, tag, logs, reports)
+
+    monkeypatch.setattr(runtable, "ingest", ingest)
+    out = tmp_path / "s.html"
+    summary(capsys, "--failures", home / "secret" / "runs", home / "secret" / "more", "--html", out)
+    page = out.read_text()
+    assert "zelda" not in page and str(tmp_path) not in page and "secret" not in page
+    assert "DIR_1/" in page and "DIR_2" not in page and "denied: " in page
+
+
+def test_html_keeps_names_spelled_like_a_relative_dir(tmp_path, capsys, monkeypatch):
+    make_run(tmp_path / "nangate45" / "gcd", "nangate45_gcd_util_75")
+    make_run(tmp_path / "nangate45" / "gcd")
+    monkeypatch.chdir(tmp_path)
+    summary(capsys, "nangate45/gcd", "--html", "s.html")
+    page = Path("s.html").read_text()
+    assert "nangate45/gcd</th>" in page and "nangate45/ibex</th>" in page and "DIR" not in page.split("KEY:")[0]
+
+
+@pytest.mark.parametrize("part", ["tag", "design", "platform"])
+def test_html_hides_a_user_named_run_folder(tmp_path, capsys, monkeypatch, part):
+    monkeypatch.setenv("HOME", str(tmp_path / "home" / "zelda"))
+    make_run(tmp_path / "runs", tag="zelda" if part == "tag" else "base",
+             design="zelda" if part == "design" else None)
+    if part == "platform":
+        for top in (tmp_path / "runs").iterdir():
+            (top / "nangate45").rename(top / "zelda")
+
+    def ingest(*args):
+        raise ValueError("bad")
+
+    monkeypatch.setattr(runtable, "ingest", ingest)
+    out = tmp_path / "s.html"
+    summary(capsys, tmp_path / "runs", "--html", out)
+    page = out.read_text()
+    assert "zelda" not in page and "\u2026" in page and "not read: ValueError" in page
+
+
+@pytest.mark.parametrize("odd", ["a\\b", "a\tb", "a\xa0b", "it's \\", "q'\"x"])
+@pytest.mark.parametrize("inside_home", [False, True])
+def test_html_hides_a_dir_that_an_error_escapes(tmp_path, capsys, monkeypatch, odd, inside_home):
+    home = tmp_path / "home" / "zelda"
+    monkeypatch.setenv("HOME", str(home))
+    root = (home if inside_home else tmp_path) / "secret" / odd
+    make_run(root / "a")
+
+    def ingest(platform, design, tag, logs, reports):
+        raise PermissionError(13, "Permission denied", str(logs))
+
+    monkeypatch.setattr(runtable, "ingest", ingest)
+    out = tmp_path / "s.html"
+    summary(capsys, root, "--html", out)
+    page = out.read_text()
+    assert "secret" not in page and "zelda" not in page and "Permission denied: &#x27;DIR/a/logs" in page.replace(
+        "&quot;", "&#x27;")
+
+
+def test_html_says_the_scan_was_incomplete(tmp_path, capsys, monkeypatch):
+    make_run(tmp_path / "runs" / "a")
+    (tmp_path / "runs" / "closed").mkdir()
+    out = tmp_path / "s.html"
+    note = "Some directories could not be listed; runs may be missing"
+    summary(capsys, tmp_path / "runs", "--html", out)
+    assert note not in out.read_text()
+    real = os.scandir
+
+    def scandir(path="."):
+        if Path(path).name == "closed":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    assert summary(capsys, tmp_path / "runs", "--html", out, "--force")[0] == 3
+    page = out.read_text()
+    assert note in page and "closed" not in page

@@ -9,6 +9,7 @@ import shutil
 import sys
 import time
 import uuid
+from dataclasses import replace
 from importlib import metadata
 from pathlib import Path
 
@@ -667,14 +668,33 @@ def _compare(a) -> int:
     return compare.exit_code(result)
 
 
+def _shared_label(root: Path, placeholder: str, run_dir: Path) -> str:
+    """The label on the shared page of a run named by its path: only a DIR given as a bare name is shown."""
+    if not root.is_absolute() and len(root.parts) < 2:
+        return str(run_dir)
+    return str(placeholder / run_dir.relative_to(root))
+
+
 def _summary(a) -> int:
+    if a.force and a.html is None:
+        print("error: --force needs --html", file=sys.stderr)
+        return 2
+    try:
+        if a.html is not None and (refusal := _refusal(a.html, a.force)):
+            print(f"error: {refusal}", file=sys.stderr)
+            return 2
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     if missing := [d for d in a.dirs if not os.path.isdir(d)]:
         for d in missing:
             print(f"error: no such directory: {runtable.escaped(str(d))}", file=sys.stderr)
         return 2
     rows, seen, complete = [], set(), True
+    places = [("DIR" if len(a.dirs) == 1 else f"DIR_{i}", d) for i, d in enumerate(a.dirs, 1)]
+    shared, unread = [], []
     try:
-        for root in a.dirs:
+        for placeholder, root in places:
             found, problems, listed = find_runs(root)
             complete = complete and listed
             for problem in problems:
@@ -689,13 +709,27 @@ def _summary(a) -> int:
                 if why is not None:
                     print(f"warning: {runtable.escaped(f'{row.label} {row.name}: {why}')}", file=sys.stderr)
                 rows.append(row)
+                if len(a.dirs) > 1:
+                    row = replace(row, label=_shared_label(root, placeholder, run.flow_dir))
+                shared.append(row)
+                if why is not None:
+                    unread.append((row, why))
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 130
     if rows:
+        if a.html is not None:
+            try:
+                page = report.summary_html(shared, unread, time.strftime("%Y-%m-%d %H:%M"), places, a.failures, complete)
+                fixresult.write_atomic(a.html, page, functools.partial(_publish, force=a.force))
+            except OSError as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 2
         width = shutil.get_terminal_size().columns if sys.stdout.isatty() else runtable.WIDTH
-        for line in runtable.lines(rows, width):
-            print(line)
+        written = [] if a.html is None else [f"REPORT: {a.html}"]
+        for line in (*runtable.lines(rows, width, a.failures), *written):
+            # a path that is not valid UTF-8 must not replace the exit code with a traceback
+            print(line.encode(errors="backslashreplace").decode())
     else:
         print("error: no runs found", file=sys.stderr)
     if not complete:
@@ -749,6 +783,9 @@ def main(argv=None) -> int:
     m.add_argument("--force", action="store_true", help="replace an earlier report at the --html path")
     u = sub.add_parser("summary", help="one table over every run found under some directories")
     u.add_argument("dirs", nargs="+", type=Path, metavar="DIR")
+    u.add_argument("--failures", action="store_true", help="list only the runs that are not OK or OK SO FAR")
+    u.add_argument("--html", type=Path, metavar="FILE.html", help="also write the table as one HTML page")
+    u.add_argument("--force", action="store_true", help="replace an earlier report at the --html path")
     w = sub.add_parser("watch", parents=[run_args], help="follow a run and say early when it failed or probably will")
     w.add_argument("--idle-timeout", type=_positive_int, default=900,
                    help="give up after this many seconds without new output (default: %(default)s)")
