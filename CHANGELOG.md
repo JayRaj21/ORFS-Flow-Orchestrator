@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.13
 
 - Under `setup timing` in `Causes`, `summary` splits the runs by how much of the clock period they miss by.
 
