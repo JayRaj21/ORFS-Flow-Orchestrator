@@ -24,15 +24,16 @@ $ flow-orch summary tests/fixtures
 times in the platform's unit
 Causes:
   7  setup timing
+       next: (inferred) settings to try; they may not meet timing
        1  missed by 1% of the clock period or less
-            next: finish runs that stopped early; else, run flow-orch diagnose on one; try any setting it
-                  names with flow-orch fix
+          1  try REMOVE_ABC_BUFFERS=0
        2  by 1% to 10%
-            next: finish runs that stopped early; else, run flow-orch diagnose on one; see its worst path and
-                  any setting it names for fix
+          1  no known setting
+          1  try SKIP_INCREMENTAL_REPAIR=0
        4  by more than 10%
-            next: finish runs that stopped early; else, if flow-orch diagnose names no setting, (inferred)
-                  change the design or period
+          2  no known setting
+          2  try ABC_AREA=1
+          next: (inferred) where no setting is known, change the design or period
   2  A Tcl script stopped with an uncaught error (TCL-ERROR)
        next: (inferred) Open any file and line the message names
   1  A global-route guide uses a layer outside the allowed range (DRT-0155)
@@ -100,14 +101,20 @@ Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design 
   `did not finish`, `did not succeed` or `not verified`, and one that cannot be read as `not read`. There is no
   `Causes` block if no run is counted.
 - The `next:` line under a cause is a suggested next action. For a message in the
-  [catalog](messages.md) it is the catalog's short advice, marked `(inferred)` where the catalog marks it. Under
-  `setup timing` each size has its own. The others point to `diagnose`: `flow-orch fix` does not have a change for
-  every run, so run `diagnose` first to see whether it names one.
+  [catalog](messages.md) it is the catalog's short advice, marked `(inferred)` where the catalog marks it. The
+  others point to `diagnose`: `flow-orch fix` does not have a change for every run, so run `diagnose` first to see
+  whether it names one.
 - The lines under `setup timing` split its runs by the miss as a share of the clock period; a miss of exactly 1% is in
   the first and of exactly 10% in the second. Empty ones are left out. The miss is the negative setup worst slack at the
   last stage that measured it, not counting stages with files left from an earlier run: `6_report` if the run reached
   it, else an earlier stage for a run that stopped or did not finish. The period is the shortest clock of the latest
   SDC. `size unknown` counts the runs where the period is not known or that slack is not negative.
+- Under each size, the runs are counted by the settings to try, the same ones `diagnose` names
+  after `WHAT TO DO:`, largest count first. `A or B` means `fix` tries both. These are inferred suggestions and may not
+  meet timing. `no known setting` means `fix` has no change for the run. It also proposes none for a run that `did not
+  finish` (a step did not finish or did not succeed), that `stopped before 6_report`, or that has `no setup slack
+  measured at 6_report`. Under `by more than 10%`, a `next:` line is added if a run there has no known setting and
+  `diagnose` gives the clock period it reached.
 - `status` is the verdict of [`diagnose`](diagnose.md), in the short form `compare` uses.
 - `clock` is the period from the SDC, else the one logged. `util` is the requested core utilization, from the IFP-0107
   line.
