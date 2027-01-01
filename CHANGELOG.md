@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.12
 
 - `summary` shows how many runs do not pass for each cause above the table, in the terminal and on the `--html` page.
 
