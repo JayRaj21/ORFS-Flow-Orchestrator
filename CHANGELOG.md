@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `summary` fits its table into the terminal, or into 110 columns when the output is not one. Runs are grouped under a
+  heading for their parent folder, so `run` holds only the last folder name, and the heading also names the
+  `design`, which no longer has a column. The `/base` tag is no longer shown, and a long status continues on the next line.
+
 ## 0.3.8
 
 - A `NEAR MISS:` line now depends only on the timing at `6_report`, so a run that missed by more at an earlier stage
