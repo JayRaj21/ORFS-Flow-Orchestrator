@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.11
 
 - The `summary --html` page has a `design` column, so its headings name only the folder. Its column titles stay in view
   while scrolling, and a `--failures` page no longer notes `OK` runs whose layout was not checked.
