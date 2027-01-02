@@ -10,12 +10,14 @@ from .diagnosis import (ANTENNA_COUNT, DRC_COUNT, first_failure, format_hold, ro
 from .fixes import Change, TimingChange
 from .ingest import LATE_SDCS, SYNTH_FILES
 from .model import FINAL_STAGE, Finding, Observation, Run, Severity
+from .sdcperiod import CONTAINER_PATH
 
 _SLACK = "timing__setup__ws"
 _HOLD_SLACK = "timing__hold__ws"
 REL_TOL = 1e-6
 _ALLOWED_AS = {"GRT-0116": "GRT-0115"}  # the same failure, logged as a warning when allowed
 _GONE = "ORIGINAL ERROR GONE; A DIFFERENT FAILURE REMAINS"
+_IO_DELAYS = ("set_input_delay", "set_output_delay")
 _AREA = "design__instance__area"
 _REPEATED_EVERY_STAGE = (_SLACK, "timing__setup__tns", _HOLD_SLACK, _AREA, "design__io")
 _REPRODUCED = "a control run without the change reproduced the original"
@@ -36,7 +38,9 @@ MAX_AREA_GROWTH = 0.05
 
 @dataclass(frozen=True)
 class Verdict:
-    kind: str  # "fixed", "still_fails", "not_fixed", "inconclusive", "improved", "not_improved", "worse_elsewhere"
+    # "fixed", "still_fails", "not_fixed", "inconclusive", "improved", "not_improved", "worse_elsewhere",
+    # "slower_met", "slower_missed", "slower_fails"
+    kind: str
     headline: str
     notes: tuple[str, ...] = ()
     synth_differs: bool = False  # before any timing change acts, so another re-run would differ too
@@ -444,6 +448,110 @@ def judge_timing(original: Run, change: TimingChange, rerun: Run, status: int | 
     return replace(verdict, notes=(*verdict.notes, _REPRODUCED))
 
 
+def _unusable(rerun: Run, status: int | None) -> Verdict | None:
+    """Why a run that logged no error still cannot be judged."""
+    if status != 0:
+        return _inconclusive(f"make exited with status {status} but no error was logged; see make.out")
+    if cut := first_failure(rerun).cut:
+        return _inconclusive(f"a step of the re-run did not finish or did not succeed: {cut.stage}")
+    if unverified := why_unverified(rerun):
+        return _inconclusive(f"the re-run is not verified: {unverified}")
+    if unwritten := unwritten_layout(rerun):
+        return _inconclusive(f"the re-run is not verified: {unwritten}")
+    if rerun.metric(FINAL_STAGE, _SLACK) is None:
+        return _inconclusive(f"no setup slack was measured at {FINAL_STAGE}")
+    if rerun.recorded(FINAL_STAGE, _HOLD_SLACK) is None or _hold_lost(rerun):
+        return _inconclusive(f"setup and hold slack were not both measured at {FINAL_STAGE}")
+    return None
+
+
+def _not_at_period(baseline: Run, change: TimingChange | None, clock: str, asked: float, period: float,
+                   rerun: Run, stopped: bool) -> tuple[str, ...]:
+    """Why the run is not shown to be the same design at the new period; empty if it is."""
+    if observed_values(rerun, "sdc_source") != [CONTAINER_PATH]:
+        return ("the run did not log that it read the copy of the SDC",)
+    was, now = (observed_values(run, "openroad_version") for run in (baseline, rerun))
+    if was and now and was != now:
+        return ("the runs used different OpenROAD versions",
+                f"{', '.join(was)} before and {', '.join(now)} at the slower clock")
+    was, now = (observed_values(run, "rtlil_sha1") for run in (baseline, rerun))
+    if not was or not now:
+        return ("the RTLIL sha1 of 1_1_yosys_canonicalize was not logged in both runs",)
+    if was != now:
+        return ("the RTLIL sha1 of 1_1_yosys_canonicalize differs, so synthesis did not read the same design",)
+    if change:
+        stage, kind, value = change.effect
+        seen = [o for o in rerun.observations if o.stage == stage and o.kind == kind]
+        if not seen or (value is not None and any(o.values[0] != value for o in seen)):
+            return (f"the change to {change.variable} did not take effect",)
+    if SYNTH_FILES[0] not in rerun.sdcs:
+        return (f"{SYNTH_FILES[0]} is missing from the results of the run",)
+    for name, sdc in rerun.sdcs.items():
+        if not (sdc.clocks_known and sdc.clock and sdc.clock[0] == clock
+                and math.isclose(sdc.clock[1], period, rel_tol=REL_TOL)):
+            return (f"{name} does not show {clock} at the new period",)
+    if not stopped and not any(name in rerun.sdcs for name in LATE_SDCS):
+        return ("no SDC written after synthesis is in the results of the run",)
+    logged, new = (observed_values(run, "clock_period") for run in (baseline, rerun))
+    if (logged and all(math.isclose(x, asked, rel_tol=REL_TOL) for x in logged)
+            and not (new and all(math.isclose(x, period, rel_tol=REL_TOL) for x in new))):
+        return ("the run did not log the new clock period",)
+    return ()
+
+
+def _constraint_notes(baseline: Run, rerun: Run) -> list[str]:
+    before, after = (run.sdcs.get(SYNTH_FILES[0]) for run in (baseline, rerun))
+    if before is None or after is None:
+        return []
+    delays = [{c for c in sdc.commands if c.split()[0] in _IO_DELAYS} for sdc in (before, after)]
+    if not any(delays):
+        out = ["I/O delays are not set"]
+    elif delays[0] == delays[1]:
+        out = ["I/O delays stayed fixed"]
+    else:
+        out = ["I/O delays changed with the period"]
+    others = {c.split()[0] for c in before.commands ^ after.commands} - {"create_clock", *_IO_DELAYS}
+    if others:
+        out.append(f"also changed with the period: {', '.join(sorted(others))}")
+    return out
+
+
+def judge_slower_clock(original: Run, baseline: Run, change: TimingChange | None, clock: str, asked: float,
+                       period: str, unit: str | None, rerun: Run, status: int | None,
+                       timed_out: bool) -> Verdict:
+    """Judge the run made at a slower clock than asked; baseline is a run of the same design at the asked one."""
+    if timed_out:
+        return _inconclusive("the slower-clock run timed out")
+    if not any(s.log for s in rerun.stages):
+        return _inconclusive("the slower-clock run wrote no stage logs; see make.out")
+    order = {s.id: s.order for s in rerun.stages}
+    errors = sorted((f for f in rerun.findings if f.severity == Severity.ERROR), key=lambda f: order[f.stage])
+    stopped = f"the run stopped with [ERROR {errors[0].code}] at {errors[0].stage}" if errors else None
+    if why := _not_at_period(baseline, change, clock, asked, float(period), rerun, bool(errors)):
+        return _inconclusive(*why, *([stopped] if stopped else []))
+
+    at = f"{period} {unit}" if unit else period
+    notes = (f"clock period: {asked:g} -> {period}", *_metric_lines(original, rerun),
+             *_constraint_notes(baseline, rerun))
+    if stopped:
+        return Verdict("slower_fails", f"NOT SHOWN TO MEET A SLOWER CLOCK: {stopped}", notes)
+    if unusable := _unusable(rerun, status):
+        return unusable
+    dx = first_failure(rerun)
+    ws = rerun.metric(FINAL_STAGE, _SLACK)
+    also = [text for text in (f"hold: {dx.hold}" if dx.hold else None, dx.routing) if text]
+    if ws < 0:
+        failing = f", and it also fails {'; '.join(also)}" if also else ""
+        return Verdict("slower_missed", f"STILL MISSES SETUP AT A SLOWER CLOCK: WS {format_hold(ws)} at {at}, "
+                                        f"{asked:g} asked{failing}", notes)
+    if also:
+        return Verdict("slower_fails", f"SETUP MET AT A SLOWER CLOCK, BUT STILL FAILS: {'; '.join(also)}", notes)
+    if unmeasured := _unmeasured_routing(original, rerun):
+        return Verdict("inconclusive", MET_UNCOMPARED, (*unmeasured, *notes))
+    return Verdict("slower_met", f"MEETS A SLOWER CLOCK, NOT THE ONE ASKED: setup timing is met at {at}, "
+                                 f"{asked:g} asked (WS {format_hold(ws)})", notes)
+
+
 def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int | None,
                   timed_out: bool, control: Run | None = None) -> Verdict:
     if timed_out:
@@ -501,20 +609,10 @@ def _judge_change(original: Run, change: TimingChange, rerun: Run, status: int |
         e = errors[0]
         return Verdict("not_fixed", f"NOT FIXED: the re-run stopped with [ERROR {e.code}] at {e.stage}")
 
-    if status != 0:
-        return _inconclusive(f"make exited with status {status} but no error was logged; see make.out")
+    if unusable := _unusable(rerun, status):
+        return unusable
     dx = first_failure(rerun)
-    if dx.cut:
-        return _inconclusive(f"a step of the re-run did not finish or did not succeed: {dx.cut.stage}")
-    if unverified := why_unverified(rerun):
-        return _inconclusive(f"the re-run is not verified: {unverified}")
-    if unwritten := unwritten_layout(rerun):
-        return _inconclusive(f"the re-run is not verified: {unwritten}")
     new = rerun.metric(FINAL_STAGE, _SLACK)
-    if new is None:
-        return _inconclusive(f"no setup slack was measured at {FINAL_STAGE}")
-    if rerun.recorded(FINAL_STAGE, _HOLD_SLACK) is None or _hold_lost(rerun):
-        return _inconclusive(f"setup and hold slack were not both measured at {FINAL_STAGE}")
 
     notes = tuple(_metric_lines(original, rerun))
     old = original.metric(FINAL_STAGE, _SLACK)

@@ -10,7 +10,7 @@ from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
 from test_fix_cli import (A, B, C, CONGESTED, F, HIGH, ONLY_45, U, _abc_tries, _argv, _prepared, _script_tries,
-                          _timed, _timing_argv, _two_tries, _util_tries)
+                          _slower, _timed, _timing_argv, _two_tries, _util_tries)
 from test_report import Page, _report
 
 SHOWN = ("VERDICT: ", "BEST: ", "NEAR MISS: ")
@@ -577,3 +577,51 @@ def test_script_untried_step_follows_the_same_error(tmp_path, fake_docker, monke
     (work / "fix_result.json").write_text(json.dumps(record))
     page = _page(tmp_path, flow, work)
     assert f"Try routing adjustment in {F} 0.95 -> 0.1. (inferred)" in page.text
+
+
+def _edit_record(work, edit):
+    path = work / "fix_result.json"
+    data = json.loads(path.read_text())
+    edit(data)
+    path.write_text(json.dumps(data))
+
+
+def _slower_fix(tmp_path, monkeypatch, capsys, **kwargs):
+    original, new = _slower(tmp_path, monkeypatch, **kwargs)
+    work = tmp_path / "work"
+    lines = _fix(capsys, _timing_argv(work, original, "--execute", "--confirm-period"))[1]
+    return original, work, new, lines
+
+
+@pytest.mark.parametrize("ws,advice", [
+    (0.001, "Setup timing is met at {} ns, slower than the 0.82 asked, keeping REMOVE_ABC_BUFFERS=0. Use it only if "
+            "the design allows a slower clock."),
+    (-0.033, "The suggested {} ns was run and still misses setup."),
+])
+def test_slower_clock_report(tmp_path, fake_docker, monkeypatch, capsys, ws, advice):
+    original, work, new, lines = _slower_fix(tmp_path, monkeypatch, capsys, ws=ws)
+    page = _page(tmp_path, original, work, d="aes")
+    shown = _results(lines.splitlines())
+    for line in shown:
+        assert line in page.chunks
+    assert advice.format(new) in page.text and f"SLOWER CLOCK: {new} ns for clk" in page.text
+    assert "Nothing further to try" not in page.text and "on a re-run: keep" not in page.text
+
+
+@pytest.mark.parametrize("edit,reason", [
+    (lambda d: d["slower_clock"].update(period="9.000"), "no longer suggest the period and setting"),
+    (lambda d: d["slower_clock"].update(rerun="0" * 64), "the slower-clock run files changed or are gone"),
+])
+def test_slower_clock_record_not_shown(tmp_path, fake_docker, monkeypatch, capsys, edit, reason):
+    original, work, _, _ = _slower_fix(tmp_path, monkeypatch, capsys)
+    _edit_record(work, edit)
+    page = _page(tmp_path, original, work, d="aes")
+    assert reason in page.text and "SLOWER CLOCK, NOT" not in page.text and "Setup timing is met at" not in page.text
+
+
+def test_slower_clock_record_malformed(tmp_path, fake_docker, monkeypatch, capsys):
+    original, work, _, _ = _slower_fix(tmp_path, monkeypatch, capsys)
+    _edit_record(work, lambda d: d["slower_clock"].update(period=1))
+    assert main(["report", "--flow-dir", str(original), "--platform", "nangate45", "--design", "aes",
+                 "--fix-dir", str(work), "-o", str(tmp_path / "other.html")]) == 2
+    assert "not a fix result this version can read" in capsys.readouterr().err

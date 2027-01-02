@@ -13,8 +13,8 @@ from dataclasses import replace
 from importlib import metadata
 from pathlib import Path
 
-from . import (catalog, compare, designfiles, fixes, fixresult, inputs, period, report, routingscript, runtable, timing,
-               trend, verify)
+from . import (catalog, compare, designfiles, fixes, fixresult, inputs, period, report, routingscript, runtable,
+               sdcperiod, timing, trend, verify)
 from .diagnosis import Diagnosis, cut_lines, first_failure, headline, ok_lines, shown_stage
 from .ingest import find_runs, ingest, ingest_rerun, run_dirs
 from .model import FINAL_STAGE, Finding, Run, Severity
@@ -26,6 +26,8 @@ _VERDICT_EXIT = {"fixed": 0, "still_fails": 1, "not_fixed": 1, "inconclusive": 3
 _TIMEOUT = 1800
 _SCRIPT_TIMEOUT = 7200
 _NOT_CHANGED = "The clock period and I/O delays are not changed."
+_TRIES_DO_NOT_CHANGE = "The tries do not change the clock period and I/O delays."
+_NO_SLOWER_CLOCK = "NOTE: --confirm-period needs a setup timing try, so no slower clock is run"
 _SLOW_ROUTE = ("detailed routing can take much longer: on sky130hd aes, two of four re-runs did not finish in "
                "3600 seconds")
 
@@ -98,11 +100,12 @@ def _run_and_ingest(a, work_dir: Path, cmd: list[str], container: str) -> tuple[
         return None
 
 
-def _command(a, work_dir: Path, make_vars: dict[str, str],
-             user: docker.UserDesign | None) -> tuple[str, list[str]]:
+def _command(a, work_dir: Path, make_vars: dict[str, str], user: docker.UserDesign | None,
+             readonly: tuple[tuple[Path, str], ...] = ()) -> tuple[str, list[str]]:
     container = f"flow-orch-{uuid.uuid4().hex[:12]}"
     return container, docker.docker_command(work_dir, a.platform, a.design, make_vars, a.image,
-                                            os.getuid(), os.getgid(), name=container, user=user)
+                                            os.getuid(), os.getgid(), name=container, user=user,
+                                            readonly=readonly)
 
 
 def _print_command(work_dir: Path, cmd: list[str]) -> None:
@@ -117,9 +120,10 @@ def _original_fingerprint(run: Run) -> str | None:
         return None
 
 
-def _save(top: Path, run: Run, original_fp: str, runs: list[dict], planned: int, finished: bool) -> None:
+def _save(top: Path, run: Run, original_fp: str, runs: list[dict], planned: int, finished: bool,
+          slower_clock: dict | None = None) -> None:
     try:
-        fixresult.save(top, run, original_fp, runs, planned, finished)
+        fixresult.save(top, run, original_fp, runs, planned, finished, slower_clock)
     except OSError as e:
         print(f"warning: could not write {fixresult.RESULT_NAME}: {e}", file=sys.stderr)
 
@@ -175,11 +179,21 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
             print(line)
         for _, message in blocked:
             print(f"error: {message}", file=sys.stderr)
+        if a.confirm_period:
+            print(_NO_SLOWER_CLOCK)
         return 2
     controlled = next((n for n, (change, *_) in enumerate(tries, 1) if not change.keeps_netlist), None)
     if controlled:
         control_dir = top / "control"
         control_container, control_cmd = _command(a, control_dir, make_vars, user)
+    refusal = None
+    if a.confirm_period and user:
+        report = _check_design(a, user, {**make_vars, "SDC_FILE": sdcperiod.CONTAINER_PATH}, "SDC_FILE")
+        if report is None:
+            return 2
+        reports.append(report)
+        refusal = report.blocked
+    confirm = a.confirm_period and not refusal
 
     failure = [f"{dx.first_failure}: {dx.reason}"] if shown_stage(dx) == dx.first_failure else headline(run, dx)
     print(f"{a.platform}/{a.design}/{a.tag}: FIRST FAILURE {failure[0]}")
@@ -189,7 +203,7 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
     if path is not None and path.detail is not None:
         for line in timing.io_lines(path):
             print(line)
-    print(_NOT_CHANGED)
+    print(_TRIES_DO_NOT_CHANGE if a.confirm_period else _NOT_CHANGED)
     for change, message in blocked:
         print(f"NOTE: skipping {change.variable} -> {change.new}: {message}")
     for n, (change, work_dir, _, cmd) in enumerate(tries, 1):
@@ -206,7 +220,12 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
     print(fixes.SETTINGS_NOTE)
     if user:
         _print_design(user, reports)
-    runs = len(tries) + bool(controlled)
+    if refusal:
+        print(f"SLOWER CLOCK not run: {refusal}")
+    elif confirm:
+        print(f"SLOWER CLOCK, only if every try is judged, none meets setup timing and a period is suggested: one run "
+              f"at that period, keeping the setting it is suggested for, in {top / fixresult.SLOWER_DIR}")
+    runs = len(tries) + bool(controlled) + confirm
     of_them = " (1 of them a control run)" if controlled else ""
     print(f"Up to {runs} run{'s' if runs > 1 else ''}{of_them}, one after another, at most {a.timeout} seconds each")
     missing = verify.missing_synth(run)
@@ -227,7 +246,7 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         if _image(a) is None:
             return 2
         original_fp = _original_fingerprint(run)
-        snapshot = inputs.Snapshot(user.mounts) if user and controlled else None
+        snapshot = inputs.Snapshot(user.mounts) if user and (controlled or a.confirm_period) else None
         for n, (change, work_dir, container, cmd) in enumerate(tries, 1):
             if n == controlled:
                 ran = _run_and_ingest(a, control_dir, control_cmd, control_container)
@@ -277,10 +296,74 @@ def _fix_timing(a, run: Run, dx: Diagnosis, changes: list[fixes.TimingChange], m
         print(verify.best_line(tried))
     if records:
         _save(top, run, original_fp, records, len(tries), all_recorded)
+    if confirm and not (control_failed or inputs_failed):
+        try:
+            entry = _run_slower_clock(a, run, top, tried, len(tries), make_vars, user, snapshot)
+        except KeyboardInterrupt:
+            print("interrupted", file=sys.stderr)
+            return 130
+        if entry and records:
+            _save(top, run, original_fp, records, len(tries), all_recorded, entry)
     kinds = [verdict.kind for _, verdict, _ in tried]
     if "fixed" in kinds:
         return 0
     return 3 if all(k == "inconclusive" for k in kinds) else 1
+
+
+def _run_slower_clock(a, run: Run, top: Path, tried: list[tuple[fixes.TimingChange, verify.Verdict, Run]],
+                      planned: int, make_vars: dict[str, str], user: docker.UserDesign | None,
+                      snapshot: inputs.Snapshot | None) -> dict | None:
+    """Run the design once at the suggested period; the entry to record, if a run was judged."""
+    found = period.suggested(run, tried, planned)
+    if found is None:
+        print(f"SLOWER CLOCK not run: {period.unsuggested(tried, planned)}")
+        return None
+    sources = verify.observed_values(found.baseline, "sdc_source")
+    if len(sources) != 1 or not sources[0].startswith("/"):
+        print("SLOWER CLOCK not run: the re-run did not log one SDC file with an absolute path")
+        return None
+    why = snapshot.why_not_unchanged() if snapshot else None
+    if why:
+        print(f"SLOWER CLOCK not run: {why}")
+        return None
+    try:
+        text = docker.read_file(a.image, sources[0], os.getuid(), os.getgid(), user)
+        text = sdcperiod.replace(text, found.asked, found.period)
+    except ValueError as e:
+        print(f"SLOWER CLOCK not run: {e}")
+        return None
+    copy = top / sdcperiod.COPY_NAME
+    try:
+        with open(copy, "x", encoding="utf-8", newline="") as f:
+            f.write(text)
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return None
+    kept = {found.change.variable: found.change.new} if found.change else {}
+    changed = {**make_vars, **kept, "SDC_FILE": sdcperiod.CONTAINER_PATH}
+    work_dir = top / fixresult.SLOWER_DIR
+    container, cmd = _command(a, work_dir, changed, user, ((copy, sdcperiod.CONTAINER_PATH),))
+    print(period.slower_label(found))
+    print(f"  SDC copied from {sources[0]}")
+    _print_command(work_dir, cmd)
+    ran = _run_and_ingest(a, work_dir, cmd, container)
+    if ran is None:
+        return None
+    outcome, rerun = ran
+    verdict = verify.judge_slower_clock(run, found.baseline, found.change, found.clock, found.asked, found.period,
+                                        found.unit, rerun, outcome.status, outcome.timed_out)
+    why = snapshot.why_not_unchanged() if snapshot else None
+    if why:
+        verdict = verify.untrusted_inputs(why)
+    _print_verdict(verdict)
+    try:
+        digest = fixresult.fingerprint(rerun)
+    except OSError as e:
+        print(f"warning: could not write {fixresult.RESULT_NAME}: {e}", file=sys.stderr)
+        return None
+    return {"period": found.period, "variable": found.change and found.change.variable,
+            "value": found.change and found.change.new, "status": outcome.status, "timed_out": outcome.timed_out,
+            "rerun": digest, **({"inputs_changed": True} if why else {})}
 
 
 def _print_verdict(verdict: verify.Verdict) -> None:
@@ -439,6 +522,8 @@ def _fix(a) -> int:
             return 4
         return 0
     proposal = fixes.propose(run, dx)
+    if a.confirm_period and (proposal or not fixes.propose_timing(run, dx)):
+        print(_NO_SLOWER_CLOCK)
     if a.timeout is None:
         a.timeout = _SCRIPT_TIMEOUT if proposal and proposal[1].script else _TIMEOUT
     if proposal is None:
@@ -797,8 +882,10 @@ def main(argv=None) -> int:
                    help=f"seconds per run (default: {_TIMEOUT}; {_SCRIPT_TIMEOUT} for the GRT-0116 routing adjustment)")
     f.add_argument("--execute", action="store_true", help="run the flow; without it nothing is run or written")
     f.add_argument("--max-tries", type=_positive_int, metavar="N",
-                   help="make at most N re-runs with a change (default: no limit); the ABC_AREA control run has no "
-                        "change and is not counted")
+                   help="make at most N re-runs with a change (default: no limit); the ABC_AREA control run and "
+                        "the --confirm-period run are not counted")
+    f.add_argument("--confirm-period", action="store_true",
+                   help="if every setup timing try misses and a clock period is suggested, run once at that period")
     f.add_argument("--design-config", type=Path, help="your own config.mk; its files are mounted read-only")
     f.add_argument("--design-home", type=Path, help="directory that $(DESIGN_HOME) stands for")
     f.add_argument("--make-dir", type=Path, help="directory the original make ran in, if not ORFS flow/")

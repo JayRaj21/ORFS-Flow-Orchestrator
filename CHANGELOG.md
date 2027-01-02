@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `fix --execute --confirm-period` runs the design once at the suggested clock period when no setup timing try meets
+  timing, with a changed copy of the SDC, and says whether setup timing is met at that slower clock.
+
 ## 0.3.15
 
 - Under each size of `setup timing` in `Causes`, `summary` counts the runs by the setting `diagnose` suggests trying, in

@@ -7,7 +7,7 @@ from flow_orchestrator import fixes, period, verify
 from flow_orchestrator.cli import main
 from flow_orchestrator.fixes import TimingChange
 from flow_orchestrator.ingest import ingest, run_dirs
-from test_fix_cli import B, C, _aes, _aes_design, _timing_argv, _two_tries
+from test_fix_cli import B, C, _aes, _at_period, _aes_design, _timing_argv, _two_tries
 from test_report import Page, _report as _write_page
 from test_timing import FIXTURES, _diagnose, _report
 
@@ -340,3 +340,35 @@ def test_suggestion_sdc_path(tmp_path, copied, synth, place):
     out = period.suggestion(run, run)
     assert out[1] == f"  set it where create_clock gets its period, {place}; fix does not edit it"
     assert out[2].startswith("  That file is inside the image") == place.startswith("in /OpenROAD-flow-scripts/")
+
+
+@pytest.mark.parametrize("second,third,expected", [(-0.005, None, C), (-0.021, -0.021, None)])
+def test_suggested_agrees_with_the_printed_line(tmp_path, second, third, expected):
+    original = _at_period(tmp_path / "original", 0.82, -0.021)
+    first = _at_period(tmp_path / "first", 0.82, third or -0.015)
+    last = _at_period(tmp_path / "last", 0.82, second)
+    runs = [ingest("nangate45", "aes", "base", *run_dirs(r, "nangate45", "aes", "base"))
+            for r in (original, first, last)]
+    original, first, last = runs
+    kind = "improved" if expected else "not_improved"
+    tried = [(_change(B), verify.Verdict("not_improved", ""), first), (_change(C), verify.Verdict(kind, ""), last)]
+    found = period.suggested(original, tried, 2)
+    printed = next(x for x in period.after_tries(original, tried, 2) if x.startswith("SUGGESTED"))
+    assert f"about {found.period} ns for {found.clock}" in printed
+    assert (found.change and found.change.variable) == expected and found.baseline is last
+
+
+@pytest.mark.parametrize("kind,ws,why", [
+    ("inconclusive", -0.015, "not every try was judged"),
+    ("fixed", 0.01, "a try already meets setup timing"),
+])
+def test_nothing_suggested(tmp_path, kind, ws, why):
+    root = _at_period(tmp_path / "run", 0.82, ws)
+    run = ingest("nangate45", "aes", "base", *run_dirs(root, "nangate45", "aes", "base"))
+    tried = [(_change(B), verify.Verdict(kind, ""), run)]
+    assert period.suggested(run, tried, 1) is None and period.unsuggested(tried, 1) == why
+    assert not any(x.startswith("SUGGESTED") for x in period.after_tries(run, tried, 1))
+
+
+def _change(variable):
+    return TimingChange(variable, "0", "", (), ("5_1_grt", "repair_cmd", None), (), ())

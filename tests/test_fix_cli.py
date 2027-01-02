@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fakedocker import fake_docker  # noqa: F401
 
-from flow_orchestrator import designfiles, ingest
+from flow_orchestrator import designfiles, ingest, period, sdcperiod
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import run_dirs
 from flow_orchestrator.runner import docker
@@ -1243,3 +1243,199 @@ def test_no_near_miss_when_final_hold_is_lost(tmp_path, fake_docker, monkeypatch
     path.write_text(json.dumps({k: 1e39 if k.endswith("timing__hold__ws") else v for k, v in data.items()}))
     main(_argv(tmp_path / "work", "--execute"))
     assert not _near(capsys.readouterr().out)
+
+
+AES_SDC = """set clk_period 0.82
+create_clock -name clk -period $clk_period [get_ports clk]
+set_input_delay [expr $clk_period * 0.2] -clock clk [all_inputs -no_clocks]
+"""
+SDC_PATH = "/OpenROAD-flow-scripts/flow//designs/nangate45/aes/constraint.sdc"
+
+
+def _at_period(root, period, ws, sdc_path=None, **flags):
+    """An aes run whose clock, fmax and SDCs agree; sdc_path is set for a run made from the copy."""
+    _aes(root, **flags)
+    logs = run_dirs(root, P, "aes", "base")[0]
+    report = logs / "6_report.json"
+    data = json.loads(report.read_text())
+    data.update({k: ws for k in data if k.endswith("timing__setup__ws")})
+    data.update({k: 0 for k in data if k.endswith("timing__setup__tns")})
+    data.update({k: 1e9 / (period - ws) for k in data if "timing__fmax" in k})
+    report.write_text(json.dumps(data))
+    finish = run_dirs(root, P, "aes", "base")[1] / "6_finish.rpt"
+    finish.write_text(finish.read_text().replace("-0.02   slack", f"{ws:.2f}   slack"))
+    sdc = (f"create_clock -name clk -period {period:.4f} [get_ports {{clk}}]\n"
+           f"set_input_delay {period * 0.2:.4f} -clock clk [get_ports {{a}}]\n")
+    for name in ("1_synth.sdc", "6_final.sdc"):
+        (root / "results" / P / "aes" / "base" / name).write_text(sdc)
+    if sdc_path:
+        for log in logs.glob("*.log"):
+            text = log.read_text().replace("clock period to 0.82", f"clock period to {period}")
+            log.write_text(text.replace(SDC_PATH, sdc_path))
+    return root
+
+
+def _slower(tmp_path, monkeypatch, ws=0.001, second=-0.005, sdc=AES_SDC):
+    original = _at_period(tmp_path / "original", 0.82, -0.021, abc_removed=True)
+    sources = tmp_path / "sources"
+    _at_period(sources / f"try1_{B}", 0.82, -0.015, repair_at_grt=True, abc_removed=True)
+    _at_period(sources / f"try2_{C}", 0.82, second)
+    period_run = period.target(ingest.ingest(P, "aes", "base", *run_dirs(sources / f"try2_{C}", P, "aes", "base")))
+    new = f"{period_run:.3f}" if period_run else "0.900"
+    _at_period(sources / "slower_clock", float(new), ws, sdc_path=sdcperiod.CONTAINER_PATH)
+    script = tmp_path / "constraint.sdc"
+    script.write_text(sdc)
+    monkeypatch.setenv("FAKE_SCRIPT", str(script))
+    monkeypatch.setenv("FAKE_SRC", str(sources))
+    return original, new
+
+
+def _confirm(tmp_path, original, *extra):
+    return main(_timing_argv(tmp_path / "work", original, "--execute", "--confirm-period", *extra))
+
+
+def test_without_the_flag_no_slower_clock_is_run(tmp_path, fake_docker, monkeypatch, capsys):
+    original, _ = _slower(tmp_path, monkeypatch)
+    assert main(_timing_argv(tmp_path / "work", original, "--execute")) == 1
+    out = capsys.readouterr().out
+    assert "SUGGESTED CLOCK PERIOD" in out and "SLOWER CLOCK" not in out
+    assert "The clock period and I/O delays are not changed." in out
+    assert len(_runs(fake_docker)) == 2 and not (tmp_path / "work" / "slower_clock").exists()
+    assert "slower_clock" not in (tmp_path / "work" / "fix_result.json").read_text()
+
+
+def test_slower_clock_dry_run(tmp_path, fake_docker, capsys):
+    work = tmp_path / "work"
+    assert main(_timing_argv(work, AES, "--confirm-period")) == 0
+    out = capsys.readouterr().out
+    assert "The tries do not change the clock period and I/O delays." in out
+    assert f"SLOWER CLOCK, only if every try is judged" in out and f"in {work.resolve()}/slower_clock" in out
+    assert "Up to 2 runs, one after another" in out
+    assert not work.exists() and not (fake_docker / "calls").exists()
+
+
+def test_slower_clock_met(tmp_path, fake_docker, monkeypatch, capsys):
+    original, new = _slower(tmp_path, monkeypatch)
+    before = _snapshot(original)
+    work = tmp_path / "work"
+    assert _confirm(tmp_path, original) == 1
+    out = capsys.readouterr().out
+    assert f"SLOWER CLOCK: {new} ns for clk, 0.82 asked, keeping {C}=0\n  SDC copied from {SDC_PATH}\n" in out
+    assert (f"VERDICT: MEETS A SLOWER CLOCK, NOT THE ONE ASKED: setup timing is met at {new} ns, "
+            f"0.82 asked (WS 0.001)") in out
+    assert f"  clock period: 0.82 -> {new}\n" in out and "  I/O delays changed with the period\n" in out
+    assert "FIXED" not in out and out.index("BEST: ") < out.index("SLOWER CLOCK: ")
+    command = out.split("COMMAND: ")[-1].splitlines()[0]
+    assert f"suggested_period.sdc:{sdcperiod.CONTAINER_PATH}:ro" in command and f"{C}=0" in command
+    assert (work / "suggested_period.sdc").read_text() == AES_SDC.replace("0.82", new)
+    assert _snapshot(original) == before
+    assert len(_runs(fake_docker)) == 4  # two tries, reading the SDC and the slower clock
+    entry = json.loads((work / "fix_result.json").read_text())["slower_clock"]
+    assert (entry["period"], entry["variable"], entry["value"]) == (new, C, "0")
+
+
+def test_slower_clock_missed(tmp_path, fake_docker, monkeypatch, capsys):
+    original, new = _slower(tmp_path, monkeypatch, ws=-0.033)
+    assert _confirm(tmp_path, original) == 1
+    out = capsys.readouterr().out
+    assert f"VERDICT: STILL MISSES SETUP AT A SLOWER CLOCK: WS -0.033 at {new} ns, 0.82 asked" in out
+    assert "FIXED" not in out
+
+
+def test_slower_clock_timed_out(tmp_path, fake_docker, monkeypatch, capsys):
+    original, _ = _slower(tmp_path, monkeypatch)
+    monkeypatch.setenv("FAKE_HANG", "slower_clock")
+    assert _confirm(tmp_path, original, "--timeout", "2") == 1
+    assert "VERDICT: INCONCLUSIVE: the slower-clock run timed out" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("error,code", [(KeyboardInterrupt, 130), (OSError("no space"), 1)])
+def test_slower_clock_run_stopped(tmp_path, fake_docker, monkeypatch, capsys, error, code):
+    original, _ = _slower(tmp_path, monkeypatch)
+    real = docker.run_container
+
+    def stop(work_dir, *args):
+        if work_dir.name == "slower_clock":
+            raise error
+        return real(work_dir, *args)
+
+    monkeypatch.setattr(docker, "run_container", stop)
+    assert _confirm(tmp_path, original) == code
+    assert "BEST: " in capsys.readouterr().out
+    data = json.loads((tmp_path / "work" / "fix_result.json").read_text())
+    assert len(data["runs"]) == 2 and "slower_clock" not in data
+
+
+@pytest.mark.parametrize("kwargs,reason,calls", [
+    (dict(sdc="source other.sdc\n"), "the SDC has 0 create_clock commands, not one", 3),
+    (dict(second=0.01), "a try already meets setup timing", 2),
+])
+def test_slower_clock_not_run(tmp_path, fake_docker, monkeypatch, capsys, kwargs, reason, calls):
+    original, _ = _slower(tmp_path, monkeypatch, **kwargs)
+    _confirm(tmp_path, original)
+    out = capsys.readouterr().out
+    assert out.count("SLOWER CLOCK not run: ") == 1 and f"SLOWER CLOCK not run: {reason}\n" in out
+    assert len(_runs(fake_docker)) == calls
+    assert not (tmp_path / "work" / "slower_clock").exists()
+
+
+def test_slower_clock_with_an_overridden_sdc_file(tmp_path, fake_docker, monkeypatch, capsys):
+    original, _ = _slower(tmp_path, monkeypatch)
+    config = _aes_design(tmp_path)
+    with open(config, "a") as f:
+        f.write("override SDC_FILE = $(DESIGN_DIR)/constraint.sdc\n")
+    assert _confirm(tmp_path, original, "--design-config", str(config)) == 1
+    out = capsys.readouterr().out
+    assert out.count("SLOWER CLOCK not run: ") == 1 and "SLOWER CLOCK, only if" not in out
+    assert "Up to 2 runs" in out and len(_runs(fake_docker)) == 2
+
+
+def test_slower_clock_prints_the_warnings_of_the_sdc_copy(tmp_path, fake_docker, capsys):
+    config = _aes_design(tmp_path)
+    with open(config, "a") as f:
+        f.write("ifndef FOO\noverride SDC_FILE = $(DESIGN_DIR)/constraint.sdc\nendif\n")
+    assert main(_timing_argv(tmp_path / "work", AES, "--confirm-period", "--design-config", str(config))) == 0
+    warnings = [line for line in capsys.readouterr().out.splitlines() if line.startswith("WARNING: ")]
+    assert any("override SDC_FILE may replace the value" in line for line in warnings)
+    assert len(warnings) == len(set(warnings))
+
+
+def test_slower_clock_with_design_files_changed_before_it(tmp_path, fake_docker, monkeypatch, capsys):
+    original, _ = _slower(tmp_path, monkeypatch)
+    config = _aes_design(tmp_path)
+    _edit_during(monkeypatch, f"try2_{C}", lambda: (config.parent / "gcd.v").write_text("changed\n"))
+    assert _confirm(tmp_path, original, "--design-config", str(config)) == 1
+    out = capsys.readouterr().out
+    assert f"SLOWER CLOCK not run: design files changed while fix was running: {config.parent}/gcd.v\n" in out
+    assert len(_runs(fake_docker)) == 2
+    assert not (tmp_path / "work" / "slower_clock").exists()
+
+
+def test_slower_clock_replaces_the_user_sdc_file(tmp_path, fake_docker, monkeypatch, capsys):
+    original, _ = _slower(tmp_path, monkeypatch)
+    _confirm(tmp_path, original, "SDC_FILE=/mine.sdc")
+    command = capsys.readouterr().out.split("COMMAND: ")[-1].splitlines()[0]
+    assert f"SDC_FILE={sdcperiod.CONTAINER_PATH}" in command and "/mine.sdc" not in command
+
+
+def test_slower_clock_is_not_counted_by_max_tries(tmp_path, fake_docker, monkeypatch, capsys):
+    original, _ = _slower(tmp_path, monkeypatch)
+    _confirm(tmp_path, original, "--max-tries", "1")
+    out = capsys.readouterr().out
+    assert "Up to 2 runs" in out and _work_dirs(out) == [f"try1_{B}", "slower_clock"]
+
+
+def test_slower_clock_with_changed_design_files(tmp_path, fake_docker, monkeypatch, capsys):
+    original, _ = _slower(tmp_path, monkeypatch)
+    config = _aes_design(tmp_path)
+    _edit_during(monkeypatch, "slower_clock", lambda: (config.parent / "gcd.v").write_text("changed\n"))
+    assert _confirm(tmp_path, original, "--design-config", str(config)) == 1
+    out = capsys.readouterr().out
+    assert "VERDICT: INCONCLUSIVE: design files changed while fix was running" in out
+    assert out.count("VERDICT: IMPROVED") == 2 and f"BEST: {C} -> 0: IMPROVED" in out
+    assert json.loads((tmp_path / "work" / "fix_result.json").read_text())["slower_clock"]["inputs_changed"]
+
+
+def test_confirm_period_note_without_a_timing_try(tmp_path, capsys):
+    assert main(_argv(tmp_path / "work", "--confirm-period")) == 0
+    assert "NOTE: --confirm-period needs a setup timing try, so no slower clock is run" in capsys.readouterr().out

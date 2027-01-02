@@ -22,6 +22,8 @@ _FORMAT = 1
 _LIMIT = 64 * 1024
 _VARIABLE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _DIGEST_RE = re.compile(r"[0-9a-f]{64}")
+_PERIOD_RE = re.compile(r"[0-9]+\.[0-9]{3}")
+SLOWER_DIR = "slower_clock"
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,14 @@ class Tried:
 
 
 @dataclass(frozen=True)
+class SlowerClock:
+    label: str
+    suggested: period.Suggested | None
+    verdict: verify.Verdict | None
+    problem: str | None  # why there is no verdict
+
+
+@dataclass(frozen=True)
 class Results:
     tried: tuple[Tried, ...] = ()
     best: str | None = None
@@ -45,6 +55,7 @@ class Results:
     finished: bool = True  # whether fix got as far as its last line
     period: tuple[str, ...] = ()
     near: tuple[str, ...] = ()  # shown after best
+    slower: SlowerClock | None = None
 
 
 def write_atomic(path: Path, text: str, publish: Callable[[Path, Path], None] = os.replace) -> None:
@@ -67,9 +78,11 @@ def fingerprint(run: Run) -> str:
     return hashlib.sha256(json.dumps(sorted(parts)).encode()).hexdigest()
 
 
-def save(top: Path, original: Run, original_fp: str, runs: list[dict], planned: int, finished: bool) -> None:
+def save(top: Path, original: Run, original_fp: str, runs: list[dict], planned: int, finished: bool,
+         slower_clock: dict | None = None) -> None:
     data = {"format": _FORMAT, "platform": original.platform, "design": original.design, "tag": original.tag,
-            "original": original_fp, "planned": planned, "finished": finished, "runs": runs}
+            "original": original_fp, "planned": planned, "finished": finished, "runs": runs,
+            **({"slower_clock": slower_clock} if slower_clock else {})}
     write_atomic(top / RESULT_NAME, json.dumps(data, indent=1) + "\n")
 
 
@@ -80,6 +93,19 @@ def _valid_run(entry) -> bool:
     return (isinstance(variable, str) and _VARIABLE_RE.fullmatch(variable) is not None
             and isinstance(entry.get("value"), str)
             and entry.get("dir") in (".", "control", f"try1_{variable}", f"try2_{variable}", f"try3_{variable}")
+            and "status" in entry and (status is None or type(status) is int)
+            and isinstance(entry.get("timed_out"), bool)
+            and isinstance(entry.get("inputs_changed", False), bool)
+            and isinstance(entry.get("rerun"), str) and _DIGEST_RE.fullmatch(entry["rerun"]) is not None)
+
+
+def _valid_slower(entry) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    variable, value, status = entry.get("variable"), entry.get("value"), entry.get("status")
+    kept = (isinstance(variable, str) and _VARIABLE_RE.fullmatch(variable) is not None and isinstance(value, str)
+            or variable is None and value is None)
+    return (kept and isinstance(entry.get("period"), str) and _PERIOD_RE.fullmatch(entry["period"]) is not None
             and "status" in entry and (status is None or type(status) is int)
             and isinstance(entry.get("timed_out"), bool)
             and isinstance(entry.get("inputs_changed", False), bool)
@@ -100,7 +126,8 @@ def _read(path: Path) -> dict:
     if not (isinstance(data, dict) and type(data.get("format")) is int and data["format"] == _FORMAT
             and all(isinstance(data.get(key), str) for key in ("platform", "design", "tag", "original"))
             and type(data.get("planned")) is int and isinstance(data.get("finished"), bool)
-            and isinstance(data.get("runs"), list) and all(map(_valid_run, data["runs"]))):
+            and isinstance(data.get("runs"), list) and all(map(_valid_run, data["runs"]))
+            and ("slower_clock" not in data or _valid_slower(data["slower_clock"]))):
         raise ValueError(f"{path} is not a fix result this version can read")
     return data
 
@@ -110,6 +137,24 @@ def _unchanged_run(fix_dir: Path, entry: dict, original: Run) -> Run | None:
     work_dir = fix_dir / entry["dir"]
     rerun = ingest_rerun(work_dir, original.platform, original.design, original.tag)
     return rerun if work_dir.is_dir() and fingerprint(rerun) == entry["rerun"] else None
+
+
+def _slower(fix_dir: Path, entry: dict, original: Run, found: period.Suggested | None) -> SlowerClock:
+    """The recorded slower-clock run, judged again if found still suggests what was run."""
+    setting = (found.change.variable, found.change.new) if found and found.change else (None, None)
+    if found is None or (found.period, *setting) != (entry["period"], entry["variable"], entry["value"]):
+        return SlowerClock(f"SLOWER CLOCK: {entry['period']}", None, None,
+                           "the re-runs no longer suggest the period and setting that were run")
+    label = period.slower_label(found)
+    rerun = _unchanged_run(fix_dir, {**entry, "dir": SLOWER_DIR}, original)
+    if rerun is None:
+        return SlowerClock(label, found, None, "the slower-clock run files changed or are gone")
+    if entry.get("inputs_changed"):
+        verdict = verify.untrusted_inputs()
+    else:
+        verdict = verify.judge_slower_clock(original, found.baseline, found.change, found.clock, found.asked,
+                                            found.period, found.unit, rerun, entry["status"], entry["timed_out"])
+    return SlowerClock(label, found, verdict, None)
 
 
 def load(fix_dir: Path, run: Run) -> Results:
@@ -185,5 +230,11 @@ def load(fix_dir: Path, run: Run) -> Results:
             best, near = verify.best_utilization(lowered), tuple(period.near_misses(lowered))
         elif judged and all(t.problem is None for t in tried):
             best, reached = verify.best_line(judged), tuple(period.after_tries(run, judged, data["planned"]))
+    slower = None
+    if entry := data.get("slower_clock"):
+        usable = (data["finished"] and not inputs_failed
+                  and all(t.problem is None and not t.control_failed for t in tried))
+        found = period.suggested(run, judged, data["planned"]) if usable else None
+        slower = _slower(fix_dir, entry, run, found)
     return Results(tuple(tried), best, planned=data["planned"], finished=data["finished"],
-                   period=reached, near=near)
+                   period=reached, near=near, slower=slower)
