@@ -321,3 +321,12 @@ def test_work_dir_refused(tmp_path, case):
         work = {"equals": flow, "contains": flow.parent, "inside": flow / "sub"}[case]
     with pytest.raises(ValueError):
         docker.check_work_dir(work, [flow])
+
+
+def test_read_only_files_are_mounted_after_the_work_dir_and_before_the_image(tmp_path):
+    args = (tmp_path, "nangate45", "gcd", {}, "image", 1, 2)
+    plain = docker.docker_command(*args)
+    cmd = docker.docker_command(*args, readonly=((tmp_path / "a.sdc", "/x/a.sdc"),))
+    at = cmd.index("image")
+    assert cmd[at - 2:at] == ["-v", f"{tmp_path / 'a.sdc'}:/x/a.sdc:ro"]
+    assert cmd[:at - 2] + cmd[at:] == plain

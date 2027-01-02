@@ -282,6 +282,21 @@ def _counts(rows: list[trend.Row]) -> list[str]:
     return out
 
 
+def _slower_advice(results: Results | None) -> list[str]:
+    s = results.slower if results else None
+    if s is None or s.verdict is None:
+        return []
+    found = s.suggested
+    at = f"{found.period} {found.unit}" if found.unit else found.period
+    if s.verdict.kind == "slower_met":
+        keeping = f", keeping {fixes.setting(found.change.variable, found.change.new)}" if found.change else ""
+        return [f"Setup timing is met at {at}, slower than the {found.asked:g} asked{keeping}. Use it only if the "
+                f"design allows a slower clock."]
+    if s.verdict.kind == "slower_missed":
+        return [f"The suggested {at} was run and still misses setup."]
+    return []
+
+
 def actions(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], results: Results | None,
             command: str, refusal: str | None) -> list[str]:
     out = []
@@ -306,6 +321,7 @@ def actions(run: Run, dx: Diagnosis, summary: Summary, rows: list[trend.Row], re
         why = _no_final_setup(run) if timing_failure else None
         none_found = f"{why[0].upper()}{why[1:]}." if why else " ".join(["No known fix applies.", *advice])
         out += found or [none_found]
+        out += _slower_advice(results)
     unjudged = _counts(rows) if dx.routing is None else []
     return out + [f"Not judged, but check: {count}." for count in unjudged]
 
@@ -412,6 +428,15 @@ def _fix_results(results: Results) -> list[str]:
     if results.best:
         out.append(_line(results.best))
     out += map(_line, results.near)
+    if s := results.slower:
+        if s.verdict is None:
+            out.append(_line(f"{s.label}: not shown: {s.problem}"))
+        else:
+            out.append(_line(s.label))
+            out.append(_line(f"VERDICT: {s.verdict.headline}"))
+            if s.verdict.notes:
+                worse = [note for note in s.verdict.notes if note.endswith(" WORSE")]
+                out.append(_details("; ".join(["Notes", *worse]), list(s.verdict.notes)))
     return out
 
 

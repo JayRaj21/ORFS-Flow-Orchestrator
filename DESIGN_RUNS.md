@@ -1485,3 +1485,17 @@ All four reached `6_final.gds` with no errors and met hold. Two met setup. The o
 which `fix` had said could happen. A suggested period is a first guess.
 
 **Limits.** Four runs, each made once. No longer period was tried for the two misses.
+
+## 2027-01-01 — `fix --confirm-period` runs the suggested period
+
+This replaces the earlier choice to make no run at the suggested period. It is opt-in, since it costs a full run and
+changes the constraint. Only a copy of the SDC is edited, and a met result is never called `FIXED`: the exit code stays 1.
+
+| Design | Suggested period | Verdict | Setup WS, ns |
+| --- | --- | --- | --- |
+| nangate45 aes | 0.824 (0.82 asked) | `MEETS A SLOWER CLOCK, NOT THE ONE ASKED` | 0.001 |
+| sky130hd aes | 3.770 (3.6 asked) | `STILL MISSES SETUP AT A SLOWER CLOCK` | -0.033 |
+| sky130hd picorv32 | 3.147 (3.0 asked) | `STILL MISSES SETUP AT A SLOWER CLOCK` | -0.050 |
+
+The three match the runs made by hand. Of the `constraint.sdc` files in the ORFS image, 49 of 59 can be edited; most
+of the rest define more than one clock and are refused.

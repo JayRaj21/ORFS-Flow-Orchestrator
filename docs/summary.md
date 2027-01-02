@@ -121,6 +121,7 @@ Details of one run: flow-orch diagnose --flow-dir DIR/RUN --platform P --design 
 - `setup`, `hold` and `area` are taken at `6_report`. They are `-` for a run that did not reach it.
 - A column that no run has a value for is left out.
 - The unit of time is named only if every run's clock period, setup slack and fmax tell the same one.
+- The [`fix --confirm-period`](fix.md#running-the-suggested-period) run is listed as `slower_clock`, with its own period under `clock`. An `OK` there holds for that clock only.
 - `has older files` marks a run with files left from an earlier run. No numbers are taken from them.
 - A run that cannot be read is listed as `not read`, and the reason is printed to stderr.
 

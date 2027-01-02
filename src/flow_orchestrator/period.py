@@ -186,6 +186,57 @@ def _met_setup(verdict: verify.Verdict, rerun: Run) -> bool:
     return ws is not None and ws >= 0
 
 
+def _best_layout(original: Run, tried: list[tuple[TimingChange, verify.Verdict, Run]]
+                 ) -> tuple[Run, TimingChange | None]:
+    """The run a period is suggested from, and the change it was made with."""
+    if best := verify.best_try(tried):
+        change, _, run = best
+        return run, change
+    return original, None
+
+
+def _all_judged(tried: list[tuple[TimingChange, verify.Verdict, Run]], planned: int) -> bool:
+    return len(tried) == planned and all(verdict.kind != "inconclusive" for _, verdict, _ in tried)
+
+
+@dataclass(frozen=True)
+class Suggested:
+    clock: str
+    asked: float
+    period: str  # three decimals
+    unit: str | None
+    change: TimingChange | None  # the setting to keep
+    baseline: Run  # the best try's run, else the last try's run
+
+
+def suggested(original: Run, tried: list[tuple[TimingChange, verify.Verdict, Run]],
+              planned: int) -> Suggested | None:
+    """The period after_tries suggests, as data."""
+    if not tried or any(_met_setup(verdict, rerun) for _, verdict, rerun in tried) or not _all_judged(tried, planned):
+        return None
+    run, change = _best_layout(original, tried)
+    period = target(run)
+    if period is None:
+        return None
+    r = reached(run)
+    return Suggested(r.clock, r.asked, f"{period:.3f}", time_unit(run), change, run if change else tried[-1][2])
+
+
+def unsuggested(tried: list[tuple[TimingChange, verify.Verdict, Run]], planned: int) -> str:
+    """Why suggested gives no period."""
+    if any(_met_setup(verdict, rerun) for _, verdict, rerun in tried):
+        return "a try already meets setup timing"
+    if not _all_judged(tried, planned):
+        return "not every try was judged"
+    return "no clock period was suggested"
+
+
+def slower_label(s: Suggested) -> str:
+    amount = f"{s.period} {s.unit}" if s.unit else s.period
+    keeping = f", keeping {fixes.setting(s.change.variable, s.change.new)}" if s.change else ""
+    return f"SLOWER CLOCK: {amount} for {s.clock}, {_asked(s.asked)} asked{keeping}"
+
+
 def after_tries(original: Run, tried: list[tuple[TimingChange, verify.Verdict, Run]], planned: int) -> list[str]:
     """The period of the best run after fix's tries, unless one of them already met setup.
 
@@ -193,13 +244,13 @@ def after_tries(original: Run, tried: list[tuple[TimingChange, verify.Verdict, R
     """
     if any(_met_setup(verdict, rerun) for _, verdict, rerun in tried):
         return []
-    run, who, keep = original, "the original run", None
-    if best := verify.best_try(tried):
-        change, _, run = best
+    run, change = _best_layout(original, tried)
+    who, keep = "the original run", None
+    if change:
         who = f"{change.variable} -> {change.new}"
         keep = fixes.setting(change.variable, change.new)
     out = lines(run, who)
-    if len(tried) == planned and all(verdict.kind != "inconclusive" for _, verdict, _ in tried):
+    if _all_judged(tried, planned):
         suggested = suggestion(run, original, keep)
         out += suggested
         if suggested and (untried := _untried(original, tried)):

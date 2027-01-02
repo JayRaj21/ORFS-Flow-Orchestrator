@@ -18,6 +18,7 @@ flow-orch report [--flow-dir DIR] --platform P --design D -o report.html
 `--fix-dir` adds the results of a [`fix --execute`](fix.md) run.
 
 - `fix --execute` writes `fix_result.json` in its `--work-dir` for this.
+- A [`--confirm-period`](fix.md#running-the-suggested-period) run is shown after `BEST:` with its verdict, and `What to do` says whether the slower clock was met.
 - The results are judged again from the re-run logs.
 - They are left out, with the reason, if the original run or a re-run changed since.
 - The verdict at the top is always the original's.

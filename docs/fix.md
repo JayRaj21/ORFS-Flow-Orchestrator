@@ -3,7 +3,7 @@
 ```
 flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
               [--tag base] [--image openroad/orfs:latest] [--timeout SECONDS] [--execute]
-              [--max-tries N]
+              [--max-tries N] [--confirm-period]
               [--design-config config.mk] [--design-home DIR] [--make-dir DIR] [--mount-dir DIR ...]
               [VAR=value ...]
 ```
@@ -16,6 +16,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 - `--work-dir` must be new or empty.
 - `--image` names the Docker image. It must already be present and is never pulled.
 - `--max-tries` [limits the re-runs](#limiting-the-tries). Without it there is no limit.
+- `--confirm-period` [runs the suggested clock period](#running-the-suggested-period) once when no try meets setup timing.
 - `--timeout` is in seconds and applies to each run. The default is 1800, or 7200 for the [routing adjustment](#routing-adjustment).
 
 ## Which changes it tries
@@ -33,7 +34,7 @@ flow-orch fix [--flow-dir DIR] --platform P --design D --work-dir NEW_DIR
 - Setup timing changes are only for runs with no logged error.
 - They are tried in the table's order. At most two are tried: the first two that apply.
 - The changes are not combined, and it stops after the first `FIXED`.
-- The clock period and I/O delays are never changed. When nothing tried meets setup timing, a period may be [suggested](#suggested-clock-period).
+- The tries never change the clock period and I/O delays. When nothing tried meets setup timing, a period may be [suggested](#suggested-clock-period), and with `--confirm-period` [run](#running-the-suggested-period) in a copy of the SDC.
 - ORFS marks `REMOVE_ABC_BUFFERS` as deprecated.
 - `ABC_AREA=1` writes a different netlist. It gave better setup slack on some designs and worse on others.
 - `ABC_AREA=1` is not proposed when the netlist was mapped with `ABC_NEW`.
@@ -43,15 +44,16 @@ Where the runs go:
 - With two candidates, `--execute` runs them one after the other (not counting a control run).
 - Each uses `<work-dir>/try1_<VAR>` or `try2_<VAR>`.
 - If the second run cannot be started, the first one still counts.
-- Before `BEST:`, `CLOCK PERIOD REACHED` may be printed, as in [diagnose](diagnose.md#setup-timing-blocks). It describes the best run after the tries, or the original run if none clearly helped. It is absent if a try met setup timing, or if no `BEST:` can be given because of the control run or changed files. The clock period is still never changed.
+- Before `BEST:`, `CLOCK PERIOD REACHED` may be printed, as in [diagnose](diagnose.md#setup-timing-blocks). It describes the best run after the tries, or the original run if none clearly helped. It is absent if a try met setup timing, or if no `BEST:` can be given because of the control run or changed files.
 - When no fix applies, it describes the original run and is printed before `NO KNOWN FIX APPLIES`.
-- The last line, `BEST:`, names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse.
+- `BEST:` names the change that helped most, if any did. Otherwise it names any that helped setup timing but made something else worse. It is the last line, unless `--confirm-period` adds the [slower clock](#running-the-suggested-period) after it.
 
 ## Limiting the tries
 
 `--max-tries N` (a whole number, at least 1) makes `--execute` do at most `N` re-runs with a change.
 
 - It cuts off the end of the list: the higher utilizations, the second routing adjustment or the second timing change.
+- The `--confirm-period` [run](#running-the-suggested-period) is not counted either. `--max-tries 1 --confirm-period` is at most one setting, its control run if needed, and one slower-clock run.
 - The `ABC_AREA` [control run](#the-abc_area-control-run) has no change and is not counted. With `--max-tries 1`, `ABC_AREA=1` can still take two flow runs. If the limit leaves `ABC_AREA=1` out, no control run is made.
 - A change skipped because `config.mk` overrides it is not counted.
 - A dry run prints only the commands that can run, and a `NOTE:` line names what the limit leaves out. Those changes are not checked against your makefiles.
@@ -87,6 +89,30 @@ When nothing tried closes setup timing, `SUGGESTED CLOCK PERIOD` follows the `CL
 - It names the SDC that synthesis copied, as logged (it may be a path inside the container). If that is not clear, or its clock differs from the one used later, it says "in the design's SDC".
 - After a miss of half the period or more, expect to need longer.
 - It is not printed if the I/O delay is too coarse to scale, or if `6_report` is older than an earlier step.
+
+## Running the suggested period
+
+With `--execute --confirm-period`, when every setup timing try ran, was conclusive, none met setup timing and a period is suggested, the flow is run once more at that period. It keeps the setting the period was suggested for. It costs one more full run and changes the constraint, so it is off by default.
+
+- `BEST:` and `fix_result.json` are written first, so stopping this run loses nothing.
+- The SDC that the re-run copied is read in a container, and only the number of its clock period is changed, in a copy at `<work-dir>/suggested_period.sdc`. Your files and the image are not changed.
+- The copy is mounted read-only and passed as `SDC_FILE`, which replaces any `SDC_FILE=` you gave. The run uses `<work-dir>/slower_clock` and `--timeout` applies to it. There is no second attempt at a longer period.
+- The SDC needs exactly one `create_clock` with one `-period`, given as a plain number or as a variable set to one by a single `set name NUMBER` line before it. The number must be the period the run used.
+- Otherwise, or when the run cannot be made, one `SLOWER CLOCK not run: <reason>` line is printed. An `override` of `SDC_FILE` in your `config.mk` is one reason. The tries still run.
+- A failure without a setup timing try, or with every timing change blocked, prints a `NOTE:` and runs no slower clock. A control run that fails stops it too. So do changed design files: nothing is run if they changed before this run started.
+- A dry run says that it may be run. It prints no command, because the period is not known yet.
+
+It is judged only if it read the copy, used the same OpenROAD version and logged the same RTLIL SHA-1 as the best re-run (else the last one), the kept setting took effect, and its output SDCs show the one clock at the new period. The notes list the numbers as `original -> re-run` and say whether I/O delays changed with the period.
+
+| Verdict | Meaning |
+| --- | --- |
+| `MEETS A SLOWER CLOCK, NOT THE ONE ASKED` | Setup timing is met at the new period, and nothing else fails |
+| `STILL MISSES SETUP AT A SLOWER CLOCK` | Setup slack is still negative |
+| `SETUP MET AT A SLOWER CLOCK, BUT STILL FAILS` | Hold or routing fails |
+| `NOT SHOWN TO MEET A SLOWER CLOCK` | The run logged an error |
+| `INCONCLUSIVE` | Cannot be judged. This includes setup met without a routed DRC or antenna count |
+
+The exit code does not change: it stays 1 when the slower clock is met.
 
 ## Routing adjustment
 
@@ -260,6 +286,8 @@ A re-run or control run whose results show that the GDS merge wrote no layout is
 | 4 | No known fix applies |
 | 130 | Interrupted |
 
+The [slower-clock run](#running-the-suggested-period) does not change the exit code, except that Ctrl-C during it exits 130.
+
 Exit 4 includes:
 
 - Hold-only and routing-only failures other than GRT-0116.
@@ -273,3 +301,5 @@ Exit 4 includes:
 - A fix is proposed only for the errors and setup timing cases above.
 - A cut-off step means `fix` proposes nothing.
 - The same-design checks are [partial](#how-runs-are-compared).
+- `--confirm-period` does not handle several clocks, computed periods or a clock created in a sourced file, and it runs nothing when no setting was tried.
+- The SDC copy is at another path than the original. An SDC or config that uses the original's location may behave differently.

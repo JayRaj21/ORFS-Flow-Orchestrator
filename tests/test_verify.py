@@ -9,8 +9,9 @@ import pytest
 from flow_orchestrator.diagnosis import first_failure
 from flow_orchestrator.fixes import TimingChange, area_script, incremental_repair, keep_abc_buffers, propose
 from flow_orchestrator.ingest import ingest, run_dirs
-from flow_orchestrator.model import Measurement
-from flow_orchestrator.verify import Control, judge, judge_control, judge_timing, same_error_again
+from flow_orchestrator.model import Measurement, Observation
+from flow_orchestrator.sdcperiod import CONTAINER_PATH
+from flow_orchestrator.verify import Control, judge, judge_control, judge_slower_clock, judge_timing, same_error_again
 
 FIXTURES = Path(__file__).parent / "fixtures"
 P, D, T = "nangate45", "gcd", "base"
@@ -839,3 +840,81 @@ def test_script_timeout_with_allowed_overflow(lowered):
     assert _judge_lowered(lowered, None, True).headline == (
         "INCONCLUSIVE: the re-run timed out; global routing finished with overflow (GRT-0115 at 5_1_grt), so the "
         "congestion was not cleared")
+
+
+def _slower_run(root, period="1.100", ws=0.001, sdc=None, final=None, version="v1", sha="a" * 20, slower=True,
+                logged=None, hold=None, drc=None, missing=None):
+    _timing_run(root.parent, root.name, ws=ws, tns=0, hold=hold, drc=drc)
+    logs = run_dirs(root, "nangate45", "gcd", "base")[0]
+    (root / "results" / "nangate45" / "gcd" / "base" / "1_synth.sdc").write_text(
+        f"create_clock -name clk -period {sdc or period} [get_ports clk]\n")
+    (root / "results" / "nangate45" / "gcd" / "base" / "6_final.sdc").write_text(
+        f"create_clock -name clk -period {final or period} [get_ports clk]\n")
+    if missing:
+        (root / "results" / "nangate45" / "gcd" / "base" / missing).unlink()
+    path = CONTAINER_PATH if slower else "/x/constraint.sdc"
+    run = ingest("nangate45", "gcd", "base", *run_dirs(root, "nangate45", "gcd", "base"))
+    run.observations = [o for o in run.observations
+                        if o.kind not in ("sdc_source", "openroad_version", "rtlil_sha1", "clock_period")]
+    log = logs / "1_2_yosys.log"
+    for stage, kind, value in (("1_2_yosys", "sdc_source", path), ("1_2_yosys", "openroad_version", version),
+                               *([("1_2_yosys", "rtlil_sha1", sha)] if sha else []),
+                               ("1_2_yosys", "clock_period", float(logged or period))):
+        run.observations.append(Observation(stage, kind, (value,), log, 1, ""))
+    return run
+
+
+def _judge_slower(tmp_path, status=0, timed_out=False, change=None, **rerun):
+    original = _slower_run(tmp_path / "original", "1.000", -0.1, slower=False)
+    return judge_slower_clock(original, original, change, "clk", 1.0, "1.100", "ns",
+                              _slower_run(tmp_path / "rerun", **rerun), status, timed_out)
+
+
+@pytest.mark.parametrize("ws,kind,headline", [
+    (0.001, "slower_met", "MEETS A SLOWER CLOCK, NOT THE ONE ASKED: setup timing is met at 1.100 ns, 1 asked "
+                          "(WS 0.001)"),
+    (-0.033, "slower_missed", "STILL MISSES SETUP AT A SLOWER CLOCK: WS -0.033 at 1.100 ns, 1 asked"),
+])
+def test_slower_clock_verdict(tmp_path, ws, kind, headline):
+    verdict = _judge_slower(tmp_path, ws=ws)
+    assert (verdict.kind, verdict.headline) == (kind, headline)
+    assert verdict.notes[0] == "clock period: 1 -> 1.100" and verdict.notes[-1] == "I/O delays are not set"
+
+
+@pytest.mark.parametrize("kwargs,headline", [
+    (dict(timed_out=True), "the slower-clock run timed out"),
+    (dict(slower=False), "the run did not log that it read the copy of the SDC"),
+    (dict(version="v2"), "the runs used different OpenROAD versions"),
+    (dict(sha="b" * 20), "the RTLIL sha1"),
+    (dict(sdc="1.000"), "1_synth.sdc does not show clk at the new period"),
+    (dict(final="1.000"), "6_final.sdc does not show clk at the new period"),
+    (dict(status=1), "make exited with status 1"),
+    (dict(sha=""), "was not logged in both runs"),
+    (dict(change=_change(effect="9_none")), "did not take effect"),
+    (dict(missing="1_synth.sdc"), "1_synth.sdc is missing"),
+    (dict(missing="6_final.sdc"), "no SDC written after synthesis"),
+    (dict(logged="1.000"), "the run did not log the new clock period"),
+])
+def test_slower_clock_inconclusive(tmp_path, kwargs, headline):
+    verdict = _judge_slower(tmp_path, **kwargs)
+    assert verdict.kind == "inconclusive" and headline in verdict.headline
+
+
+@pytest.mark.parametrize("kwargs,headline", [
+    (dict(hold=-0.2), "SETUP MET AT A SLOWER CLOCK, BUT STILL FAILS: hold: "),
+    (dict(drc=3), "SETUP MET AT A SLOWER CLOCK, BUT STILL FAILS: "),
+])
+def test_slower_clock_met_but_still_fails(tmp_path, kwargs, headline):
+    verdict = _judge_slower(tmp_path, **kwargs)
+    assert verdict.kind == "slower_fails" and verdict.headline.startswith(headline)
+
+
+def test_slower_clock_stopped_by_an_error(tmp_path):
+    original = _slower_run(tmp_path / "original", "1.000", -0.1, slower=False)
+    rerun = _slower_run(tmp_path / "rerun")
+    _log_error(run_dirs(tmp_path / "rerun", "nangate45", "gcd", "base")[0], "5_2_route", "DRT-0001")
+    errors = ingest("nangate45", "gcd", "base", rerun.logs_dir, rerun.reports_dir).findings
+    rerun.findings = errors
+    verdict = judge_slower_clock(original, original, None, "clk", 1.0, "1.100", "ns", rerun, 2, False)
+    assert verdict.kind == "slower_fails"
+    assert verdict.headline.startswith("NOT SHOWN TO MEET A SLOWER CLOCK: the run stopped with [ERROR DRT-0001]")

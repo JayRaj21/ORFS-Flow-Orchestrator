@@ -11,6 +11,7 @@ from flow_orchestrator import runtable
 from flow_orchestrator.cli import main
 from flow_orchestrator.ingest import find_runs
 from flow_orchestrator.report import MARKER
+from test_fix_cli import _at_period
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -740,3 +741,10 @@ def test_setup_settings_are_the_ones_diagnose_names(capsys):
         main(["diagnose", "--flow-dir", str(run.flow_dir), "--platform", run.platform,
               "--design", run.design, "--tag", run.tag])
         assert f"WHAT TO DO: (inferred) {row.timing_step}" in capsys.readouterr().out
+
+
+def test_slower_clock_run_of_a_fix_is_listed_with_its_period(tmp_path, capsys):
+    _at_period(tmp_path / "work" / "slower_clock", 0.825, 0.001)
+    main(["summary", str(tmp_path / "work")])
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("slower_clock"))
+    assert "0.825" in line

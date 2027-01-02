@@ -138,7 +138,7 @@ def _mount_args(user: UserDesign) -> list[str]:
 
 def docker_command(workdir: Path, platform: str, design: str, make_vars: dict[str, str],
                    image: str, uid: int, gid: int, name: str | None = None,
-                   user: UserDesign | None = None) -> list[str]:
+                   user: UserDesign | None = None, readonly: tuple[tuple[Path, str], ...] = ()) -> list[str]:
     cwd, mounts = FLOW, []
     head = ["make", f"DESIGN_CONFIG=./designs/{platform}/{design}/config.mk"]
     if user is not None:
@@ -153,7 +153,8 @@ def docker_command(workdir: Path, platform: str, design: str, make_vars: dict[st
         "-e", f"YOSYS_EXE={ORFS}/tools/install/yosys/bin/yosys",
         "-e", f"OPENROAD_EXE={ORFS}/tools/install/OpenROAD/bin/openroad",
         "-e", "KLAYOUT_CMD=/usr/bin/klayout",
-        "-v", f"{workdir}:/work", *mounts, image,
+        "-v", f"{workdir}:/work", *mounts,
+        *[arg for source, target in readonly for arg in ("-v", f"{source}:{target}:ro")], image,
         "bash", "-c", f"cd {shlex.quote(str(cwd))} && {shlex.join(make)}",
     ]
 
