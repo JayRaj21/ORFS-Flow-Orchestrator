@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.16
 
 - `fix --execute --confirm-period` runs the design once at the suggested clock period when no setup timing try meets
   timing, with a changed copy of the SDC, and says whether setup timing is met at that slower clock.
