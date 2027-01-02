@@ -1468,3 +1468,20 @@ improve (its worst slack got worse, its total negative slack better, -1.292 to -
 **Limits.** Six runs, picked to cover the three settings and several designs, so this is no success rate for the 43 runs
 with a setting. Settings of the original runs are not in their logs. The three `ABC_AREA` runs had a control run that
 reproduced the original; the other three had none.
+
+## 2027-01-01 — Do the suggested clock periods work?
+
+The four runs above that still failed, run again with `make` at the period `fix` suggested and the setting it was
+suggested for. Only the period line of `constraint.sdc` was changed, in a copy mounted over the original.
+
+| Design | Setting kept | Period before → run | Setup WS before → after | Timing |
+| --- | --- | --- | --- | --- |
+| nangate45 aes | `SKIP_INCREMENTAL_REPAIR=0` | 0.82 → 0.824 ns | -0.004 → 0.001 ns | met |
+| asap7 gcd | `ABC_AREA=1` | 310 → 355.484 ps | -36.387 → 13.6 ps | met |
+| sky130hd aes | none | 3.6 → 3.770 ns | -0.169 → -0.033 ns | missed, 0.9% of the period |
+| sky130hd picorv32 | `ABC_AREA=1` | 3.0 → 3.147 ns | -0.117 → -0.050 ns | missed, 1.6% of the period |
+
+All four reached `6_final.gds` with no errors and met hold. Two met setup. The other two missed by less than before,
+which `fix` had said could happen. A suggested period is a first guess.
+
+**Limits.** Four runs, each made once. No longer period was tried for the two misses.
